@@ -14,7 +14,7 @@ import { ModalShell } from './ModalShell';
 import { CheckinModal } from './CheckinModal';
 import { SaveManagerModal } from './SaveManagerModal';
 import { SettingsModal } from './SettingsModal';
-import { LogDetailModal, SettleDetailModal, ValDetailModal } from './DetailModals';
+import { LogDetailModal, PlayersModal, SettleDetailModal, ValDetailModal } from './DetailModals';
 
 
 function close(): void {
@@ -250,6 +250,7 @@ export function Modals() {
       {modal === 'valDetail' && <ValDetailModal key="valDetail" />}
       {modal === 'logDetail' && <LogDetailModal key="logDetail" />}
       {modal === 'settleDetail' && <SettleDetailModal key="settleDetail" />}
+      {modal === 'players' && <PlayersModal key="players" />}
     </AnimatePresence>
   );
 }

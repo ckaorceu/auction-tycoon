@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import type { CSSProperties } from 'react';
+import { useState } from 'react';
 import {
   ACHIEVEMENT_DEFS,
   HUMAN_ID,
@@ -7,8 +7,8 @@ import {
   PERSON_NAME_BY_ID,
   VENUES,
   VENUE_IDS,
-  type VenueDef,
 } from '../engine/constants';
+import { computeStartPrice } from '../engine/auction';
 import { CHECKIN_CYCLE_TOTAL, canCheckin, previewNextCheckin } from '../engine/checkin';
 import { dailySeed, dateKey } from '../engine/rng';
 import { coinsForPlayer, rankSeasonPlayers, venueUnlockStatus } from '../engine/season';
@@ -16,92 +16,21 @@ import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
-import { fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
+import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
+import { CoinIcon, GavelIcon } from './IndustrialBits';
 
-const AI_STRENGTH_LABEL: Record<VenueId, string> = {
-  mass: '偏弱（0.82×）',
-  nouveau: '标准（1.00×）',
-  tycoon: '强（1.15×）',
+const MEDALLION_RING: Record<VenueId, string> = {
+  mass: '#d29a86',
+  nouveau: '#9ec9e8',
+  tycoon: '#f2c14e',
 };
 
-function VenueCard({ venue, index, compact }: { venue: VenueDef; index: number; compact: boolean }) {
-  const season = useGameStore((s) => s.season);
-  const selectVenue = useGameStore((s) => s.selectVenue);
-  const human = season.players[HUMAN_ID]!;
-  const unlock = venueUnlockStatus(venue.id, human.cumulative, season.venueGames);
-  const played = season.venueGames[venue.id] ?? 0;
-
-  return (
-    <motion.article
-      className={`venue-card${unlock.unlocked ? '' : ' is-locked'}`}
-      style={{ '--venue-accent': venue.accent } as CSSProperties}
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.06 * index, duration: 0.35, ease: 'easeOut' }}
-    >
-      <header className="venue-head">
-        <div>
-          <span className="venue-code">{venue.code}</span>
-          <h2>{venue.name}</h2>
-          <p className="venue-tagline">{venue.tagline}</p>
-        </div>
-        <span className="venue-tier">TIER {venue.tier}</span>
-      </header>
-      <dl className="venue-stats">
-        <div>
-          <dt>入场费</dt>
-          <dd>{fmtMoney(venue.entryFee)}</dd>
-        </div>
-        <div>
-          <dt>盲盒参考区间</dt>
-          <dd>
-            {fmtMoney(venue.refRange.lo)} – {fmtMoney(venue.refRange.hi)}
-          </dd>
-        </div>
-        <div>
-          <dt>提前竞拍费（R2 / R3 / R4）</dt>
-          <dd>
-            {fmtMoney(venue.earlyBidFees[2] ?? 0)} / {fmtMoney(venue.earlyBidFees[3] ?? 0)} / {fmtMoney(venue.earlyBidFees[4] ?? 0)}
-          </dd>
-        </div>
-        {compact ? (
-          <div>
-            <dt>线索价 / AI 强度</dt>
-            <dd>
-              {venue.cluePrices.common / 10000}/{venue.cluePrices.rare / 10000}/{venue.cluePrices.epic / 10000} 万 · {AI_STRENGTH_LABEL[venue.id]}
-            </dd>
-          </div>
-        ) : (
-          <>
-            <div>
-              <dt>线索价格（寻常 / 稀有 / 珍稀）</dt>
-              <dd>
-                {fmtMoney(venue.cluePrices.common)} / {fmtMoney(venue.cluePrices.rare)} / {fmtMoney(venue.cluePrices.epic)}
-              </dd>
-            </div>
-            <div>
-              <dt>AI 强度</dt>
-              <dd>{AI_STRENGTH_LABEL[venue.id]}</dd>
-            </div>
-          </>
-        )}
-      </dl>
-      <footer className="venue-foot">
-        <span className="venue-played">本季已进行 {played} 局</span>
-        {unlock.unlocked ? (
-          <button type="button" className="btn btn-primary" onClick={() => selectVenue(venue.id)}>
-            进入{venue.name}
-          </button>
-        ) : (
-          <button type="button" className="btn" disabled title={unlock.reason}>
-            🔒 未解锁
-          </button>
-        )}
-      </footer>
-      {!unlock.unlocked ? <p className="venue-lock-note">{unlock.reason}</p> : null}
-    </motion.article>
-  );
+function firstUnlockedVenue(cumulative: number, venueGames: Record<VenueId, number>): VenueId {
+  for (const id of VENUE_IDS) {
+    if (venueUnlockStatus(id, cumulative, venueGames).unlocked) return id;
+  }
+  return 'mass';
 }
 
 export function MenuScreen() {
@@ -111,6 +40,7 @@ export function MenuScreen() {
   const best = useGameStore((s) => s.best);
   const today = useGameStore((s) => s.today);
   const startDaily = useGameStore((s) => s.startDaily);
+  const selectVenue = useGameStore((s) => s.selectVenue);
   const openModal = useGameStore((s) => s.openModal);
   const checkin = useGameStore((s) => s.checkin);
   const checkInNow = useGameStore((s) => s.checkInNow);
@@ -129,192 +59,205 @@ export function MenuScreen() {
   const nextCheckin = previewNextCheckin(checkin, todayStr);
   const checkedToday = checkin.lastDate === todayStr;
 
+  const [picked, setPicked] = useState<VenueId>(() => firstUnlockedVenue(human.cumulative, season.venueGames));
+  const pickedVenue = VENUES[picked];
+  const pickedUnlock = venueUnlockStatus(picked, human.cumulative, season.venueGames);
+  const winRate = season.gamesPlayed > 0 ? Math.round((human.wins / season.gamesPlayed) * 1000) / 10 : 0;
+
   return (
     <motion.main
-      className="screen menu-screen"
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
+      className="screen menu-screen ic-menu"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.22, ease: 'easeOut' }}
     >
-      <header className="menu-hero">
-        <div className="hero-emblem" aria-hidden="true">
-          <span>拍</span>
+      <div className="ic-watermark wm-a" aria-hidden="true">AUCTION</div>
+      <div className="ic-watermark wm-b" aria-hidden="true">BLIND BOX</div>
+
+      <header className="ic-topbar ic-menu-top">
+        <div className="ic-menu-brand">
+          <span className="ic-brand-emblem" aria-hidden="true"><GavelIcon size={18} /></span>
+          <h1>拍卖大亨</h1>
+          {!compact ? <span className="ic-brand-sub">盲盒博弈</span> : null}
         </div>
-        <div className="hero-copy">
-          <p className="kicker">
-            SEASON {season.seasonId} · 单人策略拍卖 · 对局种子 #{fmtSeed(season.seasonSeed)}
-          </p>
-          <h1>
-            拍卖大亨<span>盲盒博弈</span>
-          </h1>
-          <p className="hero-sub">
-            八局赛季，四人对局。用线索把盲盒的估值区间一寸寸收紧，在提前抢拍与最终拍卖里和三种性格的 AI 对手博弈——记住：赢下拍卖，不等于赚到钱。
-          </p>
-        </div>
-        <div className="hero-stats">
-          <div className="hero-stat">
-            <span>赛季累计</span>
-            <b className={human.cumulative > 0 ? 'pos' : human.cumulative < 0 ? 'neg' : ''}>{fmtSigned(human.cumulative)}</b>
+        <div className="ic-menu-top-right">
+          <span className="ic-top-pill">赛季 {season.seasonId} · {season.gamesPlayed}/{season.totalGames} 局</span>
+          {compact ? <span className="ic-top-pill">连签 {checkin.streak} 天</span> : null}
+          <div className="ic-balance-pill" title={`可用硬币 ${fmtMoney(coins)}（赛季累计净收益 ${fmtMoney(human.cumulative)}）`}>
+            <span className="ic-balance-lbl">{compact ? '硬币' : '可用硬币'}</span>
+            <b>{fmtCompact(coins)}</b>
+            <CoinIcon size={14} />
           </div>
-          <div className="hero-stat">
-            <span>可用硬币</span>
-            <b>{fmtMoney(coins)}</b>
-          </div>
-          <div className="hero-stat">
-            <span>胜场</span>
-            <b>{human.wins}</b>
-          </div>
-          <div className="hero-stat">
-            <span>历史最高累计</span>
-            <b>{best ? fmtMoney(best.cumulative) : '暂无纪录'}</b>
-          </div>
+          <button type="button" className="ic-help-btn" onClick={() => openModal('rules')} aria-label="玩法说明" title="玩法说明">?</button>
         </div>
       </header>
 
-      <section className="season-strip" aria-label="赛季进度与排名">
-        <div className="season-progress">
-          <div className="season-progress-head">
-            <span>
-              第 <b>{season.seasonId}</b> 季 · 已完成 <b>{season.gamesPlayed}</b> / {season.totalGames} 局
-            </span>
-            <span className="season-progress-next">
-              {season.gamesPlayed < season.totalGames ? `下一局：第 ${season.gamesPlayed + 1} 局` : '本赛季已结束'}
-            </span>
-          </div>
-          <div className="progress-track">
-            <motion.div
-              className="progress-fill"
-              initial={false}
-              animate={{ width: `${progressPct}%` }}
-              transition={{ duration: 0.5, ease: 'easeOut' }}
-            />
+      <section className="ic-stats-bar" aria-label="赛季核心数据">
+        <div className="ic-stat-cell">
+          <small title={`赛季胜场 ${human.wins} / ${season.gamesPlayed} 局`}>赛季胜率</small>
+          <div className="ic-stat-val">{winRate.toFixed(1)}%</div>
+        </div>
+        <div className="ic-stat-cell">
+          <small>赛季累计净收益</small>
+          <div className={`ic-stat-val${human.cumulative > 0 ? ' pos' : human.cumulative < 0 ? ' neg' : ''}`}>
+            <CoinIcon size={13} />
+            {fmtCompactSigned(human.cumulative)}
           </div>
         </div>
-        <ol className="standings">
-          {standings.map((id, i) => {
-            const sp = season.players[id]!;
-            const persona = sp.persona;
-            const name = sp.isHuman ? '你' : PERSON_NAME_BY_ID[id] ?? id;
-            return (
-              <li key={id} className={`standing${sp.isHuman ? ' is-you' : ''}`}>
-                <span className="standing-rank">{i + 1}</span>
-                <Avatar persona={persona} size={24} />
-                <span className="standing-name">
-                  {name}
-                  {!sp.isHuman ? (
-                    <small style={{ color: PERSONAS[persona as PersonaId].color }}>
-                      {PERSONAS[persona as PersonaId].typeLabel}
-                    </small>
-                  ) : null}
-                </span>
-                <b className={`standing-cum ${sp.cumulative > 0 ? 'pos' : sp.cumulative < 0 ? 'neg' : ''}`}>
-                  {fmtSigned(sp.cumulative)}
-                </b>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="ic-stat-cell">
+          <small>历史最高累计</small>
+          <div className="ic-stat-val"><CoinIcon size={13} />{best ? fmtCompact(best.cumulative) : '—'}</div>
+        </div>
       </section>
 
-      <section className="venue-grid" aria-label="场次选择">
-        {VENUE_IDS.map((id, i) => (
-          <VenueCard key={id} venue={VENUES[id]} index={i} compact={compact} />
-        ))}
+      <section className="ic-venues" aria-label="场次选择">
+        {VENUE_IDS.map((id, index) => {
+          const v = VENUES[id];
+          const unlock = venueUnlockStatus(id, human.cumulative, season.venueGames);
+          const isPicked = picked === id;
+          const clueFee = v.cluePrices.common / 10000;
+          return (
+            <motion.article
+              key={id}
+              className={`ic-venue-card${isPicked ? ' is-picked' : ''}${unlock.unlocked ? '' : ' is-locked'}`}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: compact ? 0.03 * index : 0.05 * index, duration: 0.24, ease: 'easeOut' }}
+              onClick={() => setPicked(id)}
+              data-venue={id}
+            >
+              <div className="ic-chassis ic-venue-metal">
+                <span className="ic-rivet tl" aria-hidden="true" />
+                <span className="ic-rivet tr" aria-hidden="true" />
+                <span className="ic-venue-emboss">AUCTION · T{v.tier}</span>
+                <div className="ic-uslot">
+                  <div className="ic-medallion" style={{ ['--mc' as string]: MEDALLION_RING[id] }}>
+                    <div className="ic-medallion-in"><GavelIcon size={32} /></div>
+                  </div>
+                </div>
+              </div>
+              {!unlock.unlocked ? <span className="ic-venue-lock-pill">未解锁</span> : null}
+              <div className="ic-venue-name">{v.name}</div>
+              <div className="ic-venue-plate">
+                <div className="ic-fee-row">
+                  <span>入场费</span>
+                  <div className="ic-fee-val"><CoinIcon size={12} />{fmtCompact(v.entryFee)}</div>
+                </div>
+                <div className="ic-fee-row">
+                  <span>盲盒起拍</span>
+                  <div
+                    className="ic-fee-val"
+                    title={`参考区间 ${fmtMoney(v.refRange.lo)} ~ ${fmtMoney(v.refRange.hi)} · 提前竞拍费 R2/R3/R4 = ${fmtCompact(v.earlyBidFees[2] ?? 0)} / ${fmtCompact(v.earlyBidFees[3] ?? 0)} / ${fmtCompact(v.earlyBidFees[4] ?? 0)}`}
+                  >
+                    <CoinIcon size={12} />{fmtCompact(computeStartPrice(v.refRange))}
+                  </div>
+                </div>
+                {unlock.unlocked ? (
+                  <p className="ic-venue-sub" title={`线索价（寻常/稀有/珍稀）：${fmtMoney(v.cluePrices.common)} / ${fmtMoney(v.cluePrices.rare)} / ${fmtMoney(v.cluePrices.epic)}`}>
+                    参考 {fmtCompact(v.refRange.lo)}~{fmtCompact(v.refRange.hi)} · 线索{clueFee}万起
+                  </p>
+                ) : (
+                  <p className="ic-venue-lock-reason" title={unlock.reason}>{unlock.reason}</p>
+                )}
+              </div>
+            </motion.article>
+          );
+        })}
       </section>
 
-      <div className="menu-daily-duo">
-      <section className="daily-card checkin-entry-card" aria-label="每日签到">
-        <div className="daily-main">
-          <p className="kicker">DAILY CHECK-IN · 7 天循环共 {fmtMoney(CHECKIN_CYCLE_TOTAL)}</p>
-          <h2>每日签到 · 当前连签 {checkin.streak} 天</h2>
-          <p className="daily-desc">
-            每日签到领取赛季累计硬币补贴，可直接助力场次解锁与赛季排名；连续签到第 7 天领取 12 万大奖，中断则从第 1 天重新累计。
-          </p>
-        </div>
-        <div className="daily-stats">
-          <div>
-            <span>今日状态</span>
-            <b>{checkedToday ? '已签到 ✓' : '今日可领'}</b>
+      {!compact ? (
+        <section className="ic-menu-more" aria-label="赛季进度、签到与每日挑战详情">
+          <div className="ic-dark-card ic-season-card">
+            <div className="ic-season-head">
+              <b>第 {season.seasonId} 赛季 · 已完成 {season.gamesPlayed} / {season.totalGames} 局</b>
+              <span>胜场 {human.wins} · 1 位玩家 + 4 位 AI 池每局抽 3 位</span>
+            </div>
+            <div className="progress-track"><motion.div className="progress-fill" initial={false} animate={{ width: `${progressPct}%` }} /></div>
+            <ol className="ic-standings">
+              {standings.map((id, i) => {
+                const sp = season.players[id]!;
+                const pId = sp.persona as PersonaId;
+                const name = sp.isHuman ? '你' : PERSON_NAME_BY_ID[id] ?? id;
+                return (
+                  <li key={id} className={`ic-standing${sp.isHuman ? ' is-you' : ''}`}>
+                    <span className="ic-standing-rank">{i + 1}</span>
+                    <Avatar persona={sp.persona} size={20} />
+                    <span>{name}</span>
+                    {!sp.isHuman ? <small style={{ color: PERSONAS[pId].color }}>{PERSONAS[pId].typeLabel}</small> : null}
+                    <b className={sp.cumulative > 0 ? 'pos' : sp.cumulative < 0 ? 'neg' : ''}>{fmtSigned(sp.cumulative)}</b>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
-          <div>
-            <span>{checkedToday ? '下次签到可领' : '今日签到可领'}</span>
-            <b className="pos">{fmtMoney(nextCheckin.reward)}</b>
+          <div className="ic-dark-card">
+            <p className="ic-kicker">DAILY CHECK-IN · 7 天循环共 {fmtMoney(CHECKIN_CYCLE_TOTAL)}</p>
+            <h3>每日签到 · 连签 {checkin.streak} 天 · {checkedToday ? '今日已签' : `可领 ${fmtMoney(nextCheckin.reward)}`}</h3>
+            <p>补贴直接计入赛季累计硬币，助力场次解锁与排名；断签 streak 归 1 但累计签到天数保留。</p>
+            <div className="ic-card-btn-row">
+              <button type="button" className="ic-pill-btn lime" disabled={!checkinGate.ok} title={checkinGate.reason} onClick={() => checkInNow()}>
+                {checkedToday ? '今日已签到 ✓' : `立即签到领 ${fmtCompact(nextCheckin.reward)}`}
+              </button>
+              <button type="button" className="ic-pill-btn" onClick={() => openModal('checkin')}>签到日历</button>
+            </div>
           </div>
+          <div className="ic-dark-card">
+            <p className="ic-kicker">DAILY SEED · {today}</p>
+            <h3>每日种子挑战 · 种子 #{fmtSeed(daySeed)}</h3>
+            <p>同日盲盒与 AI 完全一致可复现；单局新贵场，不影响赛季累计。今日最佳：{daily.bestNet !== null ? fmtSigned(daily.bestNet) : '—'} · 累计 {daily.plays} 次</p>
+            <div className="ic-card-btn-row">
+              <button type="button" className="ic-pill-btn lime" onClick={() => startDaily()}>
+                {playedToday ? '再战今日挑战' : '开始每日挑战'}
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      <footer className="ic-menu-dock">
+        <div className="ic-dock-left">
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('checkin')} aria-label="每日签到">
+            签到
+            <span className={`ic-dock-badge${checkedToday ? ' is-done' : ''}`}>{checkedToday ? '已签' : '可领'}</span>
+          </button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('rules')}>玩法说明</button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('achievements')}>
+            成就{compact ? '' : ` ${unlockedCount}/${ACHIEVEMENT_DEFS.length}`}
+          </button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('saves')}>存档</button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('settings')}>设置</button>
+          {!compact ? (
+            <>
+              {!isNativeApp() ? (
+                <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => void toggleLandscape()} aria-pressed={landscapeActive}>
+                  {landscapeActive ? '退出横屏锁定' : '横屏全屏模式'}
+                </button>
+              ) : null}
+              <button type="button" className="ic-pill-btn ic-dock-btn is-danger-text" onClick={() => openModal('confirmReset')}>重置存档</button>
+            </>
+          ) : null}
         </div>
-        <div className="checkin-entry-btns">
+        <div className="ic-dock-right">
           <button
             type="button"
-            className="btn btn-primary"
-            disabled={!checkinGate.ok}
-            title={checkinGate.ok ? '立即领取今日签到奖励' : checkinGate.reason}
-            onClick={() => checkInNow()}
+            className={`ic-pill-btn ic-dock-btn${compact ? '' : ' ic-daily-dock-btn'}`}
+            onClick={() => startDaily()}
+            title={`每日种子挑战（#${fmtSeed(daySeed)}），今日${playedToday ? '已完成，可再战' : '未挑战'}`}
           >
-            {checkedToday ? '今日已签到 ✓' : `立即签到领 ${fmtMoney(nextCheckin.reward)}`}
+            {compact ? (playedToday ? '每日挑战 ✓' : '每日挑战') : (playedToday ? '再战每日挑战' : '开始每日挑战')}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => openModal('checkin')}>
-            📅 签到日历
-          </button>
-        </div>
-      </section>
-
-      <section className="daily-card" aria-label="每日挑战">
-        <div className="daily-main">
-          <p className="kicker">DAILY SEED CHALLENGE</p>
-          <h2>每日种子挑战 · {today}</h2>
-          <p className="daily-desc">
-            种子 <code>#{fmtSeed(daySeed)}</code> 由当天日期生成：同一天内，盲盒、AI 阵容与 AI 的初始行为对所有人完全一致、可复现。单局新贵场，不影响赛季累计。
-          </p>
-        </div>
-        <div className="daily-stats">
-          <div>
-            <span>今日状态</span>
-            <b>{playedToday ? '已完成' : '未挑战'}</b>
-          </div>
-          <div>
-            <span>今日最佳净收益</span>
-            <b className={daily.bestNet !== null && daily.bestNet > 0 ? 'pos' : daily.bestNet !== null && daily.bestNet < 0 ? 'neg' : ''}>
-              {daily.bestNet !== null ? fmtSigned(daily.bestNet) : '—'}
-            </b>
-          </div>
-          <div>
-            <span>累计挑战次数</span>
-            <b>{daily.plays}</b>
-          </div>
-        </div>
-        <button type="button" className="btn btn-primary btn-lg" onClick={() => startDaily()}>
-          {playedToday ? '再战今日挑战' : '开始每日挑战'}
-        </button>
-      </section>
-
-      </div>
-
-      <footer className="menu-footer">
-        <button type="button" className="btn btn-ghost" onClick={() => openModal('achievements')}>
-          🏆 成就 {unlockedCount} / {ACHIEVEMENT_DEFS.length}
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={() => openModal('rules')}>
-          📖 玩法说明
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={() => openModal('settings')}>
-          ⚙ 设置
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={() => openModal('saves')}>
-          💾 存档管理
-        </button>
-        {!isNativeApp() ? (
           <button
             type="button"
-            className={`btn btn-ghost${landscapeActive ? ' is-active' : ''}`}
-            onClick={() => void toggleLandscape()}
-            aria-pressed={landscapeActive}
+            className="ic-pill-btn ic-menu-cta"
+            disabled={!pickedUnlock.unlocked}
+            title={pickedUnlock.unlocked ? `进入${pickedVenue.name}（入场费 ${fmtMoney(pickedVenue.entryFee)}）` : pickedUnlock.reason}
+            onClick={() => selectVenue(picked)}
           >
-            📱 {landscapeActive ? '退出横屏锁定' : '横屏全屏模式'}
+            <span className="ic-chevs" aria-hidden="true">»</span>
+            {pickedUnlock.unlocked ? `进入${pickedVenue.name}` : '未解锁'}
           </button>
-        ) : null}
-        <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => openModal('confirmReset')}>
-          ♻️ 重置存档
-        </button>
+        </div>
       </footer>
     </motion.main>
   );

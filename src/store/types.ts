@@ -89,6 +89,7 @@ export type ModalKind =
   | 'settings'
   | 'valDetail'
   | 'logDetail'
-  | 'settleDetail';
+  | 'settleDetail'
+  | 'players';
 
 export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false };

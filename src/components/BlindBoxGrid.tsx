@@ -17,7 +17,7 @@ function itemSpan(cells: number[]): { col: number; row: number; w: number; h: nu
 
 /**
  * 4×3 盲盒格子图：
- * - 底层固定 12 个格位（未定位的格子显示「?」），网格框线整齐；
+ * - 底层固定 12 个格位（未定位的格子为暗色十字格），网格框线整齐；
  * - 一件藏品只占「一张跨格大卡」：已用轮廓线索定位时按真实形状合并显示；揭晓时每件藏品一张大卡，
  *   编号、品质与价值只显示一次，不会随占格数重复出现。
  */
@@ -67,7 +67,7 @@ export function BlindBoxGrid() {
               className={`box-cell box-cell-bg${!coveredByFront ? ' is-covered' : ''}`}
               style={{ gridColumn: `${(cell % GRID_COLS) + 1} / span 1`, gridRow: `${Math.floor(cell / GRID_COLS) + 1} / span 1` }}
             >
-              {!coveredByFront ? <span className="cell-q">?</span> : null}
+              {!coveredByFront ? <span className="cell-cross" aria-hidden="true" /> : null}
             </div>
           );
         })}
@@ -111,7 +111,7 @@ export function BlindBoxGrid() {
               title={`${item.id} 号藏品（轮廓线索定位：${k.size ?? item.size} 格）`}
             >
               <span className="cell-no">{item.id}</span>
-              <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '?'}</span>
+              <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '◇'}</span>
               <span className="cell-meta">
                 {k.size ?? item.size} 格{k.quality ? ` · ${k.quality}` : ''}
               </span>
@@ -122,7 +122,7 @@ export function BlindBoxGrid() {
       <p className="box-legend">
         {revealAll
           ? `共 ${game.box.items.length} 件藏品：一张大卡代表一件藏品（跨 N 格即占 N 格），每件价值只计一次。`
-          : '「?」= 位置未知的格；金边块 = 已通过轮廓线索定位的藏品（占几格连成多大）。品质/品类线索对应的「N 号藏品」在下方估值罗盘查看，位置未明前不会在网格里标出。'}
+          : '暗色十字格 = 位置未知；彩色边框块 = 已通过轮廓线索定位的藏品（占几格连成多大）。品质/品类线索对应的「N 号藏品」在「估值明细 / 线索记录」查看。'}
       </p>
     </section>
   );

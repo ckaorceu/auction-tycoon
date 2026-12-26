@@ -6,6 +6,10 @@ import { fmtMoney, fmtSeed } from '../utils/format';
 import { Avatar } from './Avatar';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 
+function reduceDelay(i: number): number {
+  return 0.04 + i * 0.05;
+}
+
 export function MatchScreen() {
   const game = useGameStore((s) => s.game);
   const startCluesFromMatch = useGameStore((s) => s.startCluesFromMatch);
@@ -17,7 +21,7 @@ export function MatchScreen() {
 
   return (
     <motion.main
-      className="screen match-screen"
+      className="screen match-screen ic-match"
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
@@ -48,7 +52,7 @@ export function MatchScreen() {
               className={`match-card${p.isHuman ? ' is-you' : ''}`}
               initial={{ opacity: 0, y: 24, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ delay: 0.12 + i * 0.14, duration: 0.4, ease: 'easeOut' }}
+              transition={{ delay: reduceDelay(i), duration: 0.25, ease: 'easeOut' }}
             >
               <div className="match-card-top">
                 <Avatar persona={persona} size={compact ? 28 : 54} />

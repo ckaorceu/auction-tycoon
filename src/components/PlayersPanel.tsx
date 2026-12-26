@@ -7,10 +7,11 @@ import { Avatar } from './Avatar';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 
 /** 竞拍席：4 位玩家的硬币、累计、已花费用、出价机会与当前状态 */
-export function PlayersPanel() {
+export function PlayersPanel({ forceFull = false }: { forceFull?: boolean }) {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
-  const compact = useCompactLandscape();
+  const compactRaw = useCompactLandscape();
+  const compact = forceFull ? false : compactRaw;
   if (!game) return null;
 
   const fa = game.finalAuction;

@@ -1598,6 +1598,19 @@ function scheduleSave(): void {
   }, 120);
 }
 
+/** 页面切后台或即将卸载时立即冲刷防抖存档，避免调完设置立刻关闭丢设置 */
+function flushPendingSave(): void {
+  if (saveTimer === null) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  saveNow();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushPendingSave);
+  window.addEventListener('beforeunload', flushPendingSave);
+}
+
 useGameStore.subscribe((state, prev) => {
   if (!state.hydrated) return;
   // 仅在与存档相关的切片发生变化时写入

@@ -56,18 +56,18 @@ export function SettingsModal() {
       <h3 className="settings-sub">快捷入口（打开新弹窗会自动替换当前弹窗，游戏计时暂停）</h3>
       <div className="settings-links">
         <button type="button" className="btn" onClick={() => openModal('rules')}>
-          📖 玩法与规则说明
+          玩法与规则说明
         </button>
         <button type="button" className="btn" onClick={() => openModal('achievements')}>
-          🏆 成就列表
+          成就列表
         </button>
         {hasGame ? (
           <>
             <button type="button" className="btn" onClick={() => openModal('clues')}>
-              📜 我的线索记录
+              我的线索记录
             </button>
             <button type="button" className="btn" onClick={() => openModal('logDetail')}>
-              📋 完整竞价日志
+              完整竞价日志
             </button>
           </>
         ) : null}

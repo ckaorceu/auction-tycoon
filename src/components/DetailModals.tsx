@@ -2,7 +2,17 @@ import { HUMAN_ID } from '../engine/constants';
 import { useGameStore } from '../store/gameStore';
 import { fmtMoney, fmtSigned } from '../utils/format';
 import { ModalShell } from './ModalShell';
+import { PlayersPanel } from './PlayersPanel';
 import { ValItemsList } from './ValItemsList';
+
+/** 左侧头像轨「···」打开的竞拍席完整详情弹窗 */
+export function PlayersModal() {
+  return (
+    <ModalShell title="竞拍席 · 各方资产与出价状态" icon="🎭" onClose={close} wide>
+      <PlayersPanel forceFull />
+    </ModalShell>
+  );
+}
 
 function close(): void {
   useGameStore.getState().closeModal();

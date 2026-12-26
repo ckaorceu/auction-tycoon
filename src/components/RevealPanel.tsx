@@ -45,22 +45,22 @@ export function RevealPanel() {
         )}
       </div>
 
-      <div className="reveal-items">
+      <div className={`reveal-items${compact ? ' is-compact-2col' : ''}`}>
         {game.box.items.map((item, i) => (
           <motion.div
             key={item.id}
             className={`reveal-item q-${item.quality}`}
             initial={reduceMotion ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: reduceMotion ? 0 : 0.12 + i * 0.1, duration: 0.32, ease: 'easeOut' }}
+            transition={{ delay: reduceMotion ? 0 : Math.min(0.25, i * 0.03), duration: 0.2, ease: 'easeOut' }}
           >
             <span className="reveal-glyph">{CATEGORY_GLYPH[item.category]}</span>
             <div className="reveal-item-main">
               <b>
-                {item.id} 号藏品 · {CATEGORY_NAME[item.category]}
+                {compact ? `${item.id}号·${CATEGORY_NAME[item.category]}` : `${item.id} 号藏品 · ${CATEGORY_NAME[item.category]}`}
               </b>
               <span>
-                {compact ? `${QUALITY_NAME[item.quality]} 品质` : QUALITY_FULL_NAME[item.quality]} · 占 {item.size} 格
+                {compact ? `${QUALITY_NAME[item.quality]}·${item.size}格` : `${QUALITY_FULL_NAME[item.quality]} · 占 ${item.size} 格`}
               </span>
             </div>
             <span className="reveal-value">{compact ? fmtCompact(item.value) : fmtMoney(item.value)}</span>
@@ -68,10 +68,12 @@ export function RevealPanel() {
         ))}
       </div>
 
-      <div className="reveal-total">
-        <span>盲盒真实价值（{game.box.items.length} 件藏品之和）</span>
-        <b>{fmtMoney(value)}</b>
-      </div>
+      {!compact ? (
+        <div className="reveal-total">
+          <span>盲盒真实价值（{game.box.items.length} 件藏品之和）</span>
+          <b>{fmtMoney(value)}</b>
+        </div>
+      ) : null}
 
       <div className="phase-actions">
         <span className="phase-status">下一步：按规则结算净收益、分红与累计硬币。</span>

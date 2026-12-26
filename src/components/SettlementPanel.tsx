@@ -162,8 +162,8 @@ export function SettlementPanel() {
             : '每日挑战结果已记入今日最佳（不影响赛季累计）'}
         </span>
         {compact ? (
-          <button type="button" className="btn btn-sm" onClick={() => openModal('settleDetail')}>
-            📊 明细
+          <button type="button" className="btn ic-pill-btn" onClick={() => openModal('settleDetail')}>
+            收支明细
           </button>
         ) : null}
         <button type="button" className="btn btn-primary btn-lg" onClick={() => proceed()}>

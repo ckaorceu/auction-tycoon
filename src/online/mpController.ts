@@ -4,9 +4,12 @@ import type { VenueId } from '../engine/types';
 import { setOnlineBridge, useGameStore, type OnlineGameBridge } from '../store/gameStore';
 import { deriveSeed } from '../engine/rng';
 import { RoomService } from './roomService';
+import { actorIdOf, canPlayerAct } from '../engine/auction';
+import { HUMAN_ID } from '../engine/constants';
+import { applyChallengeDecision, createChallengeSim, type ChallengeDecision, type ChallengeSim } from './challengeCore';
 import { LocalStorageDemoRepo } from './localRepo';
 import { getMpSupabaseClient, isMpServerConfigured, MP_SUPABASE_ANON_KEY, MP_SUPABASE_URL } from './supabaseConfig';
-import type { MpActionType, MpApiRequest, MpApiResponse, MpSnapshot } from './mpTypes';
+import type { MpActionType, MpApiRequest, MpApiResponse, MpChallengeDoc, MpLeaderboardItem, MpSnapshot } from './mpTypes';
 
 const NICK_KEY = 'auction-mp-nickname-v1';
 const LOCAL_SESSION_KEY = 'mp-demo-session-v1';
@@ -27,6 +30,14 @@ interface MpUiState {
   notice: string | null;
   modalOpen: boolean;
   pendingInviteCode: string | null;
+  pendingChallengeCode: string | null;
+  quickMatchOpen: boolean;
+  queueInfo: { active: boolean; venue: VenueId; queueSize: number } | null;
+  boardModalOpen: boolean;
+  boardCode: string;
+  setQuickMatchOpen(open: boolean): void;
+  openBoardModal(code: string): void;
+  closeBoardModal(): void;
   setNickname(n: string): void;
   openModal(): void;
   closeModal(): void;
@@ -51,6 +62,20 @@ export const useMpUiStore = create<MpUiState>((set) => ({
   notice: null,
   modalOpen: false,
   pendingInviteCode: null,
+  pendingChallengeCode: null,
+  quickMatchOpen: false,
+  queueInfo: null,
+  boardModalOpen: false,
+  boardCode: '',
+  setQuickMatchOpen(open) {
+    set({ quickMatchOpen: open });
+  },
+  openBoardModal(code) {
+    set({ boardModalOpen: true, boardCode: code.toUpperCase() });
+  },
+  closeBoardModal() {
+    set({ boardModalOpen: false });
+  },
   setNickname(n) {
     set({ nickname: n.slice(0, 12) });
     try {
@@ -83,10 +108,19 @@ class MpController {
   private tickInFlight = false;
   private actionInFlight = 0;
   private initialized = false;
+  private queueTimer: ReturnType<typeof setInterval> | null = null;
+  private queueInFlight = false;
+  private challengeSim: ChallengeSim | null = null;
+  private challengeDecisions: ChallengeDecision[] = [];
+  private challengeDoc: MpChallengeDoc | null = null;
+  private challengeTimer: ReturnType<typeof setInterval> | null = null;
+  private challengeLastAutoAt = 0;
+  private challengeSubmitting = false;
+  pendingQuickMatchVenue: VenueId | null = null;
 
   private bridge: OnlineGameBridge = {
     dispatch: (action, payload) => {
-      if (action === 'noop') return;
+      if (action === 'noop' || action === 'endClueAuction') return;
       void this.sendAction(action as MpActionType, payload ?? {});
     },
     leaveRoom: () => {
@@ -111,6 +145,11 @@ class MpController {
       const invite = (params.get('room') ?? '').toUpperCase().trim();
       if (/^[A-Z2-9]{6}$/.test(invite)) {
         this.setUi({ pendingInviteCode: invite, modalOpen: true });
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      const chInvite = (params.get('challenge') ?? '').toUpperCase().trim();
+      if (/^[A-Z0-9]{6,14}$/.test(chInvite)) {
+        this.setUi({ pendingChallengeCode: chInvite, modalOpen: true, notice: `好友向你发起轻联机挑战 ${chInvite}，登录后可查看排行并挑战` });
         window.history.replaceState({}, '', window.location.pathname);
       }
     } catch {
@@ -147,11 +186,21 @@ class MpController {
           // ignore
         }
       }
+      this.flushChallengeInviteIfLoggedIn();
     }
 
+    this.flushChallengeInviteIfLoggedIn();
     this.localRepo.onCommitted = (roomId, version) => {
       if (this.activeRoomId === roomId) this.bc?.postMessage({ roomId, version });
     };
+  }
+
+  private flushChallengeInviteIfLoggedIn(): void {
+    const pc = useMpUiStore.getState().pendingChallengeCode;
+    if (pc && this.user) {
+      useMpUiStore.setState({ pendingChallengeCode: null, modalOpen: false });
+      void this.findChallengeAndOpen(pc);
+    }
   }
 
   private adoptSupabaseUser(u: User, localDemo: boolean): void {
@@ -177,6 +226,7 @@ class MpController {
         this.setUi({ authEmail: data.session.user.email ?? email, notice: "登录成功" });
       } else {
         this.localDemoLogin(email, password);
+        this.afterLoginAutoAction();
       }
     } catch (e) {
       this.setUi({ error: e instanceof Error ? e.message : '登录失败' });
@@ -198,12 +248,14 @@ class MpController {
           this.adoptSupabaseUser(data.session.user, false);
           await client.realtime.setAuth(data.session.access_token);
           this.setUi({ authEmail: data.session.user.email ?? email, notice: '注册并登录成功' });
+        this.afterLoginAutoAction();
         } else {
           this.setUi({ notice: '注册成功！如果项目开启了邮箱验证，请先到邮箱点击确认链接后再登录。' });
         }
       } else {
         this.localDemoLogin(email, password);
         this.setUi({ notice: '已进入本地演示身份（无需注册服务器账号）' });
+        this.afterLoginAutoAction();
       }
     } catch (e) {
       this.setUi({ error: e instanceof Error ? e.message : '注册失败' });
@@ -279,6 +331,21 @@ class MpController {
         return this.localService.rematch(u.uid, req.roomId!) as Promise<MpApiResponse>;
       case 'leave':
         return this.localService.leaveRoom(u.uid, req.roomId!) as Promise<MpApiResponse>;
+      case 'matchStart':
+      case 'matchPoll':
+        return this.localService.matchPoll(u.uid, req.venue ?? 'mass', req.nickname ?? '') as Promise<MpApiResponse>;
+      case 'matchCancel':
+        return this.localService.matchCancel(u.uid) as Promise<MpApiResponse>;
+      case 'challengeCreate':
+        return this.localService.createChallenge(u.uid, req.venue ?? 'mass') as Promise<MpApiResponse>;
+      case 'challengeDaily':
+        return this.localService.getDailyChallenge().then((ch) => ({ ok: true, challenge: ch })) as Promise<MpApiResponse>;
+      case 'challengeInfo':
+        return this.localService.getChallengeByInput(req.code ?? '') as Promise<MpApiResponse>;
+      case 'challengeSubmit':
+        return this.localService.submitChallenge(u.uid, req.code ?? '', req.nickname ?? '', req.decisions) as Promise<MpApiResponse>;
+      case 'challengeBoard':
+        return this.localService.getChallengeBoard(u.uid, req.code ?? '') as Promise<MpApiResponse>;
       default:
         return { ok: false, error: '未知操作' };
     }
@@ -494,6 +561,296 @@ class MpController {
 
   get busyCount(): number {
     return this.actionInFlight;
+  }
+
+  private afterLoginAutoAction(): void {
+    this.flushChallengeInviteIfLoggedIn();
+    const pc = useMpUiStore.getState().pendingChallengeCode;
+    if (pc) {
+      useMpUiStore.setState({ pendingChallengeCode: null });
+      setTimeout(() => void this.findChallengeAndOpen(pc), 120);
+    }
+    const v = this.pendingQuickMatchVenue;
+    if (v) {
+      this.pendingQuickMatchVenue = null;
+      const nick = useMpUiStore.getState().nickname.trim() || this.user?.email.split('@')[0] || '玩家';
+      useMpUiStore.getState().setNickname(nick);
+      setTimeout(() => void this.startQuickMatch(v, nick), 80);
+    }
+  }
+
+  /* ==================== 公共快速匹配 ==================== */
+
+  async startQuickMatch(venue: VenueId, nickname: string): Promise<void> {
+    this.requireUser();
+    this.stopQueueTimer();
+    if (this.activeRoomId) await this.leaveCurrentRoom();
+    this.setUi({ modalOpen: false, quickMatchOpen: false, error: null });
+    useMpUiStore.setState({ queueInfo: { active: true, venue, queueSize: 1 } });
+    this.queuePollInFlightReset();
+    void this.pollQueueOnce(venue, nickname);
+    this.queueTimer = setInterval(() => {
+      void this.pollQueueOnce(venue, nickname);
+    }, 900);
+  }
+
+  private queuePollInFlightReset(): void {
+    this.queueInFlight = false;
+  }
+
+  private stopQueueTimer(): void {
+    if (this.queueTimer) clearInterval(this.queueTimer);
+    this.queueTimer = null;
+    this.queueInFlight = false;
+  }
+
+  private async pollQueueOnce(venue: VenueId, nickname: string): Promise<void> {
+    const qi = useMpUiStore.getState().queueInfo;
+    if (!qi?.active || this.queueInFlight) return;
+    this.queueInFlight = true;
+    try {
+      const res = await this.callServer({ op: 'matchPoll', venue, nickname });
+      if (!useMpUiStore.getState().queueInfo?.active) return;
+      if (res.matched && res.roomId && res.snapshot) {
+        this.stopQueueTimer();
+        useMpUiStore.setState({ queueInfo: null });
+        this.enterRoomState(res.roomId, res.code ?? '', res.snapshot);
+        useGameStore.getState().toast('匹配成功！已进入房间', 'info');
+        return;
+      }
+      useMpUiStore.setState({
+        queueInfo: { active: true, venue, queueSize: res.queueSize ?? qi.queueSize },
+      });
+    } catch {
+      // 网络抖动继续下一轮
+    } finally {
+      this.queueInFlight = false;
+    }
+  }
+
+  async cancelQuickMatch(): Promise<void> {
+    this.stopQueueTimer();
+    useMpUiStore.setState({ queueInfo: null });
+    try {
+      const res = await this.callServer({ op: 'matchCancel' });
+      if (res.matched && res.roomId && res.snapshot) {
+        this.enterRoomState(res.roomId, res.code ?? '', res.snapshot);
+      }
+    } catch {
+      // 已取消本地状态
+    }
+  }
+
+  /* ==================== 轻联机挑战与排行榜 ==================== */
+
+  async createFriendChallenge(venue: VenueId): Promise<void> {
+    this.setUi({ busy: true, error: null });
+    try {
+      this.requireUser();
+      const res = await this.callServer({ op: 'challengeCreate', venue });
+      if (!res.ok || !res.challenge) {
+        this.setUi({ error: res.error ?? '创建挑战失败' });
+        return;
+      }
+      useMpUiStore.getState().openBoardModal(res.challenge.code);
+    } catch (e) {
+      this.setUi({ error: e instanceof Error ? e.message : '创建挑战失败' });
+    } finally {
+      this.setUi({ busy: false });
+    }
+  }
+
+  async findChallengeAndOpen(input: string): Promise<{ ok: boolean; error?: string }> {
+    const res = await this.callServer({ op: 'challengeInfo', code: input });
+    if (!res.ok || !res.challenge) return { ok: false, error: res.error ?? '挑战不存在' };
+    useMpUiStore.getState().openBoardModal(res.challenge.code);
+    return { ok: true };
+  }
+
+  async openDailyChallenge(): Promise<{ ok: boolean; error?: string }> {
+    const res = await this.callServer({ op: 'challengeDaily' });
+    if (!res.ok || !res.challenge) return { ok: false, error: res.error ?? '获取每日挑战失败' };
+    useMpUiStore.getState().openBoardModal(res.challenge.code);
+    return { ok: true };
+  }
+
+  async openBoardModal(code: string): Promise<void> {
+    useMpUiStore.getState().openBoardModal(code);
+  }
+
+  async fetchBoardData(code: string): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc; board: MpLeaderboardItem[]; totalCount?: number; myBestNet?: number | null }> {
+    const res = await this.callServer({ op: 'challengeBoard', code });
+    return {
+      ok: res.ok,
+      error: res.error,
+      challenge: res.challenge,
+      board: res.board ?? [],
+      totalCount: res.totalCount,
+      myBestNet: res.myBestNet,
+    };
+  }
+
+  async startChallengeMatch(challenge: MpChallengeDoc): Promise<void> {
+    this.requireUser();
+    this.stopChallengeTimer();
+    this.stopQueueTimer();
+    if (this.activeRoomId) {
+      const rid = this.activeRoomId;
+      this.stopRoomSync();
+      useGameStore.setState({ onlineActive: false, onlineMeta: null, game: null });
+      try { await this.callServer({ op: 'leave', roomId: rid }); } catch { /* ignore */ }
+    }
+    this.stopChallengeBridgeOnly();
+    this.challengeDoc = challenge;
+    this.challengeSim = createChallengeSim(challenge.venue, challenge.seed);
+    this.challengeDecisions = [];
+    this.challengeSubmitting = false;
+    this.challengeLastAutoAt = Date.now();
+    this.setUi({ modalOpen: false, boardModalOpen: false, quickMatchOpen: false });
+
+    setOnlineBridge(this.challengeBridge);
+    useGameStore.setState({
+      onlineActive: false,
+      onlineMeta: null,
+      challengeActive: true,
+      challengeResult: null,
+      game: this.challengeSim.game,
+      phase: this.challengeSim.phase,
+      modal: null,
+    });
+
+    this.challengeTimer = setInterval(() => this.tickChallengeLocal(), 200);
+  }
+
+  private stopChallengeBridgeOnly(): void {
+    setOnlineBridge(null);
+  }
+
+  private stopChallengeTimer(): void {
+    if (this.challengeTimer) clearInterval(this.challengeTimer);
+    this.challengeTimer = null;
+  }
+
+  private leaveChallengeToMenu(): void {
+    this.stopChallengeTimer();
+    this.challengeSim = null;
+    this.challengeDecisions = [];
+    this.challengeSubmitting = false;
+    useGameStore.setState({
+      challengeActive: false,
+      challengeResult: null,
+      phase: 'MENU',
+      game: null,
+      modal: null,
+    });
+  }
+
+  async restartChallengeMatch(): Promise<void> {
+    if (!this.challengeDoc) return;
+    await this.startChallengeMatch(this.challengeDoc);
+  }
+
+  private challengeBridge: OnlineGameBridge = {
+    dispatch: (action, payload) => {
+      const payloadSafe = payload ?? {};
+      void payloadSafe;
+      let d: ChallengeDecision | null = null;
+      switch (action) {
+        case 'startClues': d = { type: 'startClues' }; break;
+        case 'buyPersonal': d = { type: 'buyPersonal', offerId: String((payload ?? {}).offerId ?? '') }; break;
+        case 'skipPersonal': d = { type: 'skipPersonal' }; break;
+        case 'earlyBid': d = { type: 'earlyBid' }; break;
+        case 'continueShared': d = { type: 'continueShared' }; break;
+        case 'ackEarly': d = { type: 'ackEarly' }; break;
+        case 'clueBid': d = { type: 'clueBid', lotId: String((payload ?? {}).lotId ?? '') }; break;
+        case 'endClueAuction': d = { type: 'settleClue' }; break;
+        case 'finalBid': d = { type: 'finalBid', amount: Number((payload ?? {}).amount) }; break;
+        case 'finalPass': d = { type: 'finalPass' }; break;
+        case 'finalExit': d = { type: 'finalExit' }; break;
+        case 'revealReady': d = { type: 'goSettlement' }; break;
+        default: return;
+      }
+      this.applyChallengeStep(d);
+    },
+    leaveRoom: () => this.leaveChallengeToMenu(),
+    requestRematch: () => {
+      void this.restartChallengeMatch();
+    },
+  };
+
+  private applyChallengeStep(d: ChallengeDecision): void {
+    if (!this.challengeSim) return;
+    const r = applyChallengeDecision(this.challengeSim, d, Date.now());
+    if (!r.ok) {
+      if (r.error) useGameStore.getState().toast(r.error, 'info');
+      return;
+    }
+    this.challengeSim = r.sim;
+    this.challengeDecisions.push(d);
+    useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+    if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) {
+      void this.submitCurrentChallenge();
+    }
+  }
+
+  private tickChallengeLocal(): void {
+    if (!this.challengeSim || this.challengeSubmitting) return;
+    const sim = this.challengeSim;
+    const now = Date.now();
+    if (sim.phase === 'CLUE_AUCTION' && now - this.challengeLastAutoAt >= 1150) {
+      this.challengeLastAutoAt = now;
+      const r = applyChallengeDecision(sim, { type: 'clueTick' }, now);
+      if (r.ok) {
+        this.challengeSim = r.sim;
+        this.challengeDecisions.push({ type: 'clueTick' });
+        useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+        if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
+      }
+      return;
+    }
+    if (sim.phase === 'FINAL_AUCTION' && sim.game.finalAuction && !sim.game.finalAuction.finished) {
+      const fa = sim.game.finalAuction;
+      const actor = actorIdOf(fa);
+      const me = sim.game.players.find((p) => p.isHuman)!;
+      const myCan = actor === HUMAN_ID && canPlayerAct(fa, HUMAN_ID, me.coins).can;
+      if (!myCan) {
+        if (now - this.challengeLastAutoAt >= 850) {
+          this.challengeLastAutoAt = now;
+          const r = applyChallengeDecision(sim, { type: 'aiFinalStep' }, now);
+          if (r.ok) {
+            this.challengeSim = r.sim;
+            this.challengeDecisions.push({ type: 'aiFinalStep' });
+            useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+            if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
+          }
+        }
+      } else if (sim.game.turnDeadline !== null && now >= sim.game.turnDeadline) {
+        this.applyChallengeStep({ type: 'finalPass' });
+      }
+    }
+  }
+
+  private async submitCurrentChallenge(): Promise<void> {
+    if (this.challengeSubmitting || !this.challengeDoc) return;
+    this.challengeSubmitting = true;
+    this.stopChallengeTimer();
+    const code = this.challengeDoc.code;
+    useGameStore.setState({ challengeResult: { status: 'submitting', code } });
+    const nickname = useMpUiStore.getState().nickname.trim() || this.user?.email.split('@')[0] || '玩家';
+    try {
+      const res = await this.callServer({ op: 'challengeSubmit', code, nickname, decisions: this.challengeDecisions });
+      if (res.ok) {
+        useGameStore.setState({
+          challengeResult: { status: 'ok', net: res.net, bestNet: res.bestNet, isNewBest: res.isNewBest, rank: res.rank, code },
+        });
+      } else {
+        useGameStore.setState({ challengeResult: { status: 'error', error: res.error ?? '成绩校验未通过', code } });
+      }
+    } catch (e) {
+      useGameStore.setState({
+        challengeResult: { status: 'error', error: e instanceof Error ? e.message : '提交失败，请检查网络', code },
+      });
+    }
   }
 }
 

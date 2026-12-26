@@ -1,36 +1,54 @@
-import type { MpRepository } from '../../../src/online/roomService';
-import type { MpDoc, MpSeatPublic } from '../../../src/online/mpTypes';
+import type { MpRepository } from '../../../src/online/mpRepository';
+import type { MpChallengeDoc, MpDoc, MpQueueEntry, MpScoreRow } from '../../../src/online/mpTypes';
+import type { VenueId } from '../../../src/engine/types';
 import { isOnlineSeat } from '../../../src/online/mpFlow';
+import type { MpSeatPublic } from '../../../src/online/mpTypes';
 
-/** Edge Function 内通过 PostgREST RPC（service_role）访问数据库的原子仓库 */
+/** Edge Function 内通过 PostgREST 与原子 RPC（service_role）访问数据库的仓库 */
 export class SupabaseRestRepo implements MpRepository {
   constructor(
     private supabaseUrl: string,
     private serviceRoleKey: string,
   ) {}
 
-  private async rpc<T>(fn: string, args: Record<string, unknown>): Promise<{ data: T | null; error: { code?: string; message?: string } | null }> {
+  private headers(extra?: Record<string, string>): Record<string, string> {
+    return {
+      apikey: this.serviceRoleKey,
+      Authorization: `Bearer ${this.serviceRoleKey}`,
+      'Content-Type': 'application/json',
+      ...(extra ?? {}),
+    };
+  }
+
+  private async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
     const res = await fetch(`${this.supabaseUrl}/rest/v1/rpc/${fn}`, {
       method: 'POST',
-      headers: {
-        apikey: this.serviceRoleKey,
-        Authorization: `Bearer ${this.serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: this.headers(),
       body: JSON.stringify(args),
     });
     const text = await res.text();
-    let body: unknown = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      body = text;
-    }
     if (!res.ok) {
-      const errObj = (body && typeof body === 'object' ? body : {}) as { code?: string; message?: string };
-      return { data: null, error: { code: errObj.code, message: errObj.message ?? text } };
+      let msg = text;
+      try {
+        const obj = JSON.parse(text) as { code?: string; message?: string };
+        msg = `${obj.code ?? "ERR"}: ${obj.message || text}`;
+      } catch {
+        // plain text
+      }
+      throw new Error(`${fn}: ${msg}`);
     }
-    return { data: body as T, error: null };
+    return (text ? JSON.parse(text) : null) as T;
+  }
+
+  private async rest<T>(path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown, prefer?: string): Promise<T> {
+    const res = await fetch(`${this.supabaseUrl}/rest/v1/${path}`, {
+      method,
+      headers: this.headers(prefer ? { Prefer: prefer } : undefined),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`PostgREST ${method} ${path}: HTTP ${res.status} ${text.slice(0, 200)}`);
+    return (text ? JSON.parse(text) : null) as T;
   }
 
   private metaOf(doc: MpDoc) {
@@ -44,48 +62,178 @@ export class SupabaseRestRepo implements MpRepository {
       online: !s.isHuman ? true : isOnlineSeat(s, now),
       isHost: s.playerId === doc.hostPlayerId,
     }));
-    return {
-      id: doc.roomId,
-      code: doc.code,
-      venue: doc.venue,
-      status: doc.status,
-      phase: doc.phase,
-      host_uid: doc.hostUid,
-      seats_public: seatsPublic,
-    };
+    return { id: doc.roomId, code: doc.code, venue: doc.venue, status: doc.status, phase: doc.phase, host_uid: doc.hostUid, seats_public: seatsPublic };
   }
 
   async create(doc: MpDoc): Promise<'ok' | 'code-taken'> {
-    const { error } = await this.rpc('mp_create_room_tx', { p_doc: { ...doc, version: 0 }, p_meta: this.metaOf(doc) });
-    if (!error) return 'ok';
-    if (error.code === '23505') return 'code-taken';
-    throw new Error(error.message || '创建房间失败');
+    try {
+      await this.rpc('mp_create_room_tx', { p_doc: { ...doc, version: 0 }, p_meta: this.metaOf(doc) });
+      return 'ok';
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('23505')) return 'code-taken';
+      throw e;
+    }
   }
 
   async findByCode(code: string): Promise<MpDoc | null> {
-    const { data, error } = await this.rpc<MpDoc | null>('mp_find_room_by_code', { p_code: code });
-    if (error) throw new Error(error.message || '查询房间失败');
-    return data ?? null;
+    return (await this.rpc<MpDoc | null>('mp_find_room_by_code', { p_code: code })) ?? null;
   }
 
   async get(roomId: string): Promise<MpDoc | null> {
-    const { data, error } = await this.rpc<MpDoc | null>('mp_read_room_doc', { p_room_id: roomId });
-    if (error) throw new Error(error.message || '读取房间失败');
-    return data ?? null;
+    return (await this.rpc<MpDoc | null>('mp_read_room_doc', { p_room_id: roomId })) ?? null;
   }
 
   async commit(roomId: string, expectedVersion: number, nextDoc: MpDoc): Promise<boolean> {
-    const { data, error } = await this.rpc<number>('mp_commit_room_state', {
+    const data = await this.rpc<number>('mp_commit_room_state', {
       p_room_id: roomId,
       p_expected_version: expectedVersion,
       p_doc: nextDoc,
       p_meta: this.metaOf(nextDoc),
     });
-    if (error) throw new Error(error.message || '提交房间状态失败');
-    return typeof data === 'number' && data === expectedVersion + 1;
+    return data === expectedVersion + 1;
   }
 
   async touchHeartbeat(roomId: string, seat: number, nowMs: number): Promise<void> {
     await this.rpc('mp_touch_heartbeat', { p_room_id: roomId, p_seat: seat, p_now: nowMs });
+  }
+
+  /* ---------------- 匹配队列 ---------------- */
+
+  private entryToRow(e: MpQueueEntry) {
+    return {
+      uid: e.uid,
+      venue: e.venue,
+      nickname: e.nickname,
+      status: e.status,
+      room_id: e.roomId,
+      claim_token: e.claimToken,
+      queued_at: e.queuedAt,
+      updated_at: Date.now(),
+    };
+  }
+
+  private rowToEntry(r: Record<string, unknown>): MpQueueEntry {
+    return {
+      uid: String(r.uid),
+      venue: r.venue as VenueId,
+      nickname: String(r.nickname),
+      status: r.status as MpQueueEntry['status'],
+      roomId: (r.room_id as string | null) ?? null,
+      claimToken: (r.claim_token as string | null) ?? null,
+      queuedAt: Number(r.queued_at),
+    };
+  }
+
+  async queueUpsert(entry: MpQueueEntry): Promise<void> {
+    await this.rest('mp_match_queue', 'POST', this.entryToRow(entry), 'resolution=merge-duplicates,return=minimal');
+  }
+
+  async queueGet(uid: string): Promise<MpQueueEntry | null> {
+    const data = await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?uid=eq.${encodeURIComponent(uid)}&limit=1`, { headers: this.headers() });
+    const json = (await data.json()) as Record<string, unknown>[];
+    return json.length > 0 ? this.rowToEntry(json[0]!) : null;
+  }
+
+  async queueCancel(uid: string): Promise<void> {
+    await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?uid=eq.${encodeURIComponent(uid)}&status=neq.matched`, {
+      method: 'DELETE',
+      headers: this.headers(),
+    });
+  }
+
+  async queueCount(venue: VenueId): Promise<number> {
+    const res = await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?venue=eq.${venue}&status=eq.queued&select=uid`, { headers: this.headers() });
+    const json = (await res.json()) as unknown[];
+    return Array.isArray(json) ? json.length : 0;
+  }
+
+  async queueClaimGroup(venue: VenueId, maxCount: number, now: number, maxWaitMs: number, groupMs: number, claimToken: string): Promise<MpQueueEntry[]> {
+    const rows = await this.rpc<Record<string, unknown>[]>('mp_queue_claim', {
+      p_venue: venue,
+      p_max_count: maxCount,
+      p_now_ms: now,
+      p_max_wait_ms: maxWaitMs,
+      p_group_ms: groupMs,
+      p_claim_token: claimToken,
+    });
+    return (rows ?? []).map((r) => this.rowToEntry(r));
+  }
+
+  async queueBindRoom(uids: string[], claimToken: string, roomId: string): Promise<void> {
+    await this.rpc('mp_queue_bind_room', { p_uids: uids, p_claim_token: claimToken, p_room_id: roomId });
+  }
+
+  async queueReleaseClaim(uids: string[], claimToken: string): Promise<void> {
+    await this.rpc('mp_queue_release_claim', { p_uids: uids, p_claim_token: claimToken });
+  }
+
+  /* ---------------- 轻联机挑战与排行榜 ---------------- */
+
+  async challengeCreate(doc: MpChallengeDoc): Promise<'ok' | 'code-taken'> {
+    const res = await fetch(`${this.supabaseUrl}/rest/v1/mp_challenges`, {
+      method: 'POST',
+      headers: this.headers({ Prefer: 'return=minimal' }),
+      body: JSON.stringify({
+        id: doc.id,
+        code: doc.code,
+        kind: doc.kind,
+        venue: doc.venue,
+        seed: doc.seed,
+        created_by: doc.createdBy,
+        created_at: doc.createdAt,
+      }),
+    });
+    if (res.status === 409) return 'code-taken';
+    if (!res.ok) throw new Error(`创建挑战失败 HTTP ${res.status}`);
+    return 'ok';
+  }
+
+  async challengeGetByCode(code: string): Promise<MpChallengeDoc | null> {
+    const res = await fetch(`${this.supabaseUrl}/rest/v1/mp_challenges?code=eq.${encodeURIComponent(code.toUpperCase())}&limit=1`, { headers: this.headers() });
+    const rows = (await res.json()) as Record<string, unknown>[];
+    if (!rows || rows.length === 0) return null;
+    const r = rows[0]!;
+    return {
+      id: String(r.id),
+      code: String(r.code),
+      kind: r.kind as MpChallengeDoc['kind'],
+      venue: r.venue as VenueId,
+      seed: Number(r.seed),
+      createdBy: String(r.created_by),
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async challengeRecordScore(row: MpScoreRow): Promise<{ bestNet: number; isNewBest: boolean }> {
+    return await this.rpc<{ bestNet: number; isNewBest: boolean }>('mp_record_challenge_score', {
+      p_challenge_id: row.challengeId,
+      p_uid: row.uid,
+      p_nickname: row.nickname,
+      p_net: row.net,
+      p_price_paid: row.pricePaid,
+      p_box_value: row.boxValue,
+      p_winner: row.winner,
+      p_decisions: row.decisionCount,
+      p_now_ms: row.updatedAt,
+    });
+  }
+
+  async challengeTopScores(challengeId: string, limit: number): Promise<MpScoreRow[]> {
+    const res = await fetch(
+      `${this.supabaseUrl}/rest/v1/mp_challenge_scores?challenge_id=eq.${encodeURIComponent(challengeId)}&order=net.desc,updated_at.asc&limit=${Math.max(1, Math.min(500, limit))}`,
+      { headers: this.headers() },
+    );
+    const rows = (await res.json()) as Record<string, unknown>[];
+    return (rows ?? []).map((r) => ({
+      challengeId: String(r.challenge_id),
+      uid: String(r.user_uid),
+      nickname: String(r.nickname),
+      net: Number(r.net),
+      pricePaid: Number(r.price_paid),
+      boxValue: Number(r.box_value),
+      winner: Boolean(r.winner),
+      decisionCount: Number(r.decision_count),
+      updatedAt: Number(r.updated_at),
+    }));
   }
 }

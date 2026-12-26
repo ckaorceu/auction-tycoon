@@ -103,12 +103,27 @@
   2. 运行 `SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... node scripts/deploy-multiplayer.mjs`（自动执行 SQL 迁移、打包部署 `mp-room` 并冒烟）。若希望注册即登，在 Auth → Providers → Email 中关闭 `Confirm email`（或在注册后点邮箱确认链接）。
   3. Vercel 环境变量配置同名两个变量并重新部署；安卓 APK 在构建时注入相同环境变量后重打即可与网页同房对战。
 
+## 0.8 公共快速匹配与轻联机挑战排行榜（同在 `feat/online-supabase` 分支）
+
+- **快速匹配（公共匹配队列）**：
+  - 大厅底部 Dock 新增荧光黄「快速匹配」按钮；未登录时会引导登录正式账号并在登录后自动入队。
+  - 按所选场次排队，成团规则：**满 4 名真人立即开团 / 满 2 名真人等满 3 秒成团 / 最早排队者满 8 秒自动 AI 补满开团**。排队弹窗实时显示等待时长与队列人数，可随时「取消匹配」（取消瞬间若已匹配成功则正常带人进房，不会把已开局玩家丢在外面）。
+  - 生产环境由 SQL `mp_queue_claim` 在单事务内用 `FOR UPDATE SKIP LOCKED` 原子认领队列行并写入认领令牌（30 秒孤儿认领自愈回队列），`RoomService` 一次性构建已开局房间文档原子插入后批量绑定 `room_id`；所有成员在 1 秒轮询内直接进入同一房间。本地多标签演示模式在 Web Locks 下运行同一认领规则。
+
+- **轻联机挑战（同盲盒异步比分赛 + 排行榜）**：
+  - 入口在「联机」弹窗内的「轻联机」区：可「创建挑战码」（8 位）、输入挑战码/粘贴挑战链接 `?challenge=CODE` 加入、「今日全站挑战榜」（UTC+8 日期派生固定种子，全站同一盲盒）。
+  - 挑战对局由纯函数确定性核 `src/online/challengeCore.ts` 本地即时运行（1 真人 + 3 AI），**每次人工决策与每次 AI 自动节拍都作为可序列化决策追加进转录**。
+  - **服务端重放计分防作弊**：对局进入结算后自动把 `decisions[]` 提交服务端；服务端从数据库取出该挑战的 `venue` 与 `seed`，调用同一 `applyChallengeDecision` 从头逐帧重放，只有完整打到结算且每一步都通过规则校验才计算真实 `net` 入账；篡改出价金额、非法步骤、半局未完成一律拒绝且**不返回任何分数/真值线索**。
+  - 成绩表 `mp_challenge_scores` 对客户端只开放 SELECT（排行榜可直接查询），INSERT/UPDATE 仅 `service_role` RPC `mp_record_challenge_score` 在事务内执行 `ON CONFLICT DO UPDATE WHERE net < excluded.net`，**同一用户同一挑战只保留最高净收益**。
+
+- **部署（阶段 2 同一个 Supabase 项目即可）**：`scripts/deploy-multiplayer.mjs` 会自动按文件名顺序执行 `supabase/migrations/` 下全部 SQL 迁移（联机房 → 匹配队列与轻联机排行榜）并部署包含匹配与轻联机接口的同一个 `mp-room` Edge Function。前端仍只需 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`。
+
 ## 1. 快速开始
 
 ```bash
 npm install          # 安装依赖（React 18.3 / Vite 8 / Vitest 5 / Zustand 5 / framer-motion 12）
 npm run dev          # 启动开发服务器（默认 http://localhost:5173）
-npm test             # 运行 Vitest（联机分支含 13 个测试文件、110 条用例）
+npm test             # 运行 Vitest（联机分支含 15 个测试文件、118 条用例）
 npm run build        # tsc --noEmit && vite build → dist/ 静态产物
 npm run preview      # 本地预览生产构建
 ```

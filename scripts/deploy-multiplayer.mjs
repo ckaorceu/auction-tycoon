@@ -8,7 +8,7 @@
  *   2) 先本地 esbuild 打包 mp-room Edge Function，再通过 Management API 部署
  *   3) 冒烟检查函数地址可访问（不带 token 预期 401，说明函数已在线并启用鉴权）
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,9 +36,14 @@ const proj = await api(`/v1/projects/${ref}`);
 console.log('目标项目:', proj.name, ref);
 
 // 2. 执行 SQL（先读迁移文件）
-const sql = readFileSync(join(root, 'supabase/migrations/20261226230000_multiplayer.sql'), 'utf8');
-await api(`/v1/projects/${ref}/database/query`, { method: 'POST', body: JSON.stringify({ query: sql }) });
-console.log('SQL 迁移执行成功（mp_rooms / mp_room_secrets / mp_room_members + RLS + RPC + Realtime）');
+const migDir = join(root, 'supabase/migrations');
+const files = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
+for (const f of files) {
+  const sql = readFileSync(join(migDir, f), 'utf8');
+  await api(`/v1/projects/${ref}/database/query`, { method: 'POST', body: JSON.stringify({ query: sql }) });
+  console.log('SQL 迁移执行成功:', f);
+}
+console.log('全部 SQL 迁移完成（联机房 + 匹配队列 + 轻联机排行榜）');
 
 // 3. 本地打包 Edge Function
 execFileSync(process.execPath, [join(root, 'scripts/build-edge.mjs')], { stdio: 'inherit' });

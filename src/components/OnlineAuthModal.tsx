@@ -18,6 +18,7 @@ export function OnlineAuthModal() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [codeInput, setCodeInput] = useState(pendingInviteCode ?? '');
+  const [chalInput, setChalInput] = useState('');
   const [venue, setVenue] = useState<VenueId>('mass');
   const close = () => useMpUiStore.getState().closeModal();
 
@@ -131,6 +132,45 @@ export function OnlineAuthModal() {
             {pendingInviteCode ? <p className="mp-notice">已通过邀请链接填入房间码：{pendingInviteCode}</p> : null}
             {error ? <p className="mp-error" role="alert">{error}</p> : null}
             {notice ? <p className="mp-notice">{notice}</p> : null}
+
+            <div className="mp-light-box">
+              <div className="mp-light-head">
+                <b>轻联机 · 挑战码异步比分赛</b>
+                <button type="button" className="ic-pill-btn lime mp-sm-btn" onClick={() => useMpUiStore.getState().setQuickMatchOpen(true)}>
+                  去快速匹配 »
+                </button>
+              </div>
+              <div className="mp-btn-row">
+                <button type="button" className="ic-pill-btn" disabled={busy} onClick={() => void mpController.createFriendChallenge(venue)}>
+                  创建挑战码（{VENUES[venue].name}）
+                </button>
+                <button type="button" className="ic-pill-btn" onClick={() => void mpController.openDailyChallenge()}>
+                  今日全站挑战榜
+                </button>
+              </div>
+              <div className="mp-chal-join-row">
+                <input
+                  type="text"
+                  className="mp-code-input is-plain"
+                  placeholder="输入挑战码或粘贴挑战链接"
+                  value={chalInput}
+                  onChange={(e) => setChalInput(e.target.value)}
+                  aria-label="输入挑战码"
+                />
+                <button
+                  type="button"
+                  className="ic-pill-btn lime"
+                  disabled={!chalInput.trim()}
+                  onClick={() => {
+                    void mpController.findChallengeAndOpen(chalInput).then((r) => {
+                      if (!r.ok) useMpUiStore.setState({ error: r.error ?? '挑战码无效' });
+                    });
+                  }}
+                >
+                  加入
+                </button>
+              </div>
+            </div>
 
             <div className="mp-split-actions">
               <div className="mp-act-card">

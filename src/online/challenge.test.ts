@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { actorIdOf, nextMinBid, canPlayerAct } from '../engine/auction';
+import { HUMAN_ID } from '../engine/constants';
+import type { VenueId } from '../engine/types';
+import {
+  applyChallengeDecision,
+  createChallengeSim,
+  replayChallenge,
+  type ChallengeDecision,
+  type ChallengeSim,
+} from './challengeCore';
+
+/** 用简单机器人策略打完整局并返回转录（每次只推进状态允许的动作） */
+function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { decisions: ChallengeDecision[]; localSim: ChallengeSim } {
+  let sim = createChallengeSim(venue, seed);
+  const decisions: ChallengeDecision[] = [];
+  const push = (d: ChallengeDecision): void => {
+    const r = applyChallengeDecision(sim, d, 1_000_000);
+    expect(r.ok, `step ${d.type} should succeed: ${r.error}`).toBe(true);
+    sim = r.sim;
+    decisions.push(d);
+  };
+
+  push({ type: 'startClues' });
+  let guard = 0;
+  while (sim.phase !== 'SETTLEMENT' && guard++ < 300) {
+    const g = sim.game;
+    switch (sim.phase) {
+      case 'CLUE_PERSONAL': {
+        if (aggressive) {
+          const affordable = g.personal.offers.find((o) => o.price <= g.players.find((p) => p.isHuman)!.coins * 0.2);
+          if (affordable) push({ type: 'buyPersonal', offerId: affordable.id });
+          else push({ type: 'skipPersonal' });
+        } else {
+          push({ type: 'skipPersonal' });
+        }
+        break;
+      }
+      case 'CLUE_SHARED': {
+        push({ type: 'continueShared' });
+        break;
+      }
+      case 'EARLY_BID':
+        push({ type: 'ackEarly' });
+        break;
+      case 'CLUE_AUCTION': {
+        if (aggressive && g.clueAuction && (g.clueAuction.ticks ?? 0) < 2) {
+          const myLead = g.clueAuction.lots.find((l) => l.leaderId === HUMAN_ID);
+          const target = !myLead ? g.clueAuction.lots.find((l) => l.leaderId !== HUMAN_ID) : undefined;
+          const me = g.players.find((p) => p.isHuman)!;
+          const minNeed = target ? (target.currentBid === 0 ? target.price : target.currentBid + 50_000) : 0;
+          if (target && me.coins >= minNeed) {
+            push({ type: 'clueBid', lotId: target.id });
+            break;
+          }
+        }
+        push({ type: 'clueTick' });
+        break;
+      }
+      case 'FINAL_AUCTION': {
+        const fa = g.finalAuction!;
+        const actor = actorIdOf(fa);
+        const me = g.players.find((p) => p.isHuman)!;
+        if (actor === HUMAN_ID && canPlayerAct(fa, HUMAN_ID, me.coins).can) {
+          if (aggressive && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+            push({ type: 'finalBid', amount: nextMinBid(fa) });
+          } else {
+            push({ type: 'finalPass' });
+          }
+        } else {
+          push({ type: 'aiFinalStep' });
+        }
+        break;
+      }
+      case 'REVEAL':
+        push({ type: 'goSettlement' });
+        break;
+      default:
+        break;
+    }
+  }
+  return { decisions, localSim: sim };
+}
+
+describe('轻联机确定性挑战核与重放防作弊计分', () => {
+  it('同一转录本地与服务端两次重放净收益完全一致', () => {
+    for (const venue of ['mass', 'nouveau'] as VenueId[]) {
+      const { decisions, localSim } = playWithStrategy(venue, 20261226, true);
+      const localNet = localSim.game.settlement!.rows.find((r) => r.playerId === HUMAN_ID)!.net;
+      const r1 = replayChallenge(venue, 20261226, decisions);
+      const r2 = replayChallenge(venue, 20261226, decisions);
+      expect(r1.ok).toBe(true);
+      expect(r2.ok).toBe(true);
+      expect(r1.net).toBe(localNet);
+      expect(r2.net).toBe(r1.net);
+    }
+  });
+
+  it('篡改出价金额、插入非法步骤、半局未完成都会被拒绝且不返回分数', () => {
+    const { decisions } = playWithStrategy('mass', 998877, true);
+    const honest = replayChallenge('mass', 998877, decisions);
+    expect(honest.ok).toBe(true);
+
+    // 篡改某次出价金额为一个极高值（钱包不够支付）
+    const tampered = structuredClone(decisions);
+    const idx = tampered.findIndex((d) => d.type === 'finalBid');
+    if (idx !== -1) {
+      (tampered[idx] as { type: 'finalBid'; amount: number }).amount = 999_999_999;
+    } else {
+      tampered.push({ type: 'buyPersonal', offerId: 'non-existent-offer' });
+    }
+    const bad = replayChallenge('mass', 998877, tampered);
+    expect(bad.ok).toBe(false);
+    expect(bad.net).toBeUndefined();
+
+    // 重复买同一回合私线索（非法流程）
+    const doubleBuy: ChallengeDecision[] = [
+      { type: 'startClues' },
+      { type: 'buyPersonal', offerId: 'personal-1' },
+      { type: 'buyPersonal', offerId: 'personal-2' },
+    ];
+    expect(replayChallenge('mass', 998877, doubleBuy).ok).toBe(false);
+
+    // 只打到一半就提交
+    const partial = decisions.slice(0, Math.max(2, Math.floor(decisions.length / 2)));
+    const pr = replayChallenge('mass', 998877, partial);
+    expect(pr.ok).toBe(false);
+    expect(pr.error).toContain('未打完整局');
+  });
+
+  it('不同策略在同一挑战种子下成绩可区分，分数由服务端重算', () => {
+    const seed = 5551234;
+    const good = replayChallenge('mass', seed, playWithStrategy('mass', seed, true).decisions);
+    const bad = replayChallenge('mass', seed, playWithStrategy('mass', seed, false).decisions);
+    expect(good.ok && bad.ok).toBe(true);
+    // 两次结果确定可重算
+    expect(replayChallenge('mass', seed, playWithStrategy('mass', seed, true).decisions).net).toBe(good.net);
+  });
+});

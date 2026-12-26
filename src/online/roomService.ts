@@ -1,4 +1,8 @@
 import type { VenueId } from '../engine/types';
+import { dailySeed } from '../engine/rng';
+import { replayChallenge } from './challengeCore';
+import { normalizeNickname } from './mpFlow';
+import { sortScoresDesc } from './mpMemOps';
 import {
   applyRoomAction,
   createRoomDoc,
@@ -10,19 +14,11 @@ import {
   tickRoom,
 } from './mpFlow';
 import { buildSnapshotForViewer } from './mpProjection';
-import type { MpActionType, MpDoc, MpSnapshot } from './mpTypes';
+import type { MpRepository } from './mpRepository';
+import type { MpActionType, MpChallengeDoc, MpDoc, MpLeaderboardItem, MpScoreRow, MpSnapshot } from './mpTypes';
+import { MATCH_GROUP_MS, MATCH_GROUP_SIZE, MATCH_MAX_WAIT_MS } from './mpTypes';
 
-/** 存储层抽象：生产接 Supabase RPC 事务 CAS，测试/本地预览接内存 CAS */
-export interface MpRepository {
-  create(doc: MpDoc): Promise<'ok' | 'code-taken'>;
-  findByCode(code: string): Promise<MpDoc | null>;
-  get(roomId: string): Promise<MpDoc | null>;
-  /** 原子 CAS：仅当当前版本等于 expectedVersion 时写入并把版本置为 expectedVersion + 1 */
-  commit(roomId: string, expectedVersion: number, nextDoc: MpDoc): Promise<boolean>;
-  /** 仅刷心跳，不推进版本号、不触发全房广播 */
-  touchHeartbeat(roomId: string, seat: number, nowMs: number): Promise<void>;
-}
-
+export type { MpRepository } from './mpRepository';
 export interface MpServiceDeps {
   now?: () => number;
   uuid?: () => string;
@@ -213,5 +209,210 @@ export class RoomService {
     // 冲突时安全返回当前版本，让客户端决定拉取
     const latest = await this.repo.get(roomId);
     return { ok: true, changed: false, currentVersion: latest?.version ?? cur.version, code: cur.code, roomId: cur.roomId };
+  }
+
+  /* ==================== 公共匹配队列 ==================== */
+
+  /** 点击“开始匹配”或排队中轮询：入队并尝试原子成团；成团后直接生成已开局房间 */
+  async matchPoll(uid: string, venue: VenueId, nickname: string): Promise<import('./mpTypes').MatchPollResult> {
+    const now = this.now();
+    let entry = await this.repo.queueGet(uid);
+    if (entry && entry.status === 'matched' && entry.roomId) {
+      const room = await this.repo.get(entry.roomId);
+      if (room) {
+        const snap = this.snapshotFor(room, uid);
+        return { ok: true, matched: true, roomId: room.roomId, code: room.code, snapshot: snap };
+      }
+    }
+
+    if (!entry || entry.status === 'queued') {
+      const changedVenue = entry && entry.venue !== venue;
+      const queuedAt = !entry || changedVenue ? now : entry.queuedAt;
+      entry = { uid, venue, nickname: normalizeNickname(nickname), status: 'queued', roomId: null, claimToken: null, queuedAt };
+      await this.repo.queueUpsert(entry);
+    }
+
+    const claimToken = this.uuid();
+    const claimed = await this.repo.queueClaimGroup(venue, MATCH_GROUP_SIZE, now, MATCH_MAX_WAIT_MS, MATCH_GROUP_MS, claimToken);
+    if (claimed.length === 0) {
+      const fresh = await this.repo.queueGet(uid);
+      const qSize = await this.repo.queueCount(venue);
+      return {
+        ok: true,
+        matched: false,
+        inQueue: fresh?.status === 'queued',
+        queueSize: qSize,
+        waitedMs: Math.max(0, now - (fresh?.queuedAt ?? entry.queuedAt)),
+      };
+    }
+
+    // 用被认领的一组玩家一次性构建「已开局」的房间文档并插入
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const first = claimed[0]!;
+      let doc = createRoomDoc({
+        roomId: this.uuid(),
+        code: this.code(),
+        venue,
+        hostUid: first.uid,
+        hostNickname: first.nickname,
+        seed: this.seed(),
+        publicSeed: this.seed(),
+        now,
+      });
+      for (const other of claimed.slice(1)) {
+        const j = joinRoomDoc(doc, other.uid, other.nickname, now);
+        if (j.ok) doc = j.doc;
+      }
+      const started = startRoomMatch(doc, first.uid, now);
+      if (!started.ok) {
+        await this.repo.queueReleaseClaim(claimed.map((c) => c.uid), claimToken);
+        return { ok: false, error: '开局失败，请重新匹配' };
+      }
+      const finalDoc: MpDoc = { ...started.doc, version: 0 };
+      const created = await this.repo.create(finalDoc);
+      if (created === 'ok') {
+        await this.repo.queueBindRoom(claimed.map((c) => c.uid), claimToken, finalDoc.roomId);
+        const saved = await this.repo.get(finalDoc.roomId);
+        if (saved) {
+          const mySnap = this.snapshotFor(saved, uid);
+          return { ok: true, matched: true, roomId: saved.roomId, code: saved.code, snapshot: mySnap, queueSize: 0, waitedMs: 0 };
+        }
+      }
+    }
+    await this.repo.queueReleaseClaim(claimed.map((c) => c.uid), claimToken);
+    return { ok: false, error: '匹配房间创建繁忙，请稍候' };
+  }
+
+  async matchCancel(uid: string): Promise<{ ok: boolean; matched?: boolean; roomId?: string; snapshot?: MpSnapshot }> {
+    await this.repo.queueCancel(uid);
+    const q = await this.repo.queueGet(uid);
+    if (q && q.status === 'matched' && q.roomId) {
+      const room = await this.repo.get(q.roomId);
+      if (room && room.seats.some((s) => s.uid === uid)) {
+        return { ok: true, matched: true, roomId: room.roomId, snapshot: this.snapshotFor(room, uid) };
+      }
+    }
+    return { ok: true, matched: false };
+  }
+
+  /* ==================== 轻联机挑战与排行榜 ==================== */
+
+  async createChallenge(uid: string, venue: VenueId): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc }> {
+    const now = this.now();
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const bytes = new Uint8Array(8);
+      for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
+      const code = roomCodeFromBytes(bytes, 8);
+      const doc: MpChallengeDoc = {
+        id: this.uuid(),
+        code,
+        kind: 'custom',
+        venue,
+        seed: this.seed(),
+        createdBy: uid,
+        createdAt: now,
+      };
+      const r = await this.repo.challengeCreate(doc);
+      if (r === 'ok') return { ok: true, challenge: doc };
+    }
+    return { ok: false, error: '挑战码生成冲突，请重试' };
+  }
+
+  /** 今日官方轻联机挑战（UTC+8 日期种子，全站同一盲盒） */
+  async getDailyChallenge(nowMs?: number): Promise<MpChallengeDoc> {
+    const now = nowMs ?? this.now();
+    const utc8 = new Date(now + 8 * 3_600_000);
+    const dayStr = utc8.toISOString().slice(0, 10).replace(/-/g, '');
+    const code = `DAY${dayStr}`;
+    const existing = await this.repo.challengeGetByCode(code);
+    if (existing) return existing;
+    const doc: MpChallengeDoc = {
+      id: `daily-${dayStr}`,
+      code,
+      kind: 'daily',
+      venue: 'mass',
+      seed: dailySeed(`${dayStr.slice(0, 4)}-${dayStr.slice(4, 6)}-${dayStr.slice(6, 8)}`),
+      createdBy: 'system',
+      createdAt: now,
+    };
+    const r = await this.repo.challengeCreate(doc);
+    if (r === 'ok') return doc;
+    return (await this.repo.challengeGetByCode(code)) ?? doc;
+  }
+
+  private parseChallengeCode(raw: string): string {
+    const s = (raw || '').trim();
+    const m = s.match(/[?&]challenge=([A-Za-z0-9]+)/i);
+    const code = (m ? m[1]! : s).toUpperCase();
+    return code;
+  }
+
+  async getChallengeByInput(raw: string): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc }> {
+    const code = this.parseChallengeCode(raw);
+    if (!code) return { ok: false, error: '请输入挑战码或粘贴挑战链接' };
+    const ch = await this.repo.challengeGetByCode(code);
+    if (!ch) return { ok: false, error: `挑战 ${code} 不存在` };
+    return { ok: true, challenge: ch };
+  }
+
+  async submitChallenge(
+    uid: string,
+    rawCode: string,
+    nickname: string,
+    decisions: unknown,
+  ): Promise<{ ok: boolean; error?: string; net?: number; bestNet?: number; isNewBest?: boolean; rank?: number; board?: MpLeaderboardItem[]; challenge?: MpChallengeDoc }> {
+    const found = await this.getChallengeByInput(rawCode);
+    if (!found.ok || !found.challenge) return { ok: false, error: found.error ?? '挑战不存在' };
+    const ch = found.challenge;
+    const replay = replayChallenge(ch.venue, ch.seed, decisions);
+    if (!replay.ok || replay.net === undefined) {
+      // 失败时不返回任何真值/分数线索
+      return { ok: false, error: replay.error ?? '成绩校验未通过' };
+    }
+    const row: MpScoreRow = {
+      challengeId: ch.id,
+      uid,
+      nickname: normalizeNickname(nickname),
+      net: replay.net,
+      pricePaid: replay.pricePaid ?? 0,
+      boxValue: replay.boxValue ?? 0,
+      winner: Boolean(replay.winner),
+      decisionCount: replay.decisionCount ?? 0,
+      updatedAt: this.now(),
+    };
+    const rec = await this.repo.challengeRecordScore(row);
+    const boardRes = await this.getChallengeBoard(uid, rawCode);
+    const meInBoard = boardRes.board?.find((x) => x.isMe);
+    return {
+      ok: true,
+      net: replay.net,
+      bestNet: rec.bestNet,
+      isNewBest: rec.isNewBest,
+      rank: meInBoard?.rank ?? boardRes.totalCount ?? 1,
+      board: boardRes.board ?? [],
+      challenge: ch,
+    };
+  }
+
+  async getChallengeBoard(
+    uid: string,
+    rawCode: string,
+  ): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc; board: MpLeaderboardItem[]; totalCount?: number; myBestNet?: number | null }> {
+    const found = await this.getChallengeByInput(rawCode);
+    if (!found.ok || !found.challenge) return { ok: false, error: found.error ?? '挑战不存在', board: [] };
+    const ch = found.challenge;
+    // 拉前 100 名再算 rank（本地/单项目规模完全够用；同时统计总数）
+    const rows = sortScoresDesc(await this.repo.challengeTopScores(ch.id, 500));
+    const board: MpLeaderboardItem[] = rows.slice(0, 50).map((r, i) => ({
+      rank: i + 1,
+      nickname: r.nickname,
+      net: r.net,
+      pricePaid: r.pricePaid,
+      boxValue: r.boxValue,
+      winner: r.winner,
+      isMe: r.uid === uid,
+    }));
+    const mine = rows.find((r) => r.uid === uid);
+    return { ok: true, challenge: ch, board, totalCount: rows.length, myBestNet: mine ? mine.net : null };
   }
 }

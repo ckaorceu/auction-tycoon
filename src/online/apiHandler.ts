@@ -73,6 +73,34 @@ export async function handleMpRequest(service: RoomService, uid: string, raw: un
         if (!req.roomId) return { ok: false, error: '缺少房间 ID' };
         return toApi(await service.leaveRoom(uid, String(req.roomId)));
       }
+      case 'matchStart':
+      case 'matchPoll': {
+        const venue: VenueId = (req.venue as VenueId) ?? 'mass';
+        if (!VENUES[venue]) return { ok: false, error: '场次不存在' };
+        const r = await service.matchPoll(uid, venue, String(req.nickname ?? '').slice(0, 24));
+        return { ...r } as MpApiResponse;
+      }
+      case 'matchCancel': {
+        return (await service.matchCancel(uid)) as MpApiResponse;
+      }
+      case 'challengeCreate': {
+        const venue: VenueId = (req.venue as VenueId) ?? 'mass';
+        if (!VENUES[venue]) return { ok: false, error: '场次不存在' };
+        return (await service.createChallenge(uid, venue)) as MpApiResponse;
+      }
+      case 'challengeDaily': {
+        const ch = await service.getDailyChallenge();
+        return { ok: true, challenge: ch };
+      }
+      case 'challengeInfo': {
+        return (await service.getChallengeByInput(String(req.code ?? ''))) as MpApiResponse;
+      }
+      case 'challengeSubmit': {
+        return (await service.submitChallenge(uid, String(req.code ?? ''), String(req.nickname ?? ''), req.decisions)) as MpApiResponse;
+      }
+      case 'challengeBoard': {
+        return (await service.getChallengeBoard(uid, String(req.code ?? ''))) as MpApiResponse;
+      }
       default:
         return { ok: false, error: '未知接口操作' };
     }

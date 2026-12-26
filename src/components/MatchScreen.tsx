@@ -14,10 +14,11 @@ export function MatchScreen() {
   const game = useGameStore((s) => s.game);
   const startCluesFromMatch = useGameStore((s) => s.startCluesFromMatch);
   const compact = useCompactLandscape();
+  const challengeActive = useGameStore((s) => s.challengeActive);
   if (!game) return null;
 
   const venue = VENUES[game.venue];
-  const title = game.mode === 'daily' ? '每日挑战' : game.mode === 'online' ? `联机第 ${game.gameNumber} 局` : `第 ${game.gameNumber} / ${game.totalGames} 局`;
+  const title = challengeActive ? '轻联机挑战' : game.mode === 'daily' ? '每日挑战' : game.mode === 'online' ? `联机第 ${game.gameNumber} 局` : `第 ${game.gameNumber} / ${game.totalGames} 局`;
 
   return (
     <motion.main

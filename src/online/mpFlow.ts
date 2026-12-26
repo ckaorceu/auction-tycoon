@@ -87,9 +87,9 @@ export const REVEAL_TIMEOUT_MS = 16_000; // 揭晓 16 秒自动结算
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉 0/O/1/I
 
-export function roomCodeFromBytes(bytes: Uint8Array): string {
+export function roomCodeFromBytes(bytes: Uint8Array, len = 6): string {
   let out = '';
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < len; i++) {
     const b = bytes[i] ?? 0;
     out += CODE_ALPHABET[b % CODE_ALPHABET.length];
   }

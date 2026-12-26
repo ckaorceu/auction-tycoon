@@ -222,7 +222,7 @@ export function MenuScreen() {
             签到
             <span className={`ic-dock-badge${checkedToday ? ' is-done' : ''}`}>{checkedToday ? '已签' : '可领'}</span>
           </button>
-          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('rules')}>玩法说明</button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('rules')}>{compact ? '玩法' : '玩法说明'}</button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('achievements')}>
             成就{compact ? '' : ` ${unlockedCount}/${ACHIEVEMENT_DEFS.length}`}
           </button>
@@ -241,6 +241,7 @@ export function MenuScreen() {
           ) : null}
         </div>
         <div className="ic-dock-right">
+          <button type="button" className="ic-pill-btn lime ic-dock-btn ic-quick-match-btn" onClick={() => useMpUiStore.getState().setQuickMatchOpen(true)} title="自动匹配真人对局，人数不足补 AI">快速匹配</button>
           <button
             type="button"
             className={`ic-pill-btn ic-dock-btn${compact ? '' : ' ic-daily-dock-btn'}`}

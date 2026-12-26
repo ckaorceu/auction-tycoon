@@ -16,7 +16,9 @@ export function useAuctionDriver(): void {
   const phase = useGameStore((s) => s.phase);
   const game = useGameStore((s) => s.game);
   const modal = useGameStore((s) => s.modal);
-  const onlineActive = useGameStore((s) => s.onlineActive);
+  const mpOnlineActive = useGameStore((s) => s.onlineActive);
+  const challengeActive = useGameStore((s) => s.challengeActive);
+  const onlineActive = mpOnlineActive || challengeActive;
 
   const fa = game?.finalAuction ?? null;
   const actor = fa && !fa.finished ? actorIdOf(fa) : null;

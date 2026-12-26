@@ -1,5 +1,6 @@
 import { HUMAN_ID, VENUES } from '../engine/constants';
 import { useGameStore } from '../store/gameStore';
+import { useMpUiStore, mpController } from '../online/mpController';
 import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
@@ -9,6 +10,9 @@ import { UnlockBanner } from './UnlockBanner';
 export function SettlementPanel() {
   const onlineMeta = useGameStore((s) => s.onlineMeta);
   const onlineActive = useGameStore((s) => s.onlineActive);
+  const challengeActive = useGameStore((s) => s.challengeActive);
+  const challengeResult = useGameStore((s) => s.challengeResult);
+  const openMpBoard = useMpUiStore((s) => s.openBoardModal);
   const game = useGameStore((s) => s.game);
   const season = useGameStore((s) => s.season);
   const pendingUnlocks = useGameStore((s) => s.pendingUnlocks);
@@ -16,6 +20,7 @@ export function SettlementPanel() {
   const openModal = useGameStore((s) => s.openModal);
   const compact = useCompactLandscape();
   if (!game || !game.settlement) return null;
+  void openMpBoard;
 
   const res = game.settlement;
   const venue = VENUES[game.venue];
@@ -155,27 +160,58 @@ export function SettlementPanel() {
         </>
       ) : null}
 
-      <UnlockBanner ids={pendingUnlocks} />
+      {challengeActive ? (
+        <div className="ic-chal-result-bar" style={{ fontSize: 11, padding: '4px 8px', background: '#1c1e16', borderRadius: 8, border: '1px solid #4d5630' }}>
+          {challengeResult?.status === 'submitting' ? (
+            <span style={{ color: '#f3c64f' }}>正在提交服务端重放校验分数…</span>
+          ) : challengeResult?.status === 'ok' ? (
+            <span style={{ color: '#d9f34f' }}>
+              服务端重放校验通过：本局净收益 {fmtSigned(challengeResult.net ?? 0)} · 历史最佳 {fmtSigned(challengeResult.bestNet ?? 0)} · 排名第 #{challengeResult.rank}
+            </span>
+          ) : challengeResult?.status === 'error' ? (
+            <span style={{ color: '#ff9a80' }}>成绩未上榜：{challengeResult.error}</span>
+          ) : (
+            <span>成绩尚未提交</span>
+          )}
+        </div>
+      ) : (
+        <UnlockBanner ids={pendingUnlocks} />
+      )}
 
-      <div className="phase-actions">
-        <span className="phase-status">
-          {game.mode === 'season'
-            ? compact
-              ? `赛季累计 ${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)}（${season.gamesPlayed}/${season.totalGames}）`
-              : `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 进度 ${season.gamesPlayed} / ${season.totalGames}`
-            : game.mode === 'online'
-              ? `联机独立钱包 · 本房间累计净收益 ${fmtSigned(myPlayer.cumulative)}（不影响单机赛季）`
-              : '每日挑战结果已记入今日最佳（不影响赛季累计）'}
-        </span>
-        {compact ? (
-          <button type="button" className="btn ic-pill-btn" onClick={() => openModal('settleDetail')}>
-            收支明细
+      {challengeActive ? (
+        <div className="ic-side-screen-settle-chal" style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flex: 'none', flexWrap: 'nowrap' }}>
+          <button type="button" className="btn btn-sm ic-pill-btn" onClick={() => void mpController.restartChallengeMatch()}>
+            再次挑战
           </button>
-        ) : null}
-        <button type="button" className="btn btn-primary btn-lg" disabled={Boolean(onlineActive && onlineMeta && !onlineMeta.isHost)} onClick={() => proceed()}>
-          {nextLabel}
-        </button>
-      </div>
+          <button
+            type="button"
+            className="btn btn-sm ic-pill-btn lime"
+            onClick={() => { if (challengeResult?.code) void mpController.openBoardModal(challengeResult.code); }}
+          >
+            查看排行榜 »
+          </button>
+        </div>
+      ) : (
+        <div className="phase-actions">
+          <span className="phase-status">
+            {game.mode === 'season'
+              ? compact
+                ? `赛季累计 ${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)}（${season.gamesPlayed}/${season.totalGames}）`
+                : `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 进度 ${season.gamesPlayed} / ${season.totalGames}`
+              : game.mode === 'online'
+                ? `联机独立钱包 · 本房间累计净收益 ${fmtSigned(myPlayer.cumulative)}（不影响单机赛季）`
+                : '每日挑战结果已记入今日最佳（不影响赛季累计）'}
+          </span>
+          {compact ? (
+            <button type="button" className="btn ic-pill-btn" onClick={() => openModal('settleDetail')}>
+              收支明细
+            </button>
+          ) : null}
+          <button type="button" className="btn btn-primary btn-lg" disabled={Boolean(onlineActive && onlineMeta && !onlineMeta.isHost)} onClick={() => proceed()}>
+            {nextLabel}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

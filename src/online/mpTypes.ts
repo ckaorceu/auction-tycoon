@@ -117,13 +117,16 @@ export type MpActionType =
   | 'revealReady';
 
 export interface MpApiRequest {
-  op: 'create' | 'join' | 'start' | 'action' | 'tick' | 'state' | 'rematch' | 'leave';
+  op: 'create' | 'join' | 'start' | 'action' | 'tick' | 'state' | 'rematch' | 'leave'
+    | 'matchStart' | 'matchPoll' | 'matchCancel'
+    | 'challengeCreate' | 'challengeDaily' | 'challengeInfo' | 'challengeSubmit' | 'challengeBoard';
   roomId?: string;
   code?: string;
   venue?: VenueId;
   nickname?: string;
   type?: MpActionType;
   payload?: Record<string, unknown>;
+  decisions?: unknown;
 }
 
 export interface MpApiResponse {
@@ -135,4 +138,71 @@ export interface MpApiResponse {
   /** tick 无变化时返回当前最新版本号，供客户端决定是否需要拉快照 */
   currentVersion?: number;
   changed?: boolean;
+  matched?: boolean;
+  inQueue?: boolean;
+  waitedMs?: number;
+  queueSize?: number;
+  challenge?: MpChallengeDoc;
+  board?: MpLeaderboardItem[];
+  totalCount?: number;
+  myBestNet?: number | null;
+  net?: number;
+  bestNet?: number;
+  isNewBest?: boolean;
+  rank?: number;
+}
+
+/* ---------------- 公共匹配队列与轻联机挑战类型 ---------------- */
+
+export interface MpQueueEntry {
+  uid: string;
+  venue: VenueId;
+  nickname: string;
+  status: 'queued' | 'matching' | 'matched';
+  roomId: string | null;
+  claimToken: string | null;
+  queuedAt: number;
+}
+
+export const MATCH_GROUP_MS = 3_000; // 队列满 2 人等满 3 秒成团
+export const MATCH_MAX_WAIT_MS = 8_000; // 单人最长等 8 秒自动 AI 补位开团
+export const MATCH_GROUP_SIZE = 4;
+
+export type MatchPollResult = MpApiResponse & {
+  matched?: boolean;
+  waitedMs?: number;
+  queueSize?: number;
+  inQueue?: boolean;
+};
+
+export interface MpChallengeDoc {
+  id: string;
+  code: string;
+  kind: 'custom' | 'daily';
+  venue: VenueId;
+  seed: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface MpScoreRow {
+  challengeId: string;
+  uid: string;
+  nickname: string;
+  net: number;
+  pricePaid: number;
+  boxValue: number;
+  winner: boolean;
+  decisionCount: number;
+  updatedAt: number;
+}
+
+export interface MpLeaderboardItem {
+  rank: number;
+  nickname: string;
+  net: number;
+  pricePaid: number;
+  boxValue: number;
+  winner: boolean;
+  isMe: boolean;
 }

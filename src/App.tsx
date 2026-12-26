@@ -7,12 +7,15 @@ import { Modals } from './components/Modals';
 import { SeasonEndScreen } from './components/SeasonEndScreen';
 import { MpRoomLobby } from './components/MpRoomLobby';
 import { OnlineAuthModal } from './components/OnlineAuthModal';
+import { MpQuickMatchModal } from './components/MpQuickMatchModal';
+import { MpMatchQueueModal } from './components/MpMatchQueueModal';
+import { MpChallengeModal } from './components/MpChallengeModal';
 import { Toasts } from './components/Toasts';
 import { useAuctionDriver } from './hooks/useAuctionDriver';
 import { useGlobalHotkeys } from './hooks/useGlobalHotkeys';
 import { useNativeBridge } from './hooks/useNativeBridge';
 import { useGameStore } from './store/gameStore';
-import { mpController } from './online/mpController';
+import { mpController, useMpUiStore } from './online/mpController';
 
 const GAME_PHASES = ['CLUE_PERSONAL', 'CLUE_SHARED', 'CLUE_AUCTION', 'EARLY_BID', 'FINAL_AUCTION', 'REVEAL', 'SETTLEMENT'];
 
@@ -26,6 +29,15 @@ export default function App() {
   useEffect(() => {
     useGameStore.getState().bootstrap();
     void mpController.init();
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const st = useMpUiStore.getState();
+      if (st.boardModalOpen) st.closeBoardModal();
+      else if (st.modalOpen) st.closeModal();
+      else if (st.quickMatchOpen) st.setQuickMatchOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
   }, []);
 
   useAuctionDriver();
@@ -53,6 +65,9 @@ export default function App() {
         )}
         <Modals />
         <OnlineAuthModal />
+        <MpQuickMatchModal />
+        <MpMatchQueueModal />
+        <MpChallengeModal />
         <Toasts />
       </div>
     </MotionConfig>

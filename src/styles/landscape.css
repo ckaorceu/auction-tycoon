@@ -1,0 +1,581 @@
+/* ============================================================
+ * 横屏专用适配（安卓手机 / 平板横屏 / 桌面矮窗口）
+ * 触发条件：横向 且 视口高度 ≤ 560px
+ * 设计目标：
+ *  1. 对局三栏并排（覆盖竖屏手机的 ≤900px 单列堆叠），三栏各自内部滚动；
+ *  2. 顶栏压缩成紧凑单行（必要时两行），核心操作按钮无需翻页即可点到；
+ *  3. 弹窗加宽、签到七日奖励单行排布，利用横向空间换取纵向空间。
+ * ============================================================ */
+
+@media (orientation: landscape) and (max-height: 560px) {
+  body {
+    overscroll-behavior: none;
+  }
+
+  /* ---------- 对局骨架 ---------- */
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .screen.game-screen {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: 6px 8px 8px;
+    max-width: none;
+  }
+  .game-topbar {
+    position: relative;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 5px 10px;
+    margin-bottom: 6px;
+    border-radius: 12px;
+  }
+  .gtb-left {
+    gap: 4px 8px;
+  }
+  .gtb-venue {
+    font-size: 14px;
+    letter-spacing: 1px;
+  }
+  .gtb-meta {
+    display: none;
+  }
+  .gtb-phase {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+  .gtb-stats {
+    width: auto;
+    order: 0;
+    margin-left: 0;
+    gap: 4px 10px;
+    padding-top: 0;
+    border-top: none;
+  }
+  .gtb-stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .gtb-stat span {
+    font-size: 10px;
+  }
+  .gtb-stat b {
+    font-size: 13px;
+  }
+  .gtb-stat b i {
+    font-size: 10px;
+  }
+  .gtb-early {
+    display: none;
+  }
+  .gtb-buttons {
+    margin-left: auto;
+    gap: 4px;
+  }
+  .gtb-buttons .icon-btn {
+    width: auto;
+    min-width: 28px;
+    height: 28px;
+    padding: 2px 6px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+  .gtb-buttons .icon-btn-wide span {
+    display: none;
+  }
+
+  .game-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(180px, 0.86fr) minmax(0, 2.2fr) minmax(180px, 0.92fr);
+    gap: 8px;
+    align-items: stretch;
+  }
+  .game-col {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 8px;
+    padding-right: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(224, 180, 94, 0.28) transparent;
+  }
+  .game-col-left { order: 0; }
+  .game-col-center {
+    order: 0;
+    display: block;
+  }
+  .game-col-right {
+    order: 0;
+    display: flex;
+    grid-column: auto;
+    grid-template-columns: none;
+  }
+  .phase-wrap {
+    min-height: 100%;
+  }
+  .panel,
+  .phase-panel {
+    padding: 9px 11px;
+    gap: 7px;
+    border-radius: 12px;
+  }
+  .panel-head {
+    margin-bottom: 4px;
+  }
+  .panel-head .panel-sub {
+    display: none;
+  }
+  .phase-head h2,
+  .panel-title {
+    font-size: 15px;
+  }
+  .phase-head .kicker {
+    font-size: 9.5px;
+    margin-bottom: 1px;
+  }
+  .phase-note {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .phase-actions {
+    padding-top: 8px;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .phase-status {
+    font-size: 11px;
+    line-height: 1.45;
+    flex: 1 1 140px;
+  }
+  .phase-panel .btn {
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+  }
+
+  /* ---------- 左栏：盲盒与估值 ---------- */
+  .box-grid {
+    gap: 5px;
+  }
+  .box-cell {
+    aspect-ratio: auto;
+    height: 38px;
+    min-height: 36px;
+    border-radius: 8px;
+  }
+  .box-cell .cell-meta,
+  .box-cell .cell-value {
+    display: none;
+  }
+  .box-cell .cell-glyph {
+    font-size: 16px;
+  }
+  .box-cell .cell-q {
+    font-size: 15px;
+  }
+  .box-legend {
+    font-size: 10px;
+    margin-top: 5px;
+    line-height: 1.45;
+  }
+  .val-panel .val-current {
+    gap: 4px;
+  }
+  .val-range {
+    font-size: 14px;
+  }
+  .val-scale,
+  .val-width {
+    font-size: 10px;
+  }
+  .val-items {
+    max-height: 108px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .val-item {
+    padding: 5px 6px;
+  }
+
+  /* ---------- 中栏：选购 / 珍贵拍卖 / 最终拍卖 ---------- */
+  .offer-grid,
+  .lot-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .offer-card,
+  .lot-card {
+    padding: 8px 9px;
+    border-radius: 11px;
+    gap: 5px;
+  }
+  .offer-meta .offer-kind {
+    display: none;
+  }
+  .offer-meta {
+    justify-content: flex-end;
+  }
+  .clue-top {
+    flex-wrap: nowrap;
+  }
+  .clue-kind {
+    white-space: nowrap;
+  }
+  .offer-price {
+    font-size: 12px;
+  }
+  .box-panel .panel-head h3 {
+    font-size: 13px;
+    white-space: nowrap;
+    letter-spacing: 0.5px;
+  }
+  .box-panel .panel-head {
+    flex-wrap: nowrap;
+  }
+  .box-panel .chip {
+    font-size: 10px;
+    padding: 1px 6px;
+    white-space: nowrap;
+  }
+  .offer-meta {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .lot-state,
+  .lot-min {
+    font-size: 11px;
+  }
+  .personal-result,
+  .personal-hint {
+    font-size: 11px;
+    line-height: 1.45;
+    margin: 0;
+  }
+  .fa-controls {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fa-btns {
+    gap: 6px;
+  }
+  .fa-btns .btn {
+    min-height: 34px;
+  }
+
+  /* ---------- 右栏：竞拍席与日志 ---------- */
+  .players-list {
+    gap: 5px;
+  }
+  .player-spend {
+    display: none;
+  }
+  .player-card {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .player-card .avatar {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 13px !important;
+  }
+  .player-name {
+    font-size: 12px;
+  }
+  .log-panel {
+    min-height: 120px;
+  }
+  .log-list {
+    max-height: 26dvh;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  /* ---------- 大厅横屏紧凑化 ---------- */
+  .menu-screen {
+    max-width: none;
+    padding: 8px 10px 14px;
+  }
+  .menu-hero {
+    padding: 10px 14px;
+    gap: 10px;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+  .menu-hero .hero-emblem {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+    border-radius: 12px;
+  }
+  .menu-hero h1 {
+    font-size: 22px;
+    margin: 2px 0;
+  }
+  .menu-hero h1 span {
+    font-size: 15px;
+    margin-left: 8px;
+  }
+  .hero-sub {
+    display: none;
+  }
+  .hero-stats {
+    gap: 6px;
+    grid-template-columns: repeat(2, minmax(96px, auto));
+  }
+  .hero-stat {
+    padding: 4px 8px;
+  }
+  .hero-stat span {
+    font-size: 9.5px;
+  }
+  .hero-stat b {
+    font-size: 13px;
+  }
+  .season-strip {
+    padding: 8px 12px;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .standings {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .standing {
+    padding: 4px 6px;
+  }
+  .standing-name small {
+    display: none;
+  }
+  .venue-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .venue-card:last-child {
+    grid-column: auto;
+  }
+  .venue-card {
+    padding: 10px 11px;
+    gap: 6px;
+  }
+  .venue-card h2 {
+    font-size: 17px;
+  }
+  .venue-tagline {
+    display: none;
+  }
+  .venue-stats {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .venue-stats > div {
+    padding: 3px 0;
+  }
+  .venue-foot {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .venue-foot .btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .venue-lock-note {
+    font-size: 10.5px;
+  }
+  .daily-card {
+    padding: 10px 12px;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .daily-main h2 {
+    font-size: 16px;
+    margin: 2px 0;
+  }
+  .daily-desc {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .daily-stats > div {
+    padding: 5px 9px;
+    min-width: 88px;
+  }
+  .daily-stats b {
+    font-size: 13.5px;
+  }
+  .menu-footer {
+    gap: 6px;
+  }
+  .menu-footer .btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+
+  /* ---------- 弹窗横屏宽版 ---------- */
+  .modal-backdrop {
+    padding: 6px;
+  }
+  .modal-card,
+  .modal-card.is-wide {
+    width: min(940px, 98vw);
+    max-height: 96vh;
+    max-height: 96dvh;
+    border-radius: 14px;
+  }
+  .modal-head {
+    padding: 8px 14px 7px;
+  }
+  .modal-head h2 {
+    font-size: 16px;
+  }
+  .modal-body {
+    padding: 8px 14px 10px;
+  }
+
+  /* 签到：7 张奖励单行排开，整窗一屏看完 */
+  .checkin-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .checkin-stat {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 4px 9px;
+  }
+  .checkin-stat b {
+    font-size: 13px;
+  }
+  .checkin-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .checkin-day {
+    padding: 6px 4px 5px;
+    gap: 2px;
+    border-radius: 10px;
+  }
+  .checkin-day-label {
+    font-size: 10px;
+  }
+  .checkin-coin {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+  }
+  .checkin-reward {
+    font-size: 11px;
+  }
+  .checkin-status {
+    font-size: 9px;
+  }
+  .checkin-actions {
+    margin: 8px 0 6px;
+    flex-direction: row;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .checkin-actions .btn {
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 18px;
+    font-size: 13px;
+  }
+  .checkin-rules {
+    font-size: 10.5px;
+    line-height: 1.55;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+  }
+
+  /* 存档管理：三槽并排 */
+  .save-auto-card {
+    padding: 8px 11px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .save-auto-main .save-tip {
+    display: none;
+  }
+  .save-meta {
+    font-size: 11.5px;
+    margin: 3px 0;
+  }
+  .save-auto-btns {
+    flex: none;
+  }
+  .save-auto-btns .btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .save-group-title {
+    margin: 8px 0 6px;
+    font-size: 12px;
+  }
+  .save-slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .save-slot-card {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+  .save-slot-detail li {
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+  .save-slot-empty {
+    padding: 6px 0;
+    font-size: 11px;
+  }
+  .save-slot-btns .btn-sm {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .save-import-box {
+    margin-top: 8px;
+    padding: 7px 10px;
+    gap: 4px;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .save-import-box .save-tip {
+    font-size: 10.5px;
+  }
+}
+
+/* 极矮横屏（如 360px 高的手机）：进一步压缩格子与顶栏 */
+@media (orientation: landscape) and (max-height: 380px) {
+  .box-cell {
+    height: 32px;
+    min-height: 30px;
+  }
+  .box-legend {
+    display: none;
+  }
+  .val-items {
+    display: none;
+  }
+  .log-list {
+    max-height: 110px;
+  }
+}

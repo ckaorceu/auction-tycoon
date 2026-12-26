@@ -8,6 +8,7 @@ import { SeasonEndScreen } from './components/SeasonEndScreen';
 import { Toasts } from './components/Toasts';
 import { useAuctionDriver } from './hooks/useAuctionDriver';
 import { useGlobalHotkeys } from './hooks/useGlobalHotkeys';
+import { useNativeBridge } from './hooks/useNativeBridge';
 import { useGameStore } from './store/gameStore';
 
 const GAME_PHASES = ['CLUE_PERSONAL', 'CLUE_SHARED', 'CLUE_AUCTION', 'EARLY_BID', 'FINAL_AUCTION', 'REVEAL', 'SETTLEMENT'];
@@ -24,6 +25,7 @@ export default function App() {
 
   useAuctionDriver();
   useGlobalHotkeys();
+  useNativeBridge();
 
   const showGame = GAME_PHASES.includes(phase) && game !== null;
 

@@ -46,6 +46,8 @@ import {
   SEASON_GAMES,
   VENUES,
 } from '../engine/constants';
+import { performCheckin } from '../engine/checkin';
+import type { CheckinState } from '../engine/checkin';
 import { dailySeed, dateKey, deriveRng, deriveSeed, freshSeed } from '../engine/rng';
 import {
   ALL_SEASON_IDS,
@@ -92,8 +94,21 @@ import {
   loadSave,
   writeSave,
   type LoadStatus,
+  type StorageLike,
 } from './storage';
+import {
+  exportFileName,
+  isManualSlot,
+  parseImportedSave,
+  readSlotSave,
+  removeSlotSave,
+  serializeSaveJson,
+  writeSlotSave,
+  type ManualSlot,
+} from './saveSlots';
 import type { ModalKind, PersistedGame, SaveData, Toast, ToastTone } from './types';
+
+export { exportFileName };
 
 /* ============================================================
  *  状态与接口
@@ -108,6 +123,10 @@ export interface GameStoreState {
   achievements: Record<string, number>;
   best: SaveData['best'];
   settings: SaveData['settings'];
+  /** 每日签到状态 */
+  checkin: CheckinState;
+  /** 手动槽位外部存储修订号：用于通知存档弹窗重新读取槽位摘要 */
+  slotRevision: number;
   /** 最近结算 / 赛季结算新解锁、尚未展示给玩家的成就 */
   pendingUnlocks: string[];
   modal: ModalKind;
@@ -148,6 +167,15 @@ export interface GameStoreActions {
   proceedFromSettlement(): void;
   startNewSeason(): void;
   backToMenu(): void;
+  /** 每日签到：仅在 MENU 阶段发放奖励到赛季累计，todayStr 可注入用于测试 */
+  checkInNow(todayStr?: string): boolean;
+  /** 把当前进度写入指定手动存档位 */
+  saveToSlot(slot: ManualSlot, storage?: StorageLike | null): boolean;
+  /** 读取指定手动存档位并完整恢复（关闭弹窗并立即写入自动存档） */
+  loadFromSlot(slot: ManualSlot, storage?: StorageLike | null): boolean;
+  deleteSaveSlot(slot: ManualSlot, storage?: StorageLike | null): boolean;
+  exportSaveJsonString(now?: number): string;
+  importSaveFromText(text: string): { ok: boolean; message: string };
 }
 
 export type GameStore = GameStoreState & GameStoreActions;
@@ -555,6 +583,8 @@ function buildInitialState(): GameStoreState {
     achievements: {},
     best: null,
     settings: fresh.settings,
+    checkin: fresh.checkin,
+    slotRevision: 0,
     pendingUnlocks: [],
     modal: null,
     toasts: [],
@@ -596,6 +626,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       achievements: src.achievements,
       best: src.best,
       settings: src.settings,
+      checkin: src.checkin,
       pendingUnlocks: [],
       modal: null,
       toasts: [],
@@ -645,6 +676,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       daily: fresh.daily,
       achievements: {},
       best: null,
+      checkin: fresh.checkin,
       pendingUnlocks: [],
       modal: null,
       toasts: [],
@@ -1367,6 +1399,107 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     set({ phase: 'MENU', game: null, modal: null, pendingUnlocks: [] });
     playSound('click');
   },
+
+  /* ------------------------------ 每日签到 ------------------------------ */
+
+  checkInNow(todayStr) {
+    const s = get();
+    if (s.phase !== 'MENU') {
+      s.toast('对局进行中暂不可签到，请回到大厅后再领取奖励', 'info');
+      return false;
+    }
+    const today = todayStr ?? dateKey(new Date());
+    const res = performCheckin(s.checkin, today);
+    if (!res.ok) {
+      s.toast(res.reason, 'info');
+      return false;
+    }
+    const players = { ...s.season.players };
+    const human = players[HUMAN_ID];
+    if (human) {
+      players[HUMAN_ID] = { ...human, cumulative: human.cumulative + res.reward };
+    }
+    set({ checkin: res.state, season: { ...s.season, players } });
+    playSound('coin');
+    s.toast(
+      `签到成功（连续 ${res.state.streak} 天 · 第 ${res.cycleDay} 天）：${fmtMoney(res.reward)} 已计入赛季累计`,
+      'gold',
+    );
+    return true;
+  },
+
+  /* ------------------------------ 多槽位存档与导入导出 ------------------------------ */
+
+  saveToSlot(slot, storage = getBrowserStorage()) {
+    if (!isManualSlot(slot)) return false;
+    const save = buildSave(get(), Date.now());
+    const ok = writeSlotSave(storage, slot, save);
+    if (ok) {
+      set((st) => ({ slotRevision: st.slotRevision + 1 }));
+      playSound('click');
+      get().toast(`已保存到存档位 ${slot}`, 'gold');
+    } else {
+      get().toast('保存失败：浏览器本地存储不可用或空间不足', 'danger');
+    }
+    return ok;
+  },
+
+  loadFromSlot(slot, storage = getBrowserStorage()) {
+    if (!isManualSlot(slot)) return false;
+    const { save } = readSlotSave(storage, slot, Date.now());
+    if (!save) {
+      get().toast('该存档位为空或数据损坏，无法读取', 'danger');
+      return false;
+    }
+    get().bootstrapFromSave(save);
+    // 读档后清掉旧的倒计时截止戳，让 ensureHumanTimer 重新给予完整思考时间
+    const cur = get();
+    if (cur.game && cur.game.turnDeadline !== null) {
+      set({ game: { ...cur.game, turnDeadline: null } });
+    }
+    set((st) => ({ slotRevision: st.slotRevision + 1 }));
+    saveNow();
+    playSound('click');
+    get().toast(`已读取存档位 ${slot} 的进度`, 'gold');
+    return true;
+  },
+
+  deleteSaveSlot(slot, storage = getBrowserStorage()) {
+    if (!isManualSlot(slot)) return false;
+    const ok = removeSlotSave(storage, slot);
+    if (ok) {
+      set((st) => ({ slotRevision: st.slotRevision + 1 }));
+      playSound('click');
+      get().toast(`已清空存档位 ${slot}`, 'info');
+    } else {
+      get().toast('删除失败：无法访问本地存储', 'danger');
+    }
+    return ok;
+  },
+
+  exportSaveJsonString(now = Date.now()) {
+    return serializeSaveJson(buildSave(get(), now));
+  },
+
+  importSaveFromText(text) {
+    const res = parseImportedSave(text, Date.now());
+    if (!res.ok) {
+      get().toast(`导入失败：${res.reason}`, 'danger');
+      return { ok: false, message: res.reason };
+    }
+    get().bootstrapFromSave(res.save);
+    const cur = get();
+    if (cur.game && cur.game.turnDeadline !== null) {
+      set({ game: { ...cur.game, turnDeadline: null } });
+    }
+    saveNow();
+    playSound('win');
+    const msg = res.recovered
+      ? '存档文件已导入（部分缺失或异常字段已安全修复）'
+      : '存档文件导入成功，进度已恢复';
+    get().toast(msg, 'gold');
+    return { ok: true, message: msg };
+  },
 }));
 
 /* ============================================================
@@ -1384,6 +1517,7 @@ export function buildSave(state: GameStoreState, now: number): SaveData {
     achievements: state.achievements,
     best: state.best,
     settings: state.settings,
+    checkin: state.checkin,
   };
 }
 
@@ -1414,7 +1548,8 @@ useGameStore.subscribe((state, prev) => {
     state.daily !== prev.daily ||
     state.achievements !== prev.achievements ||
     state.best !== prev.best ||
-    state.settings !== prev.settings
+    state.settings !== prev.settings ||
+    state.checkin !== prev.checkin
   ) {
     scheduleSave();
   }

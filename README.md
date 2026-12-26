@@ -5,12 +5,45 @@
 
 ---
 
+## 0. v1.1.0 更新：每日签到 · 多槽位存档 · 横屏与安卓版
+
+### 0.1 每日签到
+
+- **入口**：大厅专属签到卡可「一键签到」（也可点「签到日历」查看 7 天奖励日历弹窗）。
+- **奖励**：7 天循环 **2 / 3 / 4 / 5 / 6 / 8 / 12 万**，整轮共 **40 万**，直接计入**赛季累计硬币**（助力场次解锁与赛季排名，跨赛季保留）。
+- **规则**：按本地时区日期每天限领 1 次；连续签到第 7 天得 12 万大奖，中断后从第 1 天重新累计（累计次数不清零）；系统日期被人为调早时拒绝领取；对局进行中不可签到（避免与当局结算的 `cumulativeBefore + net` 账目冲突）。
+- 签到状态存入 `SaveData.checkin`，随自动存档一起实时持久化，刷新页面后保留。
+
+### 0.2 多槽位存档保存与导入导出
+
+- **自动存档**（原有能力）保留：所有状态变化实时写入 localStorage，刷新自动续玩；弹窗内也可手动「立即写入自动存档」。
+- **3 个手动存档位**：键名为 `auction-tycoon-save-slot-{1|2|3}`，与自动存档完全隔离，「重置存档」不会清空这 3 个槽位。支持保存覆盖、读取恢复、删除；覆盖/读取/删除均采用**按钮内两步确认**（3.6 秒不确认自动取消），不使用 `window.confirm`。
+- **JSON 导出 / 导入**：导出当前进度为带时间戳的 `.json` 文件（可用于跨设备备份）；导入前校验文件大小（≤8 MB）、JSON 语法与存档特征字段（拒绝 `{}` 等无关文件），再经 `normalizeSave` 做字段级安全修复。非法文件只在弹窗内联报错，**绝不覆盖当前进度**。读取槽位或导入成功会关闭弹窗、清掉过期倒计时并立即刷新自动存档。
+- 入口：大厅页脚「💾 存档管理」、对局顶栏「💾 存档」。对局中打开弹窗会暂停 AI 自动推进与玩家回合计时。
+
+### 0.3 横屏模式与安卓 APK
+
+三种横屏使用方式：
+
+1. **网页横屏全屏按钮**：大厅页脚与对局顶栏均有「📱 横屏」。在支持的安卓 Chrome 上会先进入全屏再调用 `screen.orientation.lock('landscape')`；不支持的浏览器自动降级为全屏并提示横持手机（不会报错卡死）。原生 APK 内不显示该按钮（原生层已锁横屏）。
+2. **横屏专用响应式布局**：`@media (orientation: landscape) and (max-height: 560px)` 生效，针对手机横屏（如 844×390、740×360）优化：
+   - 强制三栏并排（覆盖竖屏手机 ≤900px 单列堆叠），**整页高度锁定为 100dvh，三栏各自内部纵向滚动**，盲盒格子、估值罗盘、出价/线索面板、竞拍席与日志同时可见；
+   - 顶栏紧凑单行、盲盒格子定高 38px（极矮屏 32px）、珍贵线索 3 列并排；
+   - 弹窗加宽至最高 940px，签到 7 张卡单行排布、存档 3 个槽位并排且导入框一屏可见，菜单 5 个排名项与 3 张场次卡各成一行。
+   - 高度 > 560px 的平板横屏自动使用常规桌面布局。
+3. **安卓原生 APK（Capacitor 7 封装）**：
+   - 包名 `com.ckaorceu.auctiontycoon`，应用名「拍卖大亨」，自定义金色拍卖槌图标与深色启动画面；
+   - `AndroidManifest.xml` 设置 `android:screenOrientation="sensorLandscape"`（支持正反向横屏系统级锁定）；物理返回键优先关闭当前弹窗，否则最小化应用而不直接杀进程；WebView 内 `localStorage` 同样持久化签到、存档与进度。
+   - **直接下载**：GitHub Releases 中的 `android-v1.1.0` 提供已编译的 `auction-tycoon-android.apk`（Debug 签名，安装时允许「未知来源应用」即可；若手机提示风险属未上架应用商店的正常提示）。
+   - **GitHub Actions 自动打包**：工作流 `.github/workflows/android-apk.yml`。可在仓库 Actions 页手动触发（`workflow_dispatch`），或推送 `android-v*` 标签自动构建测试并把 APK 发布到对应 Release。产物名为 `auction-tycoon-android.apk`。
+   - **本地用 Android Studio 构建**：安装 JDK 21 与 Android SDK 35 → `npm install` → `npm run cap:sync`（先构建 Web 再 `cap sync`）→ 用 Android Studio 打开 `android/` 目录，或命令行执行 `cd android && ./gradlew assembleDebug`（本机 `sdk.dir` 写入 `android/local.properties`，该文件已被 gitignore）。若本机 `~/.gradle/init.gradle` 有自定义语法报错，可用 `GRADLE_USER_HOME` 指定干净目录隔离。
+
 ## 1. 快速开始
 
 ```bash
 npm install          # 安装依赖（React 18.3 / Vite 8 / Vitest 5 / Zustand 5 / framer-motion 12）
 npm run dev          # 启动开发服务器（默认 http://localhost:5173）
-npm test             # 运行 Vitest：10 个测试文件、76 条用例
+npm test             # 运行 Vitest：12 个测试文件、96 条用例
 npm run build        # tsc --noEmit && vite build → dist/ 静态产物
 npm run preview      # 本地预览生产构建
 ```
@@ -32,6 +65,9 @@ auction-tycoon/
 ├── vite.config.ts
 ├── vitest.config.ts
 ├── README.md
+├── capacitor.config.ts       # Capacitor 配置：appId / appName「拍卖大亨」/ webDir=dist（v1.1.0）
+├── android/                  # Capacitor 7 生成的原生安卓工程（sensorLandscape 横屏锁定、自定义图标）（v1.1.0）
+├── .github/workflows/android-apk.yml # GitHub Actions 自动构建 APK 与发布 Release（v1.1.0）
 └── src/
     ├── main.tsx                 # React 入口
     ├── App.tsx                  # 阶段路由 + MotionConfig + 全局弹窗/提示
@@ -53,15 +89,19 @@ auction-tycoon/
     │   ├── clues.test.ts        # 9 条
     │   ├── auction.test.ts      # 10 条
     │   ├── settlement.test.ts   # 6 条
-    │   ├── ai.test.ts           # 10 条
-    │   └── season.test.ts       # 7 条（含成就 3 条 + 赛季 4 条）
+    │   ├── ai.test.ts           # 13 条
+    │   ├── season.test.ts       # 7 条
+    │   ├── checkin.ts           # 每日签到：7 天循环奖励、日期边界校验、防重复/防改时间（v1.1.0）
+    │   └── checkin.test.ts      # 9 条（v1.1.0）
     ├── store/
-    │   ├── types.ts             # PersistedGame / SaveData / Toast / ModalKind
+    │   ├── types.ts             # PersistedGame / SaveData / Toast / ModalKind（含 checkin 与 saves/checkin 弹窗）
     │   ├── storage.ts           # localStorage 读写、版本校验、字段归一化与安全恢复
+    │   ├── saveSlots.ts         # 3 个手动存档位读写、摘要、JSON 导入导出严格校验（v1.1.0）
     │   ├── observation.ts       # AI 观察构建（只含公开信息 + 该 AI 自己的线索）
-    │   ├── gameStore.ts         # Zustand 状态机与全部动作、自动保存
+    │   ├── gameStore.ts         # Zustand 状态机与全部动作、自动保存、签到与槽位动作
     │   ├── storage.test.ts      # 6 条
-    │   └── gameStore.test.ts    # 9 条
+    │   ├── saveSlots.test.ts    # 11 条（含 store 集成测试，v1.1.0）
+    │   └── gameStore.test.ts    # 12 条
     ├── audio/sound.ts           # Web Audio 合成音效（10 种）+ 静音
     ├── hooks/
     │   ├── useAuctionDriver.ts  # 最终拍卖 AI 推进 / 玩家倒计时 / 弹窗暂停
@@ -223,7 +263,7 @@ MENU ──选择场次/每日挑战──▶ MATCH ──开始鉴宝──▶ 
 
 ---
 
-## 7. 测试清单（`npm test`，10 个文件 / 76 条）
+## 7. 测试清单（`npm test`，12 个文件 / 96 条）
 
 | 文件 | 条数 | 覆盖要点 |
 | --- | --- | --- |
@@ -237,6 +277,8 @@ MENU ──选择场次/每日挑战──▶ MATCH ──开始鉴宝──▶ 
 | `engine/season.test.ts` | 7 | 成就定义 ≥ 8 且唯一；单局成就逐条判定；赛季成就（冠军/逆转）；`mergeAchievements` 去重；解锁门槛（含负累计不锁大众场）；AI 阵容确定性与多样性；余额/保底/线索预算；结算写回赛季与并列排名 |
 | `store/storage.test.ts` | 6 | 空/坏 JSON 降级；写入-读取往返；写入抛错不崩溃；版本不匹配保留可迁移字段；字段缺失补齐；阶段与对局不一致回退 |
 | `store/gameStore.test.ts` | 12 | 未解锁场次拦截与入场；个人线索限购 1 条且入知识/出池/后续候选不含已知事实；共享线索全场同步；珍贵线索领先锁定/被顶重选/结算扣费；第 2 回合提前竞拍（扣费、锁定、附赠线索、自动起拍价出价、下一席先手）；最终拍卖先手/超时/校验/次数上限/流拍/落槌；结算公式/累计/赛季写回/幂等；AI 提前竞拍唯一性与同种子可复现；AI 观察不含玩家私有线索与真值；中途存档-恢复-继续；8 局赛季完整走通与新赛季重置；每日挑战种子一致/不改赛季/解锁成就 |
+| `engine/checkin.test.ts` | 9 | 首次签到；同日重复拒绝；7 天循环第 7 天大奖与第 8 天回到第 1 档但 streak 继续；中断重置；跨年/跨月/闰年 `prevDateStr`；系统日期回拨拒绝；非法日期拒绝；七日卡片 claimed/today/upcoming 状态；脏数据规范化 |
+| `store/saveSlots.test.ts` | 11 | 槽位键独立且不影响自动存档；槽位读写往返与摘要；空槽/损坏 JSON 不抛异常；缺字段与版本不符安全恢复；导入拒绝空串/坏 JSON/伪存档/超大文件；导出导入往返与文件名；删除隔离与存储抛错兜底；store 签到入账与对局拦截、两步读取恢复关闭弹窗、非法导入不改当前状态引用、删除槽位 |
 
 ---
 
@@ -244,7 +286,7 @@ MENU ──选择场次/每日挑战──▶ MATCH ──开始鉴宝──▶ 
 
 | 验收项 | 实现位置 | 验证方式 |
 | --- | --- | --- |
-| 多文件 React 18 + TS strict + Vite + Zustand + Framer Motion + Vitest | `package.json`、`src/**` | `tsc --noEmit` 0 错误；`npm run build` 成功；`npm test` 76 通过 |
+| 多文件 React 18 + TS strict + Vite + Zustand + Framer Motion + Vitest | `package.json`、`src/**` | `tsc --noEmit` 0 错误；`npm run build` 成功；`npm test` 96 通过 |
 | 1 赛季 = 8 局、4 人（1 真人 + 3 AI）、初始 300 万 | `engine/season.ts`、`constants.ts` | `season.test.ts`、`gameStore.test.ts`（8 局赛季走通） |
 | 三档场次与解锁 | `constants.VENUES`、`venueUnlockStatus` | `season.test.ts`、Playwright 截图（锁定按钮禁用 + 原因） |
 | 4×3 盲盒与 1/2/4 格藏品、S/Z/A/B、五品类、轮廓 | `blindbox.ts`、`BlindBoxGrid.tsx` | `blindbox.test.ts`、UI 截图 |

@@ -1,0 +1,340 @@
+/* ============================================================
+ * 签到、存档管理、横屏入口按钮样式
+ * ============================================================ */
+
+.btn.is-active {
+  border-color: var(--gold-2);
+  color: var(--gold-2);
+  background: var(--gold-soft);
+}
+
+/* ---------- 大厅签到入口卡 ---------- */
+.checkin-entry-card {
+  background:
+    radial-gradient(640px 220px at 0% 0%, rgba(224, 180, 94, 0.16), transparent 70%),
+    linear-gradient(180deg, rgba(34, 27, 19, 0.92), rgba(19, 15, 11, 0.95));
+  border-color: rgba(224, 180, 94, 0.3);
+}
+.checkin-entry-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.checkin-entry-btns .btn {
+  white-space: nowrap;
+}
+
+/* ---------- 签到弹窗 ---------- */
+.checkin-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.checkin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+}
+.checkin-stat span {
+  font-size: 11px;
+  color: var(--dim);
+}
+.checkin-stat b {
+  font-family: var(--num);
+  font-size: 17px;
+  color: var(--gold-2);
+  font-variant-numeric: tabular-nums;
+}
+.checkin-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.checkin-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 6px 10px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.checkin-day.is-big {
+  background: linear-gradient(180deg, rgba(224, 180, 94, 0.12), rgba(224, 180, 94, 0.03));
+}
+.checkin-day.is-claimed {
+  border-color: rgba(127, 207, 155, 0.42);
+  background: rgba(127, 207, 155, 0.08);
+}
+.checkin-day.is-today {
+  border-color: var(--gold-2);
+  background: linear-gradient(180deg, rgba(224, 180, 94, 0.22), rgba(224, 180, 94, 0.06));
+  box-shadow: 0 0 0 2px rgba(224, 180, 94, 0.2), 0 10px 24px rgba(224, 180, 94, 0.12);
+  transform: translateY(-3px);
+}
+.checkin-day-label {
+  font-size: 11.5px;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+}
+.checkin-coin {
+  font-size: 22px;
+  line-height: 1.2;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(224, 180, 94, 0.08);
+}
+.checkin-day.is-claimed .checkin-coin {
+  color: #7fcf9b;
+  background: rgba(127, 207, 155, 0.14);
+  font-weight: 700;
+}
+.checkin-reward {
+  font-family: var(--num);
+  font-size: 13.5px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.checkin-day.is-today .checkin-reward {
+  color: var(--gold-2);
+}
+.checkin-status {
+  font-size: 10px;
+  color: var(--dim);
+}
+.checkin-day.is-today .checkin-status {
+  color: var(--gold-2);
+  font-weight: 700;
+}
+.checkin-day.is-claimed .checkin-status {
+  color: #7fcf9b;
+}
+.checkin-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 12px;
+}
+.checkin-actions .btn {
+  min-width: 260px;
+}
+.checkin-note {
+  font-size: 12px;
+  color: var(--dim);
+}
+.checkin-note.is-warn {
+  color: #ffb9a8;
+}
+.checkin-rules {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.checkin-rules strong {
+  color: var(--gold-2);
+}
+
+/* ---------- 存档管理弹窗 ---------- */
+.save-auto-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(224, 180, 94, 0.28);
+  background: rgba(224, 180, 94, 0.05);
+}
+.save-auto-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.save-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--gold-2);
+  font-size: 14.5px;
+}
+.tag-gold {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(224, 180, 94, 0.4);
+  color: var(--gold-2);
+  background: var(--gold-soft);
+}
+.save-meta {
+  margin: 6px 0 4px;
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.65;
+}
+.save-tip {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.save-auto-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.save-group-title {
+  margin: 16px 0 10px;
+  font-size: 13.5px;
+  letter-spacing: 1px;
+  color: var(--gold-2);
+}
+.save-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.save-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.02);
+  min-width: 0;
+}
+.save-slot-card.has-data {
+  border-style: solid;
+  border-color: rgba(224, 180, 94, 0.34);
+  background: rgba(255, 255, 255, 0.035);
+}
+.save-slot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.save-slot-head b {
+  color: var(--gold-2);
+  font-size: 14px;
+}
+.save-slot-time {
+  font-size: 11px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.save-slot-detail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.save-slot-detail li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.save-slot-detail li span {
+  color: var(--dim);
+  flex: none;
+}
+.save-slot-detail li b {
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
+  word-break: break-word;
+}
+.save-slot-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+  padding: 14px 0;
+  text-align: center;
+}
+.save-slot-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+.save-slot-btns .btn-sm {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.save-slot-btns .is-confirming {
+  color: #ffb9a8;
+  border-color: rgba(255, 130, 110, 0.5);
+}
+.save-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+.save-import-box b {
+  color: var(--gold-2);
+  font-size: 13.5px;
+}
+.save-file-input {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 100%;
+}
+.save-file-input::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--gold-soft);
+  color: var(--gold-2);
+  cursor: pointer;
+  font-size: 12px;
+}
+.save-error {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #ffb9a8;
+  background: rgba(255, 110, 90, 0.1);
+  border: 1px solid rgba(255, 110, 90, 0.32);
+}
+
+@media (max-width: 720px) {
+  .checkin-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .checkin-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .save-slots-grid {
+    grid-template-columns: 1fr;
+  }
+  .checkin-entry-btns {
+    width: 100%;
+  }
+}

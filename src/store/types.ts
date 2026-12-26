@@ -1,3 +1,4 @@
+import type { CheckinState } from '../engine/checkin';
 import type {
   BestRecord,
   DailyState,
@@ -65,6 +66,8 @@ export interface SaveData {
   achievements: Record<string, number>;
   best: BestRecord | null;
   settings: Settings;
+  /** 每日签到状态（跨赛季保留，仅完整重置存档时清空） */
+  checkin: CheckinState;
 }
 
 export type ToastTone = 'info' | 'gold' | 'danger';
@@ -75,6 +78,6 @@ export interface Toast {
   tone: ToastTone;
 }
 
-export type ModalKind = null | 'clues' | 'achievements' | 'rules' | 'confirmReset';
+export type ModalKind = null | 'clues' | 'achievements' | 'rules' | 'confirmReset' | 'checkin' | 'saves';
 
 export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false };

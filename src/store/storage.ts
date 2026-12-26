@@ -1,4 +1,5 @@
 import { sanitizeAchievements } from '../engine/achievements';
+import { defaultCheckin, normalizeCheckin } from '../engine/checkin';
 import { buildFacts } from '../engine/blindbox';
 import { HUMAN_ID, PERSONA_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
 import { freshSeed } from '../engine/rng';
@@ -78,6 +79,7 @@ export function createDefaultSave(now: number): SaveData {
     achievements: {},
     best: null,
     settings: { ...DEFAULT_SETTINGS },
+    checkin: defaultCheckin(),
   };
 }
 
@@ -366,6 +368,7 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
     base.best = normalizeBest(raw.best);
     base.settings = normalizeSettings(raw.settings);
     base.daily = normalizeDaily(raw.daily);
+    base.checkin = normalizeCheckin(raw.checkin);
     return { save: base, recovered: true };
   }
 
@@ -429,6 +432,7 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
     achievements: sanitizeAchievements(raw.achievements),
     best: normalizeBest(raw.best),
     settings: normalizeSettings(raw.settings),
+    checkin: normalizeCheckin(raw.checkin),
   };
   return { save, recovered };
 }

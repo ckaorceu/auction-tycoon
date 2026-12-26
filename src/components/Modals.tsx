@@ -1,5 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import {
   ACHIEVEMENT_DEFS,
   CATEGORY_NAME,
@@ -11,50 +10,10 @@ import { estimateItemRange } from '../engine/valuation';
 import type { Knowledge } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { fmtMoney } from '../utils/format';
+import { ModalShell } from './ModalShell';
+import { CheckinModal } from './CheckinModal';
+import { SaveManagerModal } from './SaveManagerModal';
 
-interface ModalShellProps {
-  title: string;
-  icon?: string;
-  onClose: () => void;
-  children: ReactNode;
-  wide?: boolean;
-}
-
-function ModalShell({ title, icon, onClose, children, wide = false }: ModalShellProps) {
-  return (
-    <motion.div
-      className="modal-backdrop"
-      onClick={onClose}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-    >
-      <motion.div
-        className={`modal-card${wide ? ' is-wide' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-        initial={{ opacity: 0, y: 18, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 10, scale: 0.98 }}
-        transition={{ duration: 0.24, ease: 'easeOut' }}
-      >
-        <header className="modal-head">
-          <h2>
-            {icon ? <span className="modal-icon">{icon}</span> : null}
-            {title}
-          </h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭弹窗">
-            ✕
-          </button>
-        </header>
-        <div className="modal-body">{children}</div>
-      </motion.div>
-    </motion.div>
-  );
-}
 
 function close(): void {
   useGameStore.getState().closeModal();
@@ -254,9 +213,9 @@ function ConfirmResetModal() {
   return (
     <ModalShell title="重置存档" icon="⚠️" onClose={close}>
       <p className="confirm-text">
-        重置后将清空：当前赛季的进度与累计硬币、历史最高累计硬币、已解锁成就、每日挑战记录与进行中的对局。此操作不可撤销。
+        重置后将清空：当前赛季的进度与累计硬币、历史最高累计硬币、已解锁成就、每日签到记录、每日挑战记录与进行中的对局。此操作不可撤销。
       </p>
-      <p className="confirm-text is-dim">音效与减少动效设置会被保留。</p>
+      <p className="confirm-text is-dim">音效与减少动效设置会被保留；手动存档位（槽位 1~3）中的备份不受影响，可随时通过「存档管理」恢复。</p>
       <div className="modal-actions">
         <button type="button" className="btn btn-ghost" onClick={close}>
           取消
@@ -283,6 +242,8 @@ export function Modals() {
       {modal === 'achievements' && <AchievementsModal key="achievements" />}
       {modal === 'rules' && <RulesModal key="rules" />}
       {modal === 'confirmReset' && <ConfirmResetModal key="confirmReset" />}
+      {modal === 'checkin' && <CheckinModal key="checkin" />}
+      {modal === 'saves' && <SaveManagerModal key="saves" />}
     </AnimatePresence>
   );
 }

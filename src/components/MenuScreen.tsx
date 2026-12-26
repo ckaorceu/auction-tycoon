@@ -9,10 +9,12 @@ import {
   VENUE_IDS,
   type VenueDef,
 } from '../engine/constants';
-import { dailySeed } from '../engine/rng';
+import { CHECKIN_CYCLE_TOTAL, canCheckin, previewNextCheckin } from '../engine/checkin';
+import { dailySeed, dateKey } from '../engine/rng';
 import { coinsForPlayer, rankSeasonPlayers, venueUnlockStatus } from '../engine/season';
 import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
+import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 
@@ -101,6 +103,9 @@ export function MenuScreen() {
   const openModal = useGameStore((s) => s.openModal);
   const setMuted = useGameStore((s) => s.setMuted);
   const setReduceMotion = useGameStore((s) => s.setReduceMotion);
+  const checkin = useGameStore((s) => s.checkin);
+  const checkInNow = useGameStore((s) => s.checkInNow);
+  const { landscapeActive, toggleLandscape } = useLandscapeMode();
 
   const human = season.players[HUMAN_ID]!;
   const coins = coinsForPlayer(human, human.cumulative, 'mass');
@@ -109,6 +114,10 @@ export function MenuScreen() {
   const daySeed = dailySeed(today);
   const playedToday = daily.lastDate === today;
   const progressPct = Math.min(100, (season.gamesPlayed / season.totalGames) * 100);
+  const todayStr = dateKey(new Date());
+  const checkinGate = canCheckin(checkin, todayStr);
+  const nextCheckin = previewNextCheckin(checkin, todayStr);
+  const checkedToday = checkin.lastDate === todayStr;
 
   return (
     <motion.main
@@ -204,6 +213,40 @@ export function MenuScreen() {
         ))}
       </section>
 
+      <section className="daily-card checkin-entry-card" aria-label="每日签到">
+        <div className="daily-main">
+          <p className="kicker">DAILY CHECK-IN · 7 天循环共 {fmtMoney(CHECKIN_CYCLE_TOTAL)}</p>
+          <h2>每日签到 · 当前连签 {checkin.streak} 天</h2>
+          <p className="daily-desc">
+            每日签到领取赛季累计硬币补贴，可直接助力场次解锁与赛季排名；连续签到第 7 天领取 12 万大奖，中断则从第 1 天重新累计。
+          </p>
+        </div>
+        <div className="daily-stats">
+          <div>
+            <span>今日状态</span>
+            <b>{checkedToday ? '已签到 ✓' : '今日可领'}</b>
+          </div>
+          <div>
+            <span>{checkedToday ? '下次签到可领' : '今日签到可领'}</span>
+            <b className="pos">{fmtMoney(nextCheckin.reward)}</b>
+          </div>
+        </div>
+        <div className="checkin-entry-btns">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!checkinGate.ok}
+            title={checkinGate.ok ? '立即领取今日签到奖励' : checkinGate.reason}
+            onClick={() => checkInNow()}
+          >
+            {checkedToday ? '今日已签到 ✓' : `立即签到领 ${fmtMoney(nextCheckin.reward)}`}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => openModal('checkin')}>
+            📅 签到日历
+          </button>
+        </div>
+      </section>
+
       <section className="daily-card" aria-label="每日挑战">
         <div className="daily-main">
           <p className="kicker">DAILY SEED CHALLENGE</p>
@@ -251,6 +294,19 @@ export function MenuScreen() {
         >
           {settings.reduceMotion ? '🐢 减少动效：开' : '✨ 减少动效：关'}
         </button>
+        <button type="button" className="btn btn-ghost" onClick={() => openModal('saves')}>
+          💾 存档管理
+        </button>
+        {!isNativeApp() ? (
+          <button
+            type="button"
+            className={`btn btn-ghost${landscapeActive ? ' is-active' : ''}`}
+            onClick={() => void toggleLandscape()}
+            aria-pressed={landscapeActive}
+          >
+            📱 {landscapeActive ? '退出横屏锁定' : '横屏全屏模式'}
+          </button>
+        ) : null}
         <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => openModal('confirmReset')}>
           ♻️ 重置存档
         </button>

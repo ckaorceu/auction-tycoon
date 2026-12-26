@@ -4,6 +4,8 @@ import {
   actorIdOf,
   bidsLeftFor,
   canPlayerAct,
+  contenderIds,
+  hasPassedOut,
   incrementFor,
   nextMinBid,
   validateFinalBid,
@@ -20,6 +22,7 @@ export function FinalAuctionPanel() {
   const game = useGameStore((s) => s.game);
   const humanFinalBid = useGameStore((s) => s.humanFinalBid);
   const humanFinalPass = useGameStore((s) => s.humanFinalPass);
+  const humanExitAuction = useGameStore((s) => s.humanExitAuction);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
 
   const faLive = game?.finalAuction ?? null;
@@ -30,18 +33,27 @@ export function FinalAuctionPanel() {
 
   const [amountStr, setAmountStr] = useState<string>(() => String(min));
   const [now, setNow] = useState<number>(() => Date.now());
+  const [confirmExit, setConfirmExit] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 每次轮到玩家（或最低应价变化）时，输入框自动填入最低应价
-  const turnKey = faLive ? `${faLive.turnIndex}:${faLive.totalBids}:${faLive.consecutivePasses}:${faLive.finished}` : 'none';
+  const turnKey = faLive
+    ? `${faLive.turnIndex}:${faLive.totalBids}:${faLive.consecutivePasses}:${faLive.finished}:${(faLive.passedOut ?? []).length}`
+    : 'none';
+
   useEffect(() => {
+    setConfirmExit(false);
     if (faLive && !faLive.finished && myTurn) {
       setAmountStr(String(nextMinBid(faLive)));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnKey, myTurn]);
 
-  // 玩家回合倒计时刷新
+  useEffect(() => {
+    if (!confirmExit) return;
+    const t = setTimeout(() => setConfirmExit(false), 3500);
+    return () => clearTimeout(t);
+  }, [confirmExit]);
+
   useEffect(() => {
     if (!myTurn) return;
     setNow(Date.now());
@@ -49,7 +61,6 @@ export function FinalAuctionPanel() {
     return () => clearInterval(iv);
   }, [myTurn, turnKey]);
 
-  // 键盘：空格 = 最低加价，Enter = 确认出价，P = 放弃
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== ' ' && e.key !== 'Enter' && e.key !== 'p' && e.key !== 'P') return;
@@ -66,10 +77,10 @@ export function FinalAuctionPanel() {
       const typing = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'));
 
       if (e.key === ' ') {
-        if (isButton) return; // 聚焦在按钮上时，空格交给按钮自身（例如「最低加价」）
+        if (isButton) return;
         e.preventDefault();
         setAmountStr(String(nextMinBid(f)));
-        playSound('tick');
+        playSound('click');
         return;
       }
       if (e.key === 'Enter') {
@@ -105,7 +116,12 @@ export function FinalAuctionPanel() {
   const fa = faLive;
 
   const leader = fa.highBidderId ? game.players.find((p) => p.id === fa.highBidderId) : undefined;
-  const canActCheck = canPlayerAct(fa, HUMAN_ID, human.coins);
+  const coinsByPlayer = Object.fromEntries(game.players.map((p) => [p.id, p.coins]));
+  const activeCompetitors = contenderIds(fa, coinsByPlayer).length;
+  const passedOutCount = (fa.passedOut ?? []).length;
+  const iPassedOut = hasPassedOut(fa, HUMAN_ID);
+  const iAmLeader = fa.highBidderId === HUMAN_ID;
+
   const deadline = game.turnDeadline;
   const remainMs = deadline !== null ? Math.max(0, deadline - now) : HUMAN_TURN_MS;
   const remainPct = Math.max(0, Math.min(100, (remainMs / HUMAN_TURN_MS) * 100));
@@ -117,7 +133,7 @@ export function FinalAuctionPanel() {
       : validateFinalBid(fa, HUMAN_ID, parsed, human.coins);
   const waitingPlayer = game.players.find((p) => p.id === actor);
   const validateMsg: string = check.ok
-    ? `将出价 ${fmtMoney(parsed ?? min)}：消耗 1 次出价机会（剩余 ${bidsLeftFor(fa, HUMAN_ID)} 次）；拍得后成交价与各项费用在结算时一次性入账。`
+    ? `将出价 ${fmtMoney(parsed ?? min)}：消耗 1 次出价机会（剩余 ${bidsLeftFor(fa, HUMAN_ID)} 次）；若拍下需支付成交价。`
     : check.reason;
 
   return (
@@ -129,7 +145,7 @@ export function FinalAuctionPanel() {
         </div>
         <div className="fa-head-chips">
           <span className="chip">起拍价 {fmtMoney(fa.startPrice)}</span>
-          <span className="chip">阶梯加价 {fmtMoney(incrementFor(fa.currentPrice))}</span>
+          <span className="chip">本档加价 {fmtMoney(incrementFor(fa.currentPrice))}</span>
         </div>
       </header>
 
@@ -154,7 +170,7 @@ export function FinalAuctionPanel() {
                 </span>
               </>
             ) : (
-              <span className="fa-none">无人出价 · 若全场放弃将流拍</span>
+              <span className="fa-none">无人出价 · 若全场都不应价将流拍</span>
             )}
           </div>
         </div>
@@ -168,9 +184,9 @@ export function FinalAuctionPanel() {
             <dd>{fa.totalBids} 次</dd>
           </div>
           <div>
-            <dt>连续放弃（满 {fa.order.length} 次落槌）</dt>
+            <dt>仍可出价 / 已退出</dt>
             <dd>
-              {fa.consecutivePasses} / {fa.order.length}
+              {activeCompetitors} / {passedOutCount} 人
             </dd>
           </div>
           <div>
@@ -224,7 +240,7 @@ export function FinalAuctionPanel() {
                 onClick={(e) => {
                   setAmountStr(String(min));
                   e.currentTarget.blur();
-                  playSound('tick');
+                  playSound('click');
                 }}
               >
                 最低加价 <Kbd>空格</Kbd>
@@ -243,14 +259,30 @@ export function FinalAuctionPanel() {
               </button>
               <button
                 type="button"
-                className="btn btn-ghost btn-danger-ghost"
-                title="本轮不出价（快捷键：P）"
+                className="btn btn-ghost"
+                title="跳过本轮出价；若再次轮到你且机会未用完仍可出价（快捷键：P）"
                 onClick={(e) => {
                   e.currentTarget.blur();
                   humanFinalPass();
                 }}
               >
-                放弃 <Kbd>P</Kbd>
+                跳过本轮 <Kbd>P</Kbd>
+              </button>
+              <button
+                type="button"
+                className={`btn ${confirmExit ? 'btn-danger' : 'btn-ghost btn-danger-ghost'}`}
+                title="彻底退出本件盲盒的最终竞价，之后不再轮到你出价（若超出身价仍可获得分红）"
+                onClick={(e) => {
+                  if (!confirmExit) {
+                    setConfirmExit(true);
+                    return;
+                  }
+                  e.currentTarget.blur();
+                  setConfirmExit(false);
+                  humanExitAuction();
+                }}
+              >
+                {confirmExit ? '确认退出？' : '退出本场'}
               </button>
             </div>
           </div>
@@ -258,17 +290,22 @@ export function FinalAuctionPanel() {
             {validateMsg}
           </div>
         </div>
+      ) : iPassedOut ? (
+        <div className="fa-waiting fa-exited">
+          <span className="tag">你已退出本场竞价</span>
+          <span className="fa-wait-note">
+            你不再参与本件盲盒的出价，无需继续操作，落槌后自动进入揭晓与结算；若最终成交价超过盲盒真实价值，你仍可按规则分得红利。
+          </span>
+        </div>
       ) : (
         <div className="fa-waiting">
           <span className="tag tag-turn">
-            {waitingPlayer ? `${waitingPlayer.isHuman ? '你' : waitingPlayer.name} 正在决策…` : '等待中…'}
+            {waitingPlayer ? `${waitingPlayer.isHuman ? '你' : waitingPlayer.name} 正在决策…` : '等待落槌…'}
           </span>
           <span className="fa-wait-note">
-            {actor === HUMAN_ID && !canActCheck.can
-              ? `你本轮无法出价（${
-                  canActCheck.reason === 'is-leader' ? '你已领先' : canActCheck.reason === 'no-chances' ? '出价机会已用完' : '余额不足以应价'
-                }），即将自动跳过…`
-              : 'AI 会结合自己的估值、剩余机会、余额与性格决定出价或放弃——留意日志里的【南宫型】【卡芙卡型】【保守型】【收藏家型】标签。'}
+            {iAmLeader
+              ? '你正领先当前最高价，无需再出价：只要其他出价者都不再跟进（跳过本轮或退出），即刻落槌成交。'
+              : 'AI 正结合自己的估值、剩余次数、余额与性格决定出价或本轮不出价——留意日志里的性格标签。'}
           </span>
         </div>
       )}
@@ -277,13 +314,17 @@ export function FinalAuctionPanel() {
         {game.players.map((p) => {
           const used = fa.bidsUsed[p.id] ?? 0;
           const left = Math.max(0, fa.bidChances - used);
+          const out = hasPassedOut(fa, p.id);
           return (
             <div
               key={p.id}
-              className={`fa-chance${fa.highBidderId === p.id ? ' is-leader' : ''}${p.isHuman ? ' is-you' : ''}`}
+              className={`fa-chance${fa.highBidderId === p.id ? ' is-leader' : ''}${p.isHuman ? ' is-you' : ''}${out ? ' is-out' : ''}`}
             >
               <Avatar persona={p.persona} size={22} />
-              <span className="fa-chance-name">{p.isHuman ? '你' : p.name}</span>
+              <span className="fa-chance-name">
+                {p.isHuman ? '你' : p.name}
+                {out ? '（已退出）' : ''}
+              </span>
               <span className="fa-chance-dots" title={`剩余 ${left} / ${fa.bidChances} 次出价机会`}>
                 {Array.from({ length: fa.bidChances }, (_, i) => (
                   <i key={i} className={i < left ? 'on' : 'off'} />
@@ -294,8 +335,9 @@ export function FinalAuctionPanel() {
         })}
       </div>
 
-      <p className="fa-kbd-hint">
-        <Kbd>空格</Kbd> 最低加价 · <Kbd>Enter</Kbd> 确认出价 · <Kbd>P</Kbd> 放弃 ·「放弃」只跳过本轮：竞拍继续，再次轮到你且机会未用完时仍可出价；连续放弃满一圈即落槌。
+      <p className="fa-kbd-hint" title="P 本轮不出价；所有竞争者跳过一轮或均无力出价时落槌">
+        <Kbd>空格</Kbd> 最低加价 · <Kbd>Enter</Kbd> 确认出价 · <Kbd>P</Kbd> 跳过本轮（稍后可再出价）·「退出本场」彻底退出不再出价。
+        所有还能出价的竞争者都跳过一轮无人加价、或除领先者外均无力出价时立即落槌。
       </p>
     </section>
   );

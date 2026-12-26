@@ -27,12 +27,15 @@ export function ClueAuctionPanel() {
           </p>
           <h2 className="panel-title">珍贵线索拍卖</h2>
         </div>
-        <span className="chip">可用余额 {fmtMoney(human.coins)}</span>
+        <div className="fa-head-chips">
+          <span className="chip">可用余额 {fmtMoney(human.coins)}</span>
+          <span className="chip chip-gold">自动竞价中 · 静默 {auction.quietRounds ?? 0}/2 轮</span>
+        </div>
       </header>
       <p className="phase-note">
         所有人可见线索的<b>品级与类型</b>，具体内容<b>仅拍得者可见</b>；每次加价 <b>{fmtMoney(venue.clueStep)}</b>。
-        每人同一时间只能对 1 条线索保持有效报价：<b>领先期间不能切换</b>；被超过后报价失效，可重新选择任意一条。
-        点击「结束竞价」时，每条线索由当前领先者按报价成交。
+        <b>AI 会自动轮番出价</b>，连续 2 轮无人加价将<b>自动按当前报价成交</b>（无需你盯着结束）。
+        每人同一时间只能领先 1 条：<b>领先期间不能切换</b>；被超过后可重新选择。
       </p>
 
       <div className="lot-grid">
@@ -43,7 +46,7 @@ export function ClueAuctionPanel() {
           const otherLead = leadingLot !== null && leadingLot.id !== lot.id;
           const tooPoor = human.coins < min;
           let reason = '';
-          if (myLead) reason = '你正在该线索上领先，可等待 AI 出价或直接结束竞价';
+          if (myLead) reason = '你正在该线索上领先：若不再被加价，数秒内自动成交';
           else if (otherLead) reason = `你正在领先其它线索，领先期间不能切换（${CLUE_GRADE_LABEL[leadingLot!.grade]}·${CLUE_KIND_LABEL[leadingLot!.kind]}）`;
           else if (tooPoor) reason = '余额不足以出价';
           const disabled = reason !== '';
@@ -100,11 +103,11 @@ export function ClueAuctionPanel() {
           {leadingLot
             ? `你正在领先【${CLUE_GRADE_LABEL[leadingLot.grade]}·${CLUE_KIND_LABEL[leadingLot.kind]}】线索（${fmtMoney(
                 standing?.amount ?? leadingLot.currentBid,
-              )}）；继续等待 AI 反应，或直接结束竞价。`
-            : '你当前没有领先中的报价：可以对任意一条线索出价，或直接结束竞价。'}
+              )}）；若 AI 不再顶价会自动成交，也可立即结算。`
+            : 'AI 正在自动竞价；你可以出价参与，或立即按当前报价结算。'}
         </span>
         <button type="button" className="btn btn-primary" onClick={() => endClueAuction()}>
-          结束竞价，结算线索 →
+          立即按当前报价结算 →
         </button>
       </div>
     </section>

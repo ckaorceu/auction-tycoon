@@ -73,7 +73,7 @@ export function clueTextForItem(item: BoxItem, kind: ClueKind): string {
   if (kind === 'category') return `${item.id} 号藏品是「${CATEGORY_NAME[item.category]}」`;
   if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
   const list = item.cells.map(cellLabel).join('、');
-  return `${item.id} 号藏品占据 ${list}（${shapeLabel(item.cells)}）`;
+  return `${item.id} 号藏品位于${list}（${shapeLabel(item.cells)}）`;
 }
 
 /** 由盲盒事实取文案 */

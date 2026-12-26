@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_FINAL_AUCTION_STEPS,
   actorIdOf,
+  alignAuctionTurn,
+  contenderIds,
   applyFinalBid,
   applyFinalPass,
   bidsLeftFor,
@@ -116,34 +118,81 @@ describe('auction 最终拍卖引擎', () => {
     expect(fa.consecutivePasses).toBe(4);
   });
 
-  it('有出价时：其余玩家全放弃且领先者无需出价，满一圈后落槌给领先者', () => {
+  it('有出价时：其余可出价竞争者全部跳过一轮无人加价即落槌给领先者（无需领先者再点放弃）', () => {
     let fa = newAuction(1_800_000);
     fa = applyFinalBid(fa, 'you', 1_800_000, RICH); // 你 领先
     expect(fa.finished).toBe(false);
     expect(fa.consecutivePasses).toBe(0);
     fa = applyFinalPass(fa, 'nangong', RICH);
     fa = applyFinalPass(fa, 'kafka', RICH);
+    expect(fa.finished).toBe(false);
+    expect(actorIdOf(fa)).toBe('conservative');
     fa = applyFinalPass(fa, 'conservative', RICH);
-    expect(fa.finished).toBe(false); // 还差领先者本人这一席
-    fa = applyFinalPass(fa, 'you', RICH);
+    // 3 位竞争者全部跳过一轮 → 立即结束，不需要再绕回领先者「you」
     expect(fa.finished).toBe(true);
     expect(fa.winnerId).toBe('you');
     expect(fa.pricePaid).toBe(1_800_000);
   });
 
-  it('放弃不淘汰：放弃过的玩家轮到时仍可再次出价；有人加价则放弃计数清零', () => {
+  it('本轮不出价（非永久放弃）不淘汰：跳过本轮后若他人加价、再次被轮到时仍可出价，且出价后计数清零', () => {
     let fa = newAuction(1_800_000);
-    fa = applyFinalPass(fa, 'you', RICH);
-    fa = applyFinalBid(fa, 'nangong', 1_800_000, RICH);
+    fa = applyFinalPass(fa, 'you', RICH); // you 跳过本轮（passes=1），轮到 nangong
+    expect(fa.passedOut ?? []).toEqual([]);
+    expect(canPlayerAct(fa, 'you', RICH.you).can).toBe(true); // 未被永久淘汰
+    fa = applyFinalBid(fa, 'nangong', 1_800_000, RICH); // 有人出价 → 清零连续跳过，nangong 成为领先者
     expect(fa.consecutivePasses).toBe(0);
+    // 轮到顺序：nangong(领先跳过) → kafka(pass=1) → conservative(pass=2) → you
     fa = applyFinalPass(fa, 'kafka', RICH);
     fa = applyFinalPass(fa, 'conservative', RICH);
     expect(actorIdOf(fa)).toBe('you');
-    // 你之前放弃过，但此刻仍可出价
     expect(canPlayerAct(fa, 'you', RICH.you).can).toBe(true);
     fa = applyFinalBid(fa, 'you', 1_900_000, RICH);
     expect(fa.highBidderId).toBe('you');
     expect(fa.consecutivePasses).toBe(0);
+  });
+
+  it('永久退出本场（permanent=true）：加入 passedOut，之后任何轮转都不再轮到退出者；领先者不可弃标退出', () => {
+    let fa = newAuction(1_800_000);
+    fa = applyFinalPass(fa, 'you', RICH, true);
+    expect(fa.passedOut).toEqual(['you']);
+    expect(canPlayerAct(fa, 'you', RICH.you)).toEqual({ can: false, reason: 'passed-out' });
+    // 之后 nangong 出价，轮转顺序应直接跳过 you（passedOut）并跳过 nangong（领先者）
+    fa = applyFinalBid(fa, 'nangong', 1_800_000, RICH);
+    expect(actorIdOf(fa)).toBe('kafka');
+    fa = applyFinalBid(fa, 'kafka', 1_900_000, RICH);
+    // 下一个竞争者应是 conservative（跳过领先的 kafka 与已退出的 you）
+    expect(actorIdOf(fa)).toBe('conservative');
+
+    // 领先者不能弃标退出
+    const before = fa.passedOut;
+    fa = applyFinalPass(fa, 'kafka', RICH, true);
+    expect(fa.passedOut).toEqual(before);
+    expect(fa.highBidderId).toBe('kafka');
+  });
+
+  it('退出后竞争者集合收缩：退出 + 次数耗尽不影响「仍在出价者」计数，仅剩领先者时立即结束', () => {
+    let fa = newAuction(1_800_000);
+    fa = applyFinalPass(fa, 'you', RICH, true);
+    fa = applyFinalPass(fa, 'kafka', RICH, true);
+    // 此时还有能力出价的竞争者：nangong、conservative（未出价时 2 人）；nangong 出价后只有 conservative 还能出价
+    expect(contenderIds(fa, RICH)).toEqual(['nangong', 'conservative']);
+    fa = applyFinalBid(fa, 'nangong', 1_800_000, RICH);
+    expect(contenderIds(fa, RICH)).toEqual(['conservative']);
+    fa = applyFinalPass(fa, 'conservative', RICH, true);
+    expect(fa.finished).toBe(true);
+    expect(fa.winnerId).toBe('nangong');
+    expect(fa.pricePaid).toBe(1_800_000);
+  });
+
+  it('alignAuctionTurn：起始座位无力出价时自动对齐到首个可出价者；全无可出价者直接流拍结束', () => {
+    const poor: Record<PlayerId, Money> = { you: 0, nangong: 5_000_000, kafka: 0, conservative: 0 };
+    let fa = createFinalAuction(ORDER, 1_800_000);
+    fa = alignAuctionTurn(fa, poor);
+    expect(fa.finished).toBe(false);
+    expect(actorIdOf(fa)).toBe('nangong');
+    fa = applyFinalPass(fa, 'nangong', poor);
+    expect(fa.finished).toBe(true);
+    expect(fa.winnerId).toBeNull();
   });
 
   it('余额不足或次数耗尽的玩家无法行动；全场无人能出价时立即结束', () => {

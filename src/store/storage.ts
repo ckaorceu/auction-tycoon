@@ -305,10 +305,38 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): Persisted
       : null;
 
   const clueAuction = isObj(raw.clueAuction) && Array.isArray((raw.clueAuction as Record<string, unknown>).lots)
-    ? (raw.clueAuction as unknown as PersistedGame['clueAuction'])
+    ? ({
+        ...(raw.clueAuction as unknown as NonNullable<PersistedGame['clueAuction']>),
+        standing: isObj((raw.clueAuction as Record<string, unknown>).standing)
+          ? ((raw.clueAuction as Record<string, unknown>).standing as NonNullable<PersistedGame['clueAuction']>['standing'])
+          : {},
+        events: intOr((raw.clueAuction as Record<string, unknown>).events, 0),
+        quietRounds: intOr((raw.clueAuction as Record<string, unknown>).quietRounds, 0),
+        ticks: intOr((raw.clueAuction as Record<string, unknown>).ticks, 0),
+      } as NonNullable<PersistedGame['clueAuction']>)
     : null;
   const finalAuction = isObj(raw.finalAuction) && Array.isArray((raw.finalAuction as Record<string, unknown>).order)
-    ? (raw.finalAuction as unknown as PersistedGame['finalAuction'])
+    ? (() => {
+        const rawFa = raw.finalAuction as unknown as NonNullable<PersistedGame['finalAuction']>;
+        const faOrder = Array.isArray(rawFa.order) ? rawFa.order.filter((id): id is string => typeof id === 'string') : [];
+        const bidsUsed: Record<string, number> = {};
+        for (const id of faOrder) {
+          bidsUsed[id] = isObj(rawFa.bidsUsed) ? intOr(rawFa.bidsUsed[id], 0) : 0;
+        }
+        const passedOut = Array.isArray(rawFa.passedOut)
+          ? rawFa.passedOut.filter((id): id is string => typeof id === 'string' && faOrder.includes(id))
+          : [];
+        return {
+          ...rawFa,
+          order: faOrder,
+          turnIndex: intOr(rawFa.turnIndex, 0),
+          bidsUsed,
+          passedOut,
+          bidChances: intOr(rawFa.bidChances, 5),
+          consecutivePasses: intOr(rawFa.consecutivePasses, 0),
+          totalBids: intOr(rawFa.totalBids, 0),
+        };
+      })()
     : null;
   const settlement = isObj(raw.settlement) && Array.isArray((raw.settlement as Record<string, unknown>).rows)
     ? (raw.settlement as unknown as PersistedGame['settlement'])

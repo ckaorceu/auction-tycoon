@@ -116,8 +116,8 @@ export function aiFloorCoins(venueId: VenueId): Money {
  * 本局开始时的可用余额（竞价预算）：
  * 玩家 = max(初始 300 万 + 累计硬币, 150 万破产保护下限)
  * AI   = max(初始 300 万 + 累计硬币, 场次保底资金)
- * 入场费、线索费、提前竞拍费与成交价都不在竞价途中扣除，而是在结算时一次性入账
- * （净收益公式已包含这些费用），因此竞价期间的「可用余额」始终等于入场时的余额。
+ * 入场费在入场时从余额扣除，线索费与提前竞拍费在发生/成交时扣除，成交价在获拍后支付；
+ * 结算时入账盲盒价值与成交价差额或分红，净收益公式与钱包余额严格守恒。
  */
 export function coinsForPlayer(player: Pick<SeasonPlayer, 'isHuman'>, cumulative: Money, venueId: VenueId, persona?: PersonaId): Money {
   const base = START_COINS + cumulative;

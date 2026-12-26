@@ -165,7 +165,7 @@ export function SeasonEndScreen() {
                       )}
                     </b>
                     <span className="rank-sub">
-                      8 局 · 胜场 {sp.wins} · 单局最佳 {fmtSigned(bestR)} · 单局最差 {fmtSigned(Math.min(0, ...cums))}
+                      {sp.gamesPlayed} 局 · 胜场 {sp.wins} · 单局最佳 {fmtSigned(bestR)} · 单局最差 {fmtSigned(Math.min(0, ...cums))}
                     </span>
                   </div>
                   <b className={`rank-cum ${sp.cumulative > 0 ? 'pos' : sp.cumulative < 0 ? 'neg' : ''}`}>

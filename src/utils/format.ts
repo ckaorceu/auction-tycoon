@@ -11,6 +11,22 @@ export function fmtMoney(money: Money): string {
   return `${sign}¥${abs.toLocaleString('en-US')}`;
 }
 
+/** 紧凑金额（用于窄列/小格，避免折行）：整万写 180万，非整万保留 1 位小数 */
+export function fmtCompact(money: Money): string {
+  const sign = money < 0 ? '-' : '';
+  const abs = Math.abs(Math.round(money));
+  if (abs >= WAN) {
+    const wan = Math.round((abs / WAN) * 10) / 10;
+    return `${sign}${Number.isInteger(wan) ? wan.toLocaleString('en-US') : wan.toFixed(1)}万`;
+  }
+  return `${sign}${abs.toLocaleString('en-US')}`;
+}
+
+export function fmtCompactSigned(money: Money): string {
+  const r = Math.round(money);
+  return r > 0 ? `+${fmtCompact(r)}` : fmtCompact(r);
+}
+
 /** 带正负号的金额：+¥30 万 / -¥5 万 */
 export function fmtSigned(money: Money): string {
   const rounded = Math.round(money);

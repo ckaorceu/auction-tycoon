@@ -13,6 +13,7 @@ import {
 } from '../engine/ai';
 import {
   actorIdOf,
+  alignAuctionTurn,
   applyFinalBid,
   applyFinalPass,
   canPlayerAct,
@@ -159,6 +160,10 @@ export interface GameStoreActions {
   endClueAuction(): void;
   humanFinalBid(amount: number): void;
   humanFinalPass(): void;
+  /** 退出本场最终竞价（不再参与本件盲盒出价，分红规则不受影响） */
+  humanExitAuction(): void;
+  /** 推进一轮珍贵线索自动竞价（AI 依次决定是否加价；连续静默自动收尾） */
+  stepClueAuctionMarket(): void;
   ensureHumanTimer(now: number): void;
   clearHumanTimer(): void;
   tickTimer(now: number): void;
@@ -244,10 +249,10 @@ function createGameState(params: {
   const box: BlindBox = generateBlindBox(venue, seed);
   const lineup: PersonaId[] = pickAiLineup(seed);
   const players = buildGamePlayers(seasonPlayers, lineup, seed, venue);
-  // 入场费只记录在 spend 中：所有费用（入场 / 线索 / 提前竞拍 / 成交价）都在结算时一次性入账，
-  // 竞价期间的可用余额始终等于入场余额。
+  // 入场费实时从钱包扣除；所有费用记入 spend 供结算公式核算，结算时入账藏品差价或分红
   for (const p of players) {
     p.spend = { ...p.spend, entry: venueDef.entryFee };
+    p.coins = Math.max(0, p.coins - venueDef.entryFee);
   }
   const knowledge: Record<PlayerId, Knowledge> = {};
   for (const p of players) knowledge[p.id] = {};
@@ -335,6 +340,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
         x.id === p.id
           ? {
               ...x,
+              coins: Math.max(0, x.coins - offer.price),
               spend: { ...x.spend, personalClue: x.spend.personalClue + offer.price },
               cluesAcquired: x.cluesAcquired + 1,
             }
@@ -403,7 +409,9 @@ function executeEarlyBid(input: PersistedGame, playerId: PlayerId): BuiltGame {
 
   g = withPlayers(g, (ps) =>
     ps.map((x) =>
-      x.id === playerId ? { ...x, spend: { ...x.spend, earlyBid: x.spend.earlyBid + fee } } : x,
+      x.id === playerId
+        ? { ...x, coins: Math.max(0, x.coins - fee), spend: { ...x.spend, earlyBid: x.spend.earlyBid + fee } }
+        : x,
     ),
   );
 
@@ -446,6 +454,8 @@ function enterClueAuctionPhase(input: PersistedGame): BuiltGame {
     lots: offers.map((o) => ({ ...o, currentBid: 0, leaderId: null })),
     standing: Object.fromEntries(orderOf(g).map((id) => [id, null])) as Record<PlayerId, StandingBid | null>,
     events: 0,
+    quietRounds: 0,
+    ticks: 0,
     finished: false,
   };
   g = { ...g, clueAuction: auction, round: g.round };
@@ -525,6 +535,7 @@ function startFinalAuctionPhase(input: PersistedGame, withEarlyBidder: boolean):
     }
   }
 
+  fa = alignAuctionTurn(fa, coins);
   g = { ...g, finalAuction: fa, turnDeadline: null, stepCount: g.stepCount + 1 };
   return afterFinalAction(g);
 }
@@ -780,6 +791,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         x.id === human.id
           ? {
               ...x,
+              coins: Math.max(0, x.coins - offer.price),
               spend: { ...x.spend, personalClue: x.spend.personalClue + offer.price },
               cluesAcquired: x.cluesAcquired + 1,
             }
@@ -913,7 +925,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     }
 
     const prevLeader = lot.leaderId;
-    auction = applyClueBid(auction, g.venue, human.id, lotId, amount);
+    auction = { ...applyClueBid(auction, g.venue, human.id, lotId, amount), quietRounds: 0 };
     g = { ...g, clueAuction: auction };
     g = pushLog(g, 'clue', `你 出价 ${fmtMoney(amount)} 竞拍${logClueOfferLine(lot)}线索`);
     if (prevLeader && prevLeader !== human.id) {
@@ -922,9 +934,29 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       );
     }
 
-    // AI 反应：每位未领先的 AI 获得一次反应机会（被顶掉者可重新选择线索）
-    for (const p of g.players) {
-      if (p.isHuman) continue;
+    g = { ...g, stepCount: g.stepCount + 1 };
+    set({ game: g });
+    playSound('bidPulse');
+  },
+
+  stepClueAuctionMarket() {
+    const s = get();
+    if (s.phase !== 'CLUE_AUCTION' || !s.game || !s.game.clueAuction) return;
+    const initialAuction = s.game.clueAuction;
+    let g: PersistedGame = s.game;
+    let auction: ClueAuctionState = initialAuction;
+    if (auction.finished) return;
+
+    let step = g.stepCount;
+    const bidsBefore = auction.events;
+    const aiOrder = deriveRng(g.seed, 'clue-mkt-order', g.round, initialAuction.ticks ?? 0).shuffle(
+      g.players.filter((p) => !p.isHuman).map((p) => p.id),
+    );
+
+    for (const aiId of aiOrder) {
+      const p = findPlayer(g, aiId);
+      if (!p) continue;
+      step += 1;
       const obs = buildAiObservation({
         aiId: p.id,
         venue: g.venue,
@@ -936,28 +968,37 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         clueAuction: auction,
         finalAuction: null,
       });
-      if (obs.clueMarket && obs.clueMarket.myLeadingLotId !== null) continue;
-      const act = decideClueMarketAction(obs, deriveRng(g.seed, 'ai-clue-react', g.round, g.stepCount, p.id));
+      if (!obs.clueMarket || obs.clueMarket.myLeadingLotId !== null) continue;
+      const act = decideClueMarketAction(obs, deriveRng(g.seed, 'ai-clue-react', g.round, step, p.id));
       if (!act) continue;
       const chk = validateClueBid(auction, g.venue, p.id, act.lotId, act.amount, p.coins);
       if (!chk.ok) continue;
       const target = auction.lots.find((l) => l.id === act.lotId)!;
-      const wasHumanLeader = target.leaderId === human.id;
+      const wasHumanLeader = target.leaderId === HUMAN_ID;
       auction = applyClueBid(auction, g.venue, p.id, act.lotId, act.amount);
-      g = { ...g, clueAuction: auction };
-      g = pushLog(
-        g,
-        'clue',
-        `${personaLabel(p)} 出价 ${fmtMoney(act.amount)} 竞拍${logClueOfferLine(target)}线索${wasHumanLeader ? '（顶回你的报价）' : ''}`,
-      );
+      const contentLog = `${personaLabel(p)} 出价 ${fmtMoney(act.amount)} 竞拍${logClueOfferLine(target)}线索${wasHumanLeader ? '（顶回你的报价）' : ''}`;
+      g = pushLog({ ...g, clueAuction: auction }, 'clue', contentLog);
+      if (wasHumanLeader) playSound('bidPulse');
     }
 
-    g = { ...g, stepCount: g.stepCount + 1 };
-    set({ game: g });
-    playSound('bidPulse');
-    if (auction.lots.some((l) => l.leaderId === human.id)) {
-      s.toast('你正在某条线索上领先：领先期间不能切换到其他线索，可等待 AI 出价或直接结束竞价', 'info');
+    const changed = auction.events !== bidsBefore;
+    const quietRounds = changed ? 0 : (auction.quietRounds ?? 0) + 1;
+    const ticks = (auction.ticks ?? 0) + 1;
+    auction = { ...auction, quietRounds, ticks };
+    g = { ...g, clueAuction: auction, stepCount: Math.max(g.stepCount + 1, step) };
+    if (changed) playSound('bidPulse');
+
+    if (quietRounds >= 2 || ticks >= 24) {
+      g = pushLog(
+        g,
+        'system',
+        quietRounds >= 2 ? '连续两轮 AI 均未再加价，本轮珍贵线索竞价自动收尾' : '线索竞价轮数达到上限，自动结束本轮竞价',
+      );
+      set({ game: g });
+      get().endClueAuction();
+      return;
     }
+    set({ game: g });
   },
 
   endClueAuction() {
@@ -974,11 +1015,13 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       const winner = findPlayer(g, win.winnerId);
       const fact = findFact(g, lot.factId);
       if (!winner || !fact) continue;
+      if (winner.coins < win.amount) continue; // 报价时已校验余额；异常兜底防止扣成负值
       g = withPlayers(g, (ps) =>
         ps.map((x) =>
           x.id === winner.id
             ? {
                 ...x,
+                coins: Math.max(0, x.coins - win.amount),
                 spend: { ...x.spend, preciousClue: x.spend.preciousClue + win.amount },
                 cluesAcquired: x.cluesAcquired + 1,
               }
@@ -1080,7 +1123,22 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (actorIdOf(fa) !== HUMAN_ID) return;
     const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g));
     g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
-    g = pushLog(g, 'pass', '你 放弃本轮出价（竞拍继续；若再次轮到你且机会未用完，仍可出价）');
+    g = pushLog(g, 'pass', '你 本轮不出价（跳过本次；若再次轮到你且机会未用完仍可出价）');
+    const res = afterFinalAction(g);
+    set({ game: res.game, phase: res.phase });
+    playSound('pass');
+    if (res.phase === 'REVEAL') playSound('gavel');
+  },
+
+  humanExitAuction() {
+    const s = get();
+    if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
+    const fa = s.game.finalAuction;
+    if (fa.finished || actorIdOf(fa) !== HUMAN_ID || fa.highBidderId === HUMAN_ID) return;
+    let g: PersistedGame = { ...s.game, turnDeadline: null };
+    const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g), true);
+    g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
+    g = pushLog(g, 'pass', '你 退出本场最终竞价（不再参与本件盲盒出价；若成交价超出身价仍可获得分红）');
     const res = afterFinalAction(g);
     set({ game: res.game, phase: res.phase });
     playSound('pass');
@@ -1119,7 +1177,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     let g = g0;
     const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g));
     g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1, turnDeadline: null };
-    g = pushLog(g, 'pass', '⏰ 倒计时结束，你未在时限内出价，视为放弃本轮');
+    g = pushLog(g, 'pass', '⏰ 倒计时结束，你未在时限内出价，视为本轮不出价');
     const res = afterFinalAction(g);
     set({ game: res.game, phase: res.phase });
     playSound('pass');
@@ -1143,7 +1201,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     g = { ...g, stepCount: g.stepCount + 1 };
 
     if (!check.can) {
-      fa = applyFinalPass(fa, actor, coins);
+      fa = applyFinalPass(fa, actor, coins, true);
       const why =
         check.reason === 'is-leader'
           ? '已领先，无需出价'
@@ -1178,7 +1236,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       const nextFa = applyFinalBid(fa, actor, decision.amount, coins);
       if (nextFa === fa) {
         fa = applyFinalPass(fa, actor, coins);
-        g = pushLog(g, 'pass', `${label} 放弃`);
+        g = pushLog(g, 'pass', `${label} 本轮不出价`);
       } else {
         fa = nextFa;
         let text: string;
@@ -1198,16 +1256,16 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       let why: string;
       switch (decision.reason) {
         case 'cap':
-          why = '放弃（价格已超过其心理上限）';
+          why = '本轮不出价（价格已超过其心理上限）';
           break;
         case 'hold':
           why = '按兵不动，等待时机（留住出价机会）';
           break;
         case 'conservative':
-          why = '放弃（价格逼近其 75% 估值上限）';
+          why = '本轮不出价（价格逼近其 75% 估值上限）';
           break;
         default:
-          why = '放弃';
+          why = '本轮不出价';
       }
       g = pushLog(g, 'pass', `${label} ${why}`);
     }
@@ -1248,12 +1306,14 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       order: orderOf(g),
     });
 
-    // 结算一次性入账：可用余额 += 本局净收益（费用在竞价途中未扣，净收益已包含全部费用、成交价、盲盒价值或分红）
+    // 费用（入场 / 线索 / 提前竞拍）与出价承诺均已在上游实时从钱包扣除；结算只入账成交后应得款项：
+    // 获拍者入账「盲盒价值 − 成交价」，未获拍者入账分红。严格满足：结算后余额 = 入场初始余额 + 本局净收益。
     g = withPlayers(g, (ps) =>
       ps.map((p) => {
         const row = settlement.rows.find((r) => r.playerId === p.id);
         if (!row) return p;
-        return { ...p, coins: p.coins + row.net, cumulative: p.cumulativeBefore + row.net };
+        const credit = winnerId === p.id ? boxValue - pricePaid : row.dividend;
+        return { ...p, coins: Math.max(0, p.coins + credit), cumulative: p.cumulativeBefore + row.net };
       }),
     );
 

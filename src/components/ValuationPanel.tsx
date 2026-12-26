@@ -19,6 +19,7 @@ import { fmtMoney } from '../utils/format';
 /** 估值罗盘：参考区间、当前估值区间（随线索收缩）与各藏品估价 */
 export function ValuationPanel() {
   const game = useGameStore((s) => s.game);
+  const phase = useGameStore((s) => s.phase);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
   if (!game) return null;
 
@@ -93,6 +94,7 @@ export function ValuationPanel() {
                   {k?.quality ? <span className={`attr-chip q-${k.quality}`}>品质 {k.quality}</span> : null}
                   {k?.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
                   {k?.cells ? <span className="attr-chip">轮廓 {k.size} 格</span> : null}
+                  {!(phase === 'REVEAL' || phase === 'SETTLEMENT') && !k?.cells ? <span className="attr-chip is-weak">位置未定位</span> : null}
                   {attrs === 1 ? <span className="attr-chip is-weak">1 / 2 项</span> : null}
                 </div>
                 {est ? (

@@ -102,6 +102,10 @@ export interface ClueAuctionState {
   standing: Record<PlayerId, StandingBid | null>;
   /** 已发生的出价事件数（用于封顶，防死循环） */
   events: number;
+  /** 连续无新报价的 AI 竞价检查轮数（≥ 2 时自动结束竞价，防卡死） */
+  quietRounds?: number;
+  /** 已推进的自动竞价节拍数（用于随机流派生与最大轮数兜底） */
+  ticks?: number;
   finished: boolean;
 }
 
@@ -119,8 +123,10 @@ export interface FinalAuctionState {
   bidsUsed: Record<PlayerId, number>;
   /** 每位玩家每局出价机会上限（5） */
   bidChances: number;
-  /** 自上一次有效出价以来连续放弃的人数 */
+  /** 自上一次有效出价以来主动放弃本轮出价的可行动者人数 */
   consecutivePasses: number;
+  /** 主动退出本场最终竞价（不再参与本件盲盒出价）的玩家列表 */
+  passedOut?: PlayerId[];
   totalBids: number;
   finished: boolean;
   winnerId: PlayerId | null;

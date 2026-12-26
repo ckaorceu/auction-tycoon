@@ -85,7 +85,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     use.getState().bootstrapFromSave(null);
   });
 
-  it('未解锁的新贵场 / 富豪场不能进入；大众场可进入并记录四人入场费（费用结算时统一入账）', () => {
+  it('未解锁的新贵场 / 富豪场不能进入；大众场可进入并实时扣除四人入场费', () => {
     use.getState().selectVenue('nouveau');
     expect(use.getState().phase).toBe('MENU');
     expect(use.getState().game).toBeNull();
@@ -102,8 +102,8 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(g.lineup.length).toBe(3);
     for (const p of g.players) {
       expect(p.spend.entry).toBe(VENUES.mass.entryFee);
-      // 入场费只在结算时入账，竞价期间的可用余额保持为入场余额
-      expect(p.coins).toBe(3_000_000);
+      // 入场费实时从钱包扣除
+      expect(p.coins).toBe(3_000_000 - VENUES.mass.entryFee);
     }
     expect(g.box.items.length).toBeGreaterThanOrEqual(6);
     expect(g.box.items.length).toBeLessThanOrEqual(9);
@@ -133,7 +133,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     s = use.getState();
     const g1 = s.game!;
     const humanAfter = g1.players.find((p) => p.isHuman)!;
-    expect(humanAfter.coins).toBe(humanBefore.coins); // 费用后置：竞价余额不受线索费影响
+    expect(humanAfter.coins).toBe(humanBefore.coins - offer.price); // 个人线索费实时从余额扣除
     expect(humanAfter.spend.personalClue).toBe(offer.price);
     expect(humanAfter.cluesAcquired).toBe(1);
     expect(g1.personal.boughtOfferId).toBe(offer.id);
@@ -215,7 +215,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(s2.phase).toBe('CLUE_PERSONAL');
     expect(s2.game!.round).toBe(roundBefore + 1);
     const humanAfter = s2.game!.players.find((p) => p.isHuman)!;
-    expect(humanAfter.coins).toBe(humanBefore.coins); // 费用后置：竞价余额不变，费用记入 spend
+    expect(humanAfter.coins).toBe(humanBefore.coins - mine.currentBid); // 珍贵线索成交费实时扣除
     expect(humanAfter.spend.preciousClue).toBe(mine.currentBid);
     expect(humanAfter.cluesAcquired).toBeGreaterThanOrEqual(1);
     expect(JSON.stringify(s2.game!.knowledge[HUMAN_ID])).not.toBe(knowledgeBefore);
@@ -260,7 +260,7 @@ describe('gameStore 状态机：提前竞拍、最终拍卖与结算', () => {
     expect(g.earlyBid.fee).toBe(fee);
     expect(g.earlyBid.round).toBe(2);
     expect(g.earlyBid.extraClue).not.toBeNull();
-    expect(human.coins).toBe(human0.coins); // 提前竞拍费同样在结算时入账
+    expect(human.coins).toBe(human0.coins - fee); // 提前竞拍费发起时实时扣除
     expect(human.spend.earlyBid).toBe(fee);
     // 只有发起者一人付了提前竞拍费
     for (const p of g.players) {
@@ -585,7 +585,7 @@ describe('gameStore 赛季与每日挑战', () => {
     expect(g.venue).toBe('nouveau');
     expect(g.totalGames).toBe(1);
     expect(g.gameNumber).toBe(1);
-    expect(g.players[0]!.coins).toBe(3_000_000);
+    expect(g.players[0]!.coins).toBe(3_000_000 - VENUES.nouveau.entryFee);
     expect(g.players[0]!.spend.entry).toBe(VENUES.nouveau.entryFee);
     const seasonBefore = JSON.stringify(s.season);
     const seed1 = g.seed;
@@ -608,5 +608,90 @@ describe('gameStore 赛季与每日挑战', () => {
     use.getState().startNewSeason();
     use.getState().startDaily();
     expect(use.getState().game!.seed).toBe(seed1);
+  });
+});
+
+describe('自检修复回归：实时扣费守恒、退出本场与自动线索竞价', () => {
+  it('全玩家钱包守恒：实时扣费 + 结算补差后，每个人的 coins 都精确等于 初始可用余额 + row.net', () => {
+    startFresh('mass');
+    use.getState().startCluesFromMatch();
+    // 玩家购买一条线索（若买得起），验证钱包即时减少
+    const g0 = use.getState().game!;
+    const h0 = g0.players.find((p) => p.isHuman)!;
+    const offer = g0.personal.offers[0]!;
+    use.getState().buyPersonalClue(offer.id);
+    const h1 = use.getState().game!.players.find((p) => p.isHuman)!;
+    expect(h1.coins).toBe(h0.coins - offer.price);
+
+    driveToFinalAuction();
+    driveFinal(alwaysBid);
+    const walletBeforeSettle = use.getState().game!.players.map((p) => ({ id: p.id, coins: p.coins }));
+    use.getState().goSettlement();
+    const gEnd = use.getState().game!;
+    expect(gEnd.settlement).not.toBeNull();
+    for (const p of gEnd.players) {
+      const row = gEnd.settlement!.rows.find((r) => r.playerId === p.id)!;
+      // 若获拍，结算入账 V - P；未获拍入账分红 → 与行净收益恒等（因费用已扣）
+      const entryInitial = walletBeforeSettle.find((w) => w.id === p.id)!.coins + row.entryFee + row.clueSpend + row.earlyBidFee;
+      expect(p.coins).toBe(entryInitial + row.net);
+      expect(p.cumulative).toBe(p.cumulativeBefore + row.net);
+    }
+  });
+
+  it('玩家「退出本场竞价」：永久退出后不再轮到玩家，AI 继续竞价直至自然落槌，玩家仍参与分红结算', () => {
+    let seeded = false;
+    for (let seed = 1; seed <= 120 && !seeded; seed++) {
+      startFresh('mass', seed);
+      driveToFinalAuction();
+      const g = use.getState().game!;
+      seeded = g.earlyBid.used === false && g.finalAuction !== null && actorIdOf(g.finalAuction) === HUMAN_ID;
+    }
+    expect(seeded).toBe(true);
+    // 先由玩家出一次价？不：首轮直接退出本场（尚未领先，允许退出）
+    use.getState().humanExitAuction();
+    let s = use.getState();
+    let fa = s.game!.finalAuction!;
+    if (s.phase === 'FINAL_AUCTION') {
+      expect(fa.passedOut).toContain(HUMAN_ID);
+      // 连续推进 AI 直至结束，验证整个过程中 actor 永远不是玩家（除非结束）
+      for (let i = 0; i < 80 && use.getState().phase === 'FINAL_AUCTION'; i++) {
+        const cur = use.getState().game!.finalAuction!;
+        if (!cur.finished) expect(actorIdOf(cur)).not.toBe(HUMAN_ID);
+        use.getState().stepFinalAuction();
+      }
+    }
+    expect(use.getState().phase).toBe('REVEAL');
+    use.getState().goSettlement();
+    expect(use.getState().phase).toBe('SETTLEMENT');
+  });
+
+  it('珍贵线索自动竞价：不点任何按钮，仅推进自动节拍也能自动收尾并进入下一回合，永不卡死', () => {
+    for (const mode of ['passive', 'bid-once'] as const) {
+      startFresh('mass', mode === 'passive' ? 11 : 29);
+      use.getState().startCluesFromMatch();
+      use.getState().skipPersonalClue();
+      use.getState().skipShared();
+      expect(use.getState().phase).toBe('CLUE_AUCTION');
+      if (mode === 'bid-once') {
+        const ca = use.getState().game!.clueAuction!;
+        const human = use.getState().game!.players.find((p) => p.isHuman)!;
+        const lot = ca.lots.find((l) => lotMinBid('mass', l) <= human.coins);
+        if (lot) use.getState().humanClueBid(lot.id);
+        expect(use.getState().game!.clueAuction!.quietRounds).toBe(0);
+      }
+      const beforeRound = use.getState().game!.round;
+      let ticks = 0;
+      while (use.getState().phase === 'CLUE_AUCTION' && ticks < 40) {
+        use.getState().stepClueAuctionMarket();
+        ticks += 1;
+      }
+      expect(use.getState().phase).not.toBe('CLUE_AUCTION');
+      expect(ticks).toBeLessThanOrEqual(30);
+      // 进入下一回合或提前竞拍锁定 / 最终拍卖
+      expect(['CLUE_PERSONAL', 'FINAL_AUCTION', 'EARLY_BID']).toContain(use.getState().phase);
+      if (use.getState().phase === 'CLUE_PERSONAL') {
+        expect(use.getState().game!.round).toBe(beforeRound + 1);
+      }
+    }
   });
 });

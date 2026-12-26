@@ -1,10 +1,10 @@
 import { HUMAN_ID, VENUES } from '../engine/constants';
 import { useGameStore } from '../store/gameStore';
-import { fmtMoney, fmtSigned } from '../utils/format';
+import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 import { UnlockBanner } from './UnlockBanner';
 
-/** 本局结算：收支明细表、超额分红说明、净收益与累计硬币、新解锁成就 */
+/** 本局结算：6 列紧凑收支表（手机端无需横向滚动）、逐项费用折叠明细、超额分红说明 */
 export function SettlementPanel() {
   const game = useGameStore((s) => s.game);
   const season = useGameStore((s) => s.season);
@@ -52,57 +52,94 @@ export function SettlementPanel() {
 
       {res.excess > 0 ? (
         <p className="settle-note">
-          成交价高于盲盒真实价值 {fmtMoney(res.excess)}：按规则由其余 3 名未获拍玩家均分（每人 {fmtMoney(res.dividendBase)}
-          ，除不尽的余数按座位顺序补足到元），获拍者不获得返还。
+          成交价高于盲盒真实价值 {fmtMoney(res.excess)}：超出部分由其余 3 名未获拍玩家均分（基准每人 {fmtMoney(res.dividendBase)}
+          ，除不尽的元级余数按座位顺序补足），获拍者不获得返还。
         </p>
       ) : null}
       {res.flow === 'unsold' ? (
-        <p className="settle-note">流拍：无成交价、无分红；所有玩家只承担入场费与已花线索费 / 提前竞拍费。</p>
+        <p className="settle-note">流拍：无成交价、无分红；所有玩家承担已实时扣除的入场费与线索费 / 提前竞拍费。</p>
       ) : null}
 
-      <div className="table-wrap">
+      <div className="table-wrap settle-wrap">
         <table className="settle-table">
+          <colgroup>
+            <col className="col-player" />
+            <col className="col-val" />
+            <col className="col-div" />
+            <col className="col-cost" />
+            <col className="col-net" />
+            <col className="col-cum" />
+          </colgroup>
           <thead>
             <tr>
               <th>玩家</th>
-              <th>入场费</th>
-              <th>线索费</th>
-              <th>提前竞拍</th>
-              <th>成交价</th>
-              <th>盲盒价值</th>
-              <th>分红</th>
+              <th title="获拍者计入藏品的真实价值">藏品价值</th>
+              <th title="成交价超出身价时未获拍者分得的部分">分红</th>
+              <th title="成交价 + 入场费 + 线索费 + 提前竞拍费">成交+费用</th>
               <th>净收益</th>
-              <th>累计硬币</th>
+              <th title="累计硬币">累计</th>
             </tr>
           </thead>
           <tbody>
             {game.players.map((p) => {
               const row = res.rows.find((r) => r.playerId === p.id);
               if (!row) return null;
+              const totalDeduct = row.pricePaid + row.entryFee + row.clueSpend + row.earlyBidFee;
+              const detail = `成交价 ${fmtMoney(row.pricePaid)} + 入场费 ${fmtMoney(row.entryFee)} + 线索费 ${fmtMoney(row.clueSpend)} + 提前竞拍费 ${fmtMoney(row.earlyBidFee)} = ${fmtMoney(totalDeduct)}`;
               return (
                 <tr key={p.id} className={p.isHuman ? 'is-you' : ''}>
-                  <td>
+                  <td className="cell-player">
                     <span className="settle-player">
-                      <Avatar persona={p.persona} size={22} />
+                      <Avatar persona={p.persona} size={20} />
                       <span>{p.isHuman ? '你' : p.name}</span>
                     </span>
                   </td>
-                  <td className="is-cost">-{fmtMoney(row.entryFee)}</td>
-                  <td className={row.clueSpend > 0 ? 'is-cost' : 'is-zero'}>{row.clueSpend > 0 ? `-${fmtMoney(row.clueSpend)}` : '—'}</td>
-                  <td className={row.earlyBidFee > 0 ? 'is-cost' : 'is-zero'}>{row.earlyBidFee > 0 ? `-${fmtMoney(row.earlyBidFee)}` : '—'}</td>
-                  <td className={row.pricePaid > 0 ? 'is-cost' : 'is-zero'}>{row.pricePaid > 0 ? `-${fmtMoney(row.pricePaid)}` : '—'}</td>
-                  <td className={row.boxValue > 0 ? 'is-gain' : 'is-zero'}>{row.boxValue > 0 ? `+${fmtMoney(row.boxValue)}` : '—'}</td>
-                  <td className={row.dividend > 0 ? 'is-gain' : 'is-zero'}>{row.dividend > 0 ? `+${fmtMoney(row.dividend)}` : '—'}</td>
-                  <td className={`net ${row.net > 0 ? 'pos' : row.net < 0 ? 'neg' : ''}`}>{fmtSigned(row.net)}</td>
-                  <td className={p.cumulative > 0 ? 'pos' : p.cumulative < 0 ? 'neg' : ''}>{fmtSigned(p.cumulative)}</td>
+                  <td
+                    className={row.boxValue > 0 ? 'is-gain' : 'is-zero'}
+                    title={`藏品价值 ${fmtMoney(row.boxValue)}`}
+                  >
+                    {row.boxValue > 0 ? `+${fmtCompact(row.boxValue)}` : '—'}
+                  </td>
+                  <td
+                    className={row.dividend > 0 ? 'is-gain' : 'is-zero'}
+                    title={`分红 ${fmtMoney(row.dividend)}`}
+                  >
+                    {row.dividend > 0 ? `+${fmtCompact(row.dividend)}` : '—'}
+                  </td>
+                  <td className="is-cost" title={detail}>
+                    -{fmtCompact(totalDeduct)}
+                  </td>
+                  <td className={`net ${row.net > 0 ? 'pos' : row.net < 0 ? 'neg' : ''}`} title={`净收益 ${fmtSigned(row.net)}`}>
+                    {fmtCompactSigned(row.net)}
+                  </td>
+                  <td className={p.cumulative > 0 ? 'pos' : p.cumulative < 0 ? 'neg' : ''} title={`累计硬币 ${fmtSigned(p.cumulative)}`}>
+                    {fmtCompactSigned(p.cumulative)}
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+
+      <details className="settle-detail-fold">
+        <summary>查看逐项费用明细（入场费 / 个人线索 / 珍贵线索 / 提前竞拍）</summary>
+        <ul>
+          {game.players.map((p) => {
+            const s = p.spend;
+            return (
+              <li key={p.id}>
+                <b>{p.isHuman ? '你' : p.name}</b>：入场 {fmtMoney(s.entry)} + 个人线索 {fmtMoney(s.personalClue)} + 珍贵线索{' '}
+                {fmtMoney(s.preciousClue)}
+                {s.earlyBid > 0 ? ` + 提前竞拍 ${fmtMoney(s.earlyBid)}` : ''} · 结算后可用余额 <b>{fmtMoney(p.coins)}</b>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+
       <p className="settle-formula">
-        净收益公式：获拍者 = 盲盒真实价值 − 成交价 − 入场费 − 个人线索费 − 珍贵线索费 − 提前竞拍费；未获拍者 = 均分分红 − 入场费 − 线索费 − 提前竞拍费。
+        净收益公式：获拍者 = 盲盒真实价值 − 成交价 − 各项费用；未获拍者 = 分红 − 各项费用（「成交+费用」= 成交价 + 全部已扣费用）。
       </p>
 
       <UnlockBanner ids={pendingUnlocks} />

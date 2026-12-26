@@ -1,15 +1,25 @@
 import { motion } from 'framer-motion';
-import { cellOwners } from '../engine/blindbox';
-import { CATEGORY_GLYPH, CATEGORY_NAME, GRID_CELLS, HUMAN_ID, QUALITY_NAME } from '../engine/constants';
-import type { Knowledge } from '../engine/types';
+import type { CSSProperties } from 'react';
+import { CATEGORY_GLYPH, CATEGORY_NAME, GRID_CELLS, GRID_COLS, HUMAN_ID, QUALITY_NAME } from '../engine/constants';
+import type { BoxItem, Knowledge } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
-import { fmtMoney } from '../utils/format';
+import { fmtCompact, fmtMoney } from '../utils/format';
+
+function itemSpan(cells: number[]): { col: number; row: number; w: number; h: number } {
+  const cols = cells.map((c) => c % GRID_COLS);
+  const rows = cells.map((c) => Math.floor(c / GRID_COLS));
+  const minC = Math.min(...cols);
+  const minR = Math.min(...rows);
+  const w = Math.max(...cols) - minC + 1;
+  const h = Math.max(...rows) - minR + 1;
+  return { col: minC + 1, row: minR + 1, w, h };
+}
 
 /**
  * 4×3 盲盒格子图：
- * - 未揭晓：带呼吸动画的「?」格；
- * - 玩家通过轮廓线索定位的藏品：整组高亮，显示编号与已知属性；
- * - REVEAL / SETTLEMENT 阶段：逐格翻开全部藏品。
+ * - 底层固定 12 个格位（未定位的格子显示「?」），网格框线整齐；
+ * - 一件藏品只占「一张跨格大卡」：已用轮廓线索定位时按真实形状合并显示；揭晓时每件藏品一张大卡，
+ *   编号、品质与价值只显示一次，不会随占格数重复出现。
  */
 export function BlindBoxGrid() {
   const game = useGameStore((s) => s.game);
@@ -19,20 +29,23 @@ export function BlindBoxGrid() {
 
   const knowledge: Knowledge = game.knowledge[HUMAN_ID] ?? {};
   const revealAll = phase === 'REVEAL' || phase === 'SETTLEMENT';
-  const owners = cellOwners(game.box);
-  const knownCellOwner = new Map<number, number>();
-  for (const [key, ik] of Object.entries(knowledge)) {
-    if (!ik.cells) continue;
-    for (const cell of ik.cells) knownCellOwner.set(cell, Number(key));
-  }
-  const locatedCount = new Set(knownCellOwner.values()).size;
   const cells = Array.from({ length: GRID_CELLS }, (_, i) => i);
+
+  const locatedIds = new Set<number>();
+  for (const [key, ik] of Object.entries(knowledge)) {
+    if (ik.cells && ik.cells.length > 0) locatedIds.add(Number(key));
+  }
+  const locatedCount = locatedIds.size;
+
+  const foreground: BoxItem[] = revealAll
+    ? game.box.items
+    : game.box.items.filter((it) => locatedIds.has(it.id));
 
   return (
     <section className="panel box-panel" aria-label="盲盒格子图">
       <header className="panel-head">
         <h3>
-          盲盒格子图<span className="panel-sub">4×3 · 共 {game.box.items.length} 件藏品</span>
+          盲盒格子图<span className="panel-sub">4×3 格 · 共 {game.box.items.length} 件</span>
         </h3>
         {revealAll ? (
           <span className="chip chip-gold">已全部揭晓</span>
@@ -46,61 +59,70 @@ export function BlindBoxGrid() {
         aria-label={`盲盒 4×3 网格，共 ${game.box.items.length} 件藏品，已定位 ${locatedCount} 件`}
       >
         {cells.map((cell) => {
-          const ownerId = owners[cell] ?? 1;
-          const item = game.box.items.find((it) => it.id === ownerId)!;
+          const coveredByFront = foreground.some((it) => it.cells.includes(cell));
+          return (
+            <div
+              key={`bg-${cell}`}
+              aria-hidden="true"
+              className={`box-cell box-cell-bg${!coveredByFront ? ' is-covered' : ''}`}
+              style={{ gridColumn: `${(cell % GRID_COLS) + 1} / span 1`, gridRow: `${Math.floor(cell / GRID_COLS) + 1} / span 1` }}
+            >
+              {!coveredByFront ? <span className="cell-q">?</span> : null}
+            </div>
+          );
+        })}
 
+        {foreground.map((item) => {
+          const span = itemSpan(item.cells);
+          const style: CSSProperties = {
+            gridColumn: `${span.col} / span ${span.w}`,
+            gridRow: `${span.row} / span ${span.h}`,
+          };
           if (revealAll) {
-            const isLead = item.cells[0] === cell;
             return (
               <motion.div
-                key={cell}
-                className={`box-cell is-revealed q-${item.quality}${isLead ? ' is-lead' : ''}`}
-                initial={reduceMotion ? false : { rotateY: 90, opacity: 0, scale: 0.88 }}
-                animate={{ rotateY: 0, opacity: 1, scale: 1 }}
-                transition={{ delay: reduceMotion ? 0 : Math.min(0.9, cell * 0.045), duration: 0.34, ease: 'easeOut' }}
-                title={`${item.id} 号藏品 · ${CATEGORY_NAME[item.category]} · ${QUALITY_NAME[item.quality]} · ${fmtMoney(item.value)}`}
+                key={`item-${item.id}`}
+                className={`box-cell box-cell-span is-revealed q-${item.quality}`}
+                style={style}
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: reduceMotion ? 0 : Math.min(0.5, (item.cells[0] ?? 0) * 0.035), duration: 0.3, ease: 'easeOut' }}
+                title={`${item.id} 号藏品 · ${CATEGORY_NAME[item.category]} · ${QUALITY_NAME[item.quality]} · 占 ${item.size} 格 · ${fmtMoney(item.value)}`}
               >
+                <span className="cell-no">{item.id}号</span>
                 <span className="cell-glyph">{CATEGORY_GLYPH[item.category]}</span>
                 <span className="cell-meta">
-                  {isLead ? `${item.id} 号 · ` : ''}
-                  {item.quality}
+                  {item.quality} · {item.size}格
                 </span>
-                <span className="cell-value">{fmtMoney(item.value)}</span>
+                <span className="cell-value">{fmtCompact(item.value)}</span>
               </motion.div>
             );
           }
 
-          const knownId = knownCellOwner.get(cell);
-          if (knownId !== undefined) {
-            const k = knowledge[knownId] ?? {};
-            const isLead = k.cells !== undefined && k.cells[0] === cell;
-            return (
-              <div
-                key={cell}
-                className={`box-cell is-known${k.quality ? ` q-${k.quality}` : ' q-unknown'}`}
-                title={`${knownId} 号藏品（已通过轮廓线索定位）`}
-              >
-                {isLead ? <span className="cell-no">{knownId}</span> : null}
-                <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '?'}</span>
-                <span className="cell-meta">
-                  {k.size ? `${k.size} 格` : ''}
-                  {k.quality ? ` · ${k.quality}` : ''}
-                </span>
-              </div>
-            );
-          }
-
+          const k = knowledge[item.id] ?? {};
           return (
-            <div key={cell} className="box-cell is-covered" aria-label="未揭晓的格子">
-              <span className="cell-q">?</span>
-            </div>
+            <motion.div
+              key={`loc-${item.id}`}
+              className={`box-cell box-cell-span is-known is-located-card${k.quality ? ` q-${k.quality}` : ' q-unknown'}`}
+              style={style}
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              title={`${item.id} 号藏品（轮廓线索定位：${k.size ?? item.size} 格）`}
+            >
+              <span className="cell-no">{item.id}</span>
+              <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '?'}</span>
+              <span className="cell-meta">
+                {k.size ?? item.size} 格{k.quality ? ` · ${k.quality}` : ''}
+              </span>
+            </motion.div>
           );
         })}
       </div>
       <p className="box-legend">
         {revealAll
-          ? '全部藏品已揭晓：格内为品类代表字、品质与真实价值。'
-          : '「?」= 尚未定位的格子；金边格 = 已用轮廓线索定位的藏品。品类 / 品质线索会标注「N 号藏品」，但只有轮廓线索才能确定它在网格中的位置。'}
+          ? `共 ${game.box.items.length} 件藏品：一张大卡代表一件藏品（跨 N 格即占 N 格），每件价值只计一次。`
+          : '「?」= 位置未知的格；金边块 = 已通过轮廓线索定位的藏品（占几格连成多大）。品质/品类线索对应的「N 号藏品」在下方估值罗盘查看，位置未明前不会在网格里标出。'}
       </p>
     </section>
   );

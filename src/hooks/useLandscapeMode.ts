@@ -26,23 +26,17 @@ export function isNativeApp(): boolean {
  */
 export function useLandscapeMode() {
   const toast = useGameStore((s) => s.toast);
-  const [lockedLandscape, setLockedLandscape] = useState<boolean>(() => {
-    if (typeof screen === 'undefined' || !getOrientation()) return false;
-    const type = (screen.orientation as ScreenOrientation).type ?? '';
-    return type.startsWith('landscape');
-  });
+  // 只在用户主动点击并锁定成功后为 true；桌面物理横屏不等于「已开启横屏锁定」
+  const [lockedLandscape, setLockedLandscape] = useState<boolean>(false);
 
   useEffect(() => {
-    const onChange = () => {
-      const ori = (screen.orientation as ScreenOrientation | undefined)?.type ?? '';
-      setLockedLandscape(ori.startsWith('landscape'));
+    const onFsChange = () => {
+      if (typeof document !== 'undefined' && !document.fullscreenElement) {
+        setLockedLandscape(false);
+      }
     };
-    window.addEventListener('orientationchange', onChange);
-    if (screen.orientation) screen.orientation.addEventListener('change', onChange);
-    return () => {
-      window.removeEventListener('orientationchange', onChange);
-      if (screen.orientation) screen.orientation.removeEventListener('change', onChange);
-    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
   const toggleLandscape = useCallback(async () => {
@@ -88,7 +82,7 @@ export function useLandscapeMode() {
       }
     }
 
-    setLockedLandscape(lockedOk || (typeof screen !== 'undefined' && (screen.orientation as ScreenOrientation | undefined)?.type?.startsWith('landscape') === true));
+    setLockedLandscape(lockedOk);
     toast(
       lockedOk
         ? '已锁定横屏模式，横持手机体验更佳'

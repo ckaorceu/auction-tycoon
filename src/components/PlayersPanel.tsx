@@ -1,4 +1,4 @@
-import { actorIdOf } from '../engine/auction';
+import { actorIdOf, hasPassedOut } from '../engine/auction';
 import { PERSONAS } from '../engine/constants';
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
@@ -72,8 +72,8 @@ export function PlayersPanel() {
                   </div>
                 ) : (
                   <div className="player-spend">
-                    已记录费用：入场 {fmtMoney(p.spend.entry)} · 线索 {fmtMoney(clueSpend)}
-                    {p.spend.earlyBid > 0 ? ` · 抢拍 ${fmtMoney(p.spend.earlyBid)}` : ''}（结算时扣除）
+                    已扣费用：入场 {fmtMoney(p.spend.entry)} · 线索 {fmtMoney(clueSpend)}
+                    {p.spend.earlyBid > 0 ? ` · 抢拍 ${fmtMoney(p.spend.earlyBid)}` : ''}
                   </div>
                 )}
               </div>
@@ -85,6 +85,7 @@ export function PlayersPanel() {
                     线索领先
                   </span>
                 ) : null}
+                {inFinal && fa && phase === 'FINAL_AUCTION' && hasPassedOut(fa, p.id) ? <span className="tag tag-out">已退出</span> : null}
                 {isActor && !isHigh && !isWinner ? <span className="tag tag-turn">决策中</span> : null}
               </div>
             </div>

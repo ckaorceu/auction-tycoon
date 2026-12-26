@@ -98,7 +98,7 @@ export function ClueSharedPanel() {
         <span className="phase-status">
           {round >= 2 && !game.earlyBid.used ? '不抢拍的话，将由 AI 依次判断是否抢先发起。' : '进入下一阶段：珍贵线索拍卖。'}
         </span>
-        <button type="button" className="btn" onClick={() => skipShared()}>
+        <button type="button" className="btn btn-primary btn-lg" onClick={() => skipShared()}>
           {round >= 2 && !game.earlyBid.used ? '不抢拍，继续 →' : '进入珍贵线索拍卖 →'}
         </button>
       </div>

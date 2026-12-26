@@ -2,6 +2,7 @@ import { HUMAN_ID, VENUES } from '../engine/constants';
 import { useGameStore } from '../store/gameStore';
 import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { UnlockBanner } from './UnlockBanner';
 
 /** 本局结算：6 列紧凑收支表（手机端无需横向滚动）、逐项费用折叠明细、超额分红说明 */
@@ -10,6 +11,8 @@ export function SettlementPanel() {
   const season = useGameStore((s) => s.season);
   const pendingUnlocks = useGameStore((s) => s.pendingUnlocks);
   const proceed = useGameStore((s) => s.proceedFromSettlement);
+  const openModal = useGameStore((s) => s.openModal);
+  const compact = useCompactLandscape();
   if (!game || !game.settlement) return null;
 
   const res = game.settlement;
@@ -52,12 +55,15 @@ export function SettlementPanel() {
 
       {res.excess > 0 ? (
         <p className="settle-note">
-          成交价高于盲盒真实价值 {fmtMoney(res.excess)}：超出部分由其余 3 名未获拍玩家均分（基准每人 {fmtMoney(res.dividendBase)}
-          ，除不尽的元级余数按座位顺序补足），获拍者不获得返还。
+          {compact
+            ? `超出身价 ${fmtMoney(res.excess)} 由 3 名未获拍者均分（基准每人 ${fmtMoney(res.dividendBase)}）`
+            : `成交价高于盲盒真实价值 ${fmtMoney(res.excess)}：超出部分由其余 3 名未获拍玩家均分（基准每人 ${fmtMoney(res.dividendBase)}，除不尽的元级余数按座位顺序补足），获拍者不获得返还。`}
         </p>
       ) : null}
       {res.flow === 'unsold' ? (
-        <p className="settle-note">流拍：无成交价、无分红；所有玩家承担已实时扣除的入场费与线索费 / 提前竞拍费。</p>
+        <p className="settle-note">
+          {compact ? '流拍：无成交价与分红，已扣费用不退。' : '流拍：无成交价、无分红；所有玩家承担已实时扣除的入场费与线索费 / 提前竞拍费。'}
+        </p>
       ) : null}
 
       <div className="table-wrap settle-wrap">
@@ -122,34 +128,44 @@ export function SettlementPanel() {
         </table>
       </div>
 
-      <details className="settle-detail-fold">
-        <summary>查看逐项费用明细（入场费 / 个人线索 / 珍贵线索 / 提前竞拍）</summary>
-        <ul>
-          {game.players.map((p) => {
-            const s = p.spend;
-            return (
-              <li key={p.id}>
-                <b>{p.isHuman ? '你' : p.name}</b>：入场 {fmtMoney(s.entry)} + 个人线索 {fmtMoney(s.personalClue)} + 珍贵线索{' '}
-                {fmtMoney(s.preciousClue)}
-                {s.earlyBid > 0 ? ` + 提前竞拍 ${fmtMoney(s.earlyBid)}` : ''} · 结算后可用余额 <b>{fmtMoney(p.coins)}</b>
-              </li>
-            );
-          })}
-        </ul>
-      </details>
-
-      <p className="settle-formula">
-        净收益公式：获拍者 = 盲盒真实价值 − 成交价 − 各项费用；未获拍者 = 分红 − 各项费用（「成交+费用」= 成交价 + 全部已扣费用）。
-      </p>
+      {!compact ? (
+        <>
+          <details className="settle-detail-fold">
+            <summary>查看逐项费用明细（入场费 / 个人线索 / 珍贵线索 / 提前竞拍）</summary>
+            <ul>
+              {game.players.map((p) => {
+                const s = p.spend;
+                return (
+                  <li key={p.id}>
+                    <b>{p.isHuman ? '你' : p.name}</b>：入场 {fmtMoney(s.entry)} + 个人线索 {fmtMoney(s.personalClue)} + 珍贵线索{' '}
+                    {fmtMoney(s.preciousClue)}
+                    {s.earlyBid > 0 ? ` + 提前竞拍 ${fmtMoney(s.earlyBid)}` : ''} · 结算后可用余额 <b>{fmtMoney(p.coins)}</b>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+          <p className="settle-formula">
+            净收益公式：获拍者 = 盲盒真实价值 − 成交价 − 各项费用；未获拍者 = 分红 − 各项费用（「成交+费用」= 成交价 + 全部已扣费用）。
+          </p>
+        </>
+      ) : null}
 
       <UnlockBanner ids={pendingUnlocks} />
 
       <div className="phase-actions">
         <span className="phase-status">
           {game.mode === 'season'
-            ? `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 进度 ${season.gamesPlayed} / ${season.totalGames}`
+            ? compact
+              ? `赛季累计 ${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)}（${season.gamesPlayed}/${season.totalGames}）`
+              : `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 进度 ${season.gamesPlayed} / ${season.totalGames}`
             : '每日挑战结果已记入今日最佳（不影响赛季累计）'}
         </span>
+        {compact ? (
+          <button type="button" className="btn btn-sm" onClick={() => openModal('settleDetail')}>
+            📊 明细
+          </button>
+        ) : null}
         <button type="button" className="btn btn-primary btn-lg" onClick={() => proceed()}>
           {nextLabel}
         </button>

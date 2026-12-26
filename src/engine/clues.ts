@@ -32,12 +32,6 @@ export function parseFactId(id: string): { itemId: number; kind: ClueKind } {
   return { itemId: Number(rawItem), kind: (rawKind as ClueKind) ?? 'category' };
 }
 
-export function cellLabel(cell: number): string {
-  const row = Math.floor(cell / GRID_COLS) + 1;
-  const col = (cell % GRID_COLS) + 1;
-  return `第${row}行第${col}列`;
-}
-
 export function shapeLabel(cells: number[]): string {
   if (cells.length <= 1) return '单格';
   const rows = new Set(cells.map((c) => Math.floor(c / GRID_COLS)));
@@ -68,12 +62,27 @@ export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind): 
   return { ...knowledge, [item.id]: next };
 }
 
+/** 轮廓范围简写（矩形藏品用起止行列表达，比逐格列坐标更清晰简短） */
+export function footprintRangeLabel(cells: number[]): string {
+  if (cells.length <= 1) {
+    return `第${Math.floor(cells[0]! / GRID_COLS) + 1}行第${(cells[0]! % GRID_COLS) + 1}列`;
+  }
+  const rows = cells.map((c) => Math.floor(c / GRID_COLS) + 1);
+  const cols = cells.map((c) => (c % GRID_COLS) + 1);
+  const r1 = Math.min(...rows);
+  const r2 = Math.max(...rows);
+  const c1 = Math.min(...cols);
+  const c2 = Math.max(...cols);
+  const rowPart = r1 === r2 ? `第${r1}行` : `第${r1}~${r2}行`;
+  const colPart = c1 === c2 ? `第${c1}列` : `第${c1}~${c2}列`;
+  return `${rowPart}${colPart}`;
+}
+
 /** 某条线索对某件藏品的文案 */
 export function clueTextForItem(item: BoxItem, kind: ClueKind): string {
   if (kind === 'category') return `${item.id} 号藏品是「${CATEGORY_NAME[item.category]}」`;
   if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
-  const list = item.cells.map(cellLabel).join('、');
-  return `${item.id} 号藏品位于${list}（${shapeLabel(item.cells)}）`;
+  return `${item.id} 号位于${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
 }
 
 /** 由盲盒事实取文案 */

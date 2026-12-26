@@ -4,12 +4,14 @@ import { useGameStore } from '../store/gameStore';
 import { fmtMoney } from '../utils/format';
 import { Avatar } from './Avatar';
 import { ClueCard } from './ClueCard';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 
 /** 阶段三：珍贵线索拍卖（每条线索同时只能有 1 个有效报价 / 每人只能领先 1 条 / 领先期间不可切换） */
 export function ClueAuctionPanel() {
   const game = useGameStore((s) => s.game);
   const humanClueBid = useGameStore((s) => s.humanClueBid);
   const endClueAuction = useGameStore((s) => s.endClueAuction);
+  const compact = useCompactLandscape();
   if (!game || !game.clueAuction) return null;
 
   const auction = game.clueAuction;
@@ -33,9 +35,9 @@ export function ClueAuctionPanel() {
         </div>
       </header>
       <p className="phase-note">
-        所有人可见线索的<b>品级与类型</b>，具体内容<b>仅拍得者可见</b>；每次加价 <b>{fmtMoney(venue.clueStep)}</b>。
-        <b>AI 会自动轮番出价</b>，连续 2 轮无人加价将<b>自动按当前报价成交</b>（无需你盯着结束）。
-        每人同一时间只能领先 1 条：<b>领先期间不能切换</b>；被超过后可重新选择。
+        {compact
+          ? `步长 ${fmtMoney(venue.clueStep)} · AI 自动竞价，静默 2 轮自动成交；领先不可切换。`
+          : `所有人可见线索的品级与类型，具体内容仅拍得者可见；每次加价 ${fmtMoney(venue.clueStep)}。AI 会自动轮番出价，连续 2 轮无人加价将自动按当前报价成交。每人同一时间只能领先 1 条：领先期间不能切换；被超过后可重新选择。`}
       </p>
 
       <div className="lot-grid">
@@ -58,7 +60,7 @@ export function ClueAuctionPanel() {
               grade={lot.grade}
               faceUp={false}
               highlight={myLead}
-              hiddenHint="具体内容仅拍得者可见"
+              hiddenHint={compact ? "拍得后可见" : "具体内容仅拍得者可见"}
               className="lot-card"
               footer={
                 <>
@@ -70,7 +72,7 @@ export function ClueAuctionPanel() {
                   >
                     {myLead ? '✓ 领先中' : leader ? `加价至 ${fmtMoney(min)}` : `出价 ${fmtMoney(min)}`}
                   </button>
-                  {reason ? <div className="lot-reason">{reason}</div> : null}
+                  {!compact && reason ? <div className="lot-reason">{reason}</div> : null}
                 </>
               }
             >
@@ -80,7 +82,8 @@ export function ClueAuctionPanel() {
                     <>
                       <Avatar persona={leader.persona} size={20} />
                       <span>
-                        <b>{leader.isHuman ? '你' : leader.name}</b> 领先
+                        <b>{leader.isHuman ? '你' : leader.name}</b>
+                        {!compact ? ' 领先' : ''}
                       </span>
                     </>
                   ) : (
@@ -89,10 +92,12 @@ export function ClueAuctionPanel() {
                 </div>
                 <b className={`lot-price${myLead ? ' is-pulse' : ''}`}>{leader ? fmtMoney(lot.currentBid) : '—'}</b>
               </div>
-              <div className="lot-min">
-                最低出价 <b>{fmtMoney(min)}</b>
-                <span>{leader ? `（当前价 + ${fmtMoney(venue.clueStep)}）` : `（起拍价）`}</span>
-              </div>
+              {!compact ? (
+                <div className="lot-min">
+                  最低出价 <b>{fmtMoney(min)}</b>
+                  <span>{leader ? `（当前价 + ${fmtMoney(venue.clueStep)}）` : `（起拍价）`}</span>
+                </div>
+              ) : null}
             </ClueCard>
           );
         })}

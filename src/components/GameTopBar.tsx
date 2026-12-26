@@ -9,6 +9,7 @@ import {
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 
 /** 对局内顶栏：场次 / 回合 / 阶段 / 硬币 / 出价次数 / 提前竞拍状态 / 功能入口 */
@@ -16,12 +17,10 @@ export function GameTopBar() {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
   const season = useGameStore((s) => s.season);
-  const settings = useGameStore((s) => s.settings);
   const achievements = useGameStore((s) => s.achievements);
   const openModal = useGameStore((s) => s.openModal);
-  const setMuted = useGameStore((s) => s.setMuted);
-  const setReduceMotion = useGameStore((s) => s.setReduceMotion);
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
+  const compact = useCompactLandscape();
   if (!game) return null;
 
   const venue = VENUES[game.venue];
@@ -91,66 +90,48 @@ export function GameTopBar() {
         </div>
       </div>
       <div className="gtb-buttons">
-        <button
-          type="button"
-          className="icon-btn icon-btn-wide"
-          onClick={() => openModal('saves')}
-          title="存档保存 / 读取 / 导入导出"
-        >
-          💾<span>存档</span>
-        </button>
-        {!isNativeApp() ? (
-          <button
-            type="button"
-            className={`icon-btn icon-btn-wide${landscapeActive ? ' is-on' : ''}`}
-            onClick={() => void toggleLandscape()}
-            title={landscapeActive ? '退出横屏锁定' : '全屏并锁定横屏（安卓推荐）'}
-            aria-pressed={landscapeActive}
-          >
-            📱<span>{landscapeActive ? '退出横屏' : '横屏'}</span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="icon-btn icon-btn-wide"
-          onClick={() => openModal('clues')}
-          title="线索记录（快捷键 C）"
-        >
-          📜<span>线索记录</span>
-        </button>
-        <button
-          type="button"
-          className="icon-btn icon-btn-wide"
-          onClick={() => openModal('achievements')}
-          title="成就"
-        >
-          🏆<span>
-            {unlockedCount}/{ACHIEVEMENT_DEFS.length}
-          </span>
-        </button>
-        <button type="button" className="icon-btn" onClick={() => openModal('rules')} title="玩法说明" aria-label="玩法说明">
-          ?
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={() => setMuted(!settings.muted)}
-          title={settings.muted ? '开启音效' : '静音'}
-          aria-label="音效开关"
-          aria-pressed={settings.muted}
-        >
-          {settings.muted ? '🔇' : '🔊'}
-        </button>
-        <button
-          type="button"
-          className={`icon-btn${settings.reduceMotion ? ' is-on' : ''}`}
-          onClick={() => setReduceMotion(!settings.reduceMotion)}
-          title={settings.reduceMotion ? '关闭减少动效' : '开启减少动效'}
-          aria-label="减少动效开关"
-          aria-pressed={settings.reduceMotion}
-        >
-          🐢
-        </button>
+        {compact ? (
+          <>
+            <button type="button" className="icon-btn gtb-text-btn" onClick={() => openModal('clues')} title="我的线索记录（快捷键 C）" aria-label="线索记录">
+              线索
+            </button>
+            <button type="button" className="icon-btn gtb-text-btn" onClick={() => openModal('saves')} title="存档保存 / 读取 / 导入导出" aria-label="存档">
+              存档
+            </button>
+            <button type="button" className="icon-btn gtb-text-btn" onClick={() => openModal('settings')} title="设置（音效 / 动效 / 横屏全屏 / 规则）" aria-label="设置">
+              设置
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="icon-btn icon-btn-wide" onClick={() => openModal('saves')} title="存档保存 / 读取 / 导入导出">
+              💾<span>存档</span>
+            </button>
+            {!isNativeApp() ? (
+              <button
+                type="button"
+                className={`icon-btn icon-btn-wide${landscapeActive ? ' is-on' : ''}`}
+                onClick={() => void toggleLandscape()}
+                title={landscapeActive ? '退出横屏锁定' : '全屏并锁定横屏（安卓推荐）'}
+                aria-pressed={landscapeActive}
+              >
+                📱<span>{landscapeActive ? '退出横屏' : '横屏'}</span>
+              </button>
+            ) : null}
+            <button type="button" className="icon-btn icon-btn-wide" onClick={() => openModal('clues')} title="线索记录（快捷键 C）">
+              📜<span>线索记录</span>
+            </button>
+            <button type="button" className="icon-btn icon-btn-wide" onClick={() => openModal('achievements')} title="成就">
+              🏆<span>{unlockedCount}/{ACHIEVEMENT_DEFS.length}</span>
+            </button>
+            <button type="button" className="icon-btn" onClick={() => openModal('rules')} title="玩法说明" aria-label="玩法说明">
+              ?
+            </button>
+            <button type="button" className="icon-btn" onClick={() => openModal('settings')} title="设置（音效 / 动效 / 辅助功能）" aria-label="设置">
+              ⚙
+            </button>
+          </>
+        )}
       </div>
     </header>
   );

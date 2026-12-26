@@ -78,6 +78,17 @@ export interface Toast {
   tone: ToastTone;
 }
 
-export type ModalKind = null | 'clues' | 'achievements' | 'rules' | 'confirmReset' | 'checkin' | 'saves';
+export type ModalKind =
+  | null
+  | 'clues'
+  | 'achievements'
+  | 'rules'
+  | 'confirmReset'
+  | 'checkin'
+  | 'saves'
+  | 'settings'
+  | 'valDetail'
+  | 'logDetail'
+  | 'settleDetail';
 
 export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false };

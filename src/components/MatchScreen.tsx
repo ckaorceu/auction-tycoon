@@ -4,10 +4,12 @@ import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { fmtMoney, fmtSeed } from '../utils/format';
 import { Avatar } from './Avatar';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 
 export function MatchScreen() {
   const game = useGameStore((s) => s.game);
   const startCluesFromMatch = useGameStore((s) => s.startCluesFromMatch);
+  const compact = useCompactLandscape();
   if (!game) return null;
 
   const venue = VENUES[game.venue];
@@ -27,10 +29,12 @@ export function MatchScreen() {
         </p>
         <h1>
           {venue.name}
-          <span className="match-venue-tag">{venue.tagline}</span>
+          {!compact ? <span className="match-venue-tag">{venue.tagline}</span> : <span className="match-venue-tag"> · {title}</span>}
         </h1>
         <p className="match-sub">
-          入场费 {fmtMoney(venue.entryFee)} 已由四人缴纳 · 盲盒参考区间 {fmtMoney(game.box.refRange.lo)} – {fmtMoney(game.box.refRange.hi)} · 最多 {MAX_ROUNDS} 回合线索收集 + 最终拍卖 · 每人 5 次出价机会
+          {compact
+            ? `入场费 ${fmtMoney(venue.entryFee)} 已缴 · 参考 ${fmtMoney(game.box.refRange.lo)}–${fmtMoney(game.box.refRange.hi)} · 5 次出价`
+            : `入场费 ${fmtMoney(venue.entryFee)} 已由四人缴纳 · 盲盒参考区间 ${fmtMoney(game.box.refRange.lo)} – ${fmtMoney(game.box.refRange.hi)} · 最多 ${MAX_ROUNDS} 回合线索收集 + 最终拍卖 · 每人 5 次出价机会`}
         </p>
       </header>
 
@@ -47,7 +51,7 @@ export function MatchScreen() {
               transition={{ delay: 0.12 + i * 0.14, duration: 0.4, ease: 'easeOut' }}
             >
               <div className="match-card-top">
-                <Avatar persona={persona} size={54} />
+                <Avatar persona={persona} size={compact ? 28 : 54} />
                 <div>
                   <h2>
                     {p.name}
@@ -55,18 +59,20 @@ export function MatchScreen() {
                   </h2>
                   {def ? (
                     <p className="match-persona" style={{ color: def.color }}>
-                      {def.typeLabel} · {def.style}
+                      {compact ? def.typeLabel : `${def.typeLabel} · ${def.style}`}
                     </p>
                   ) : (
                     <p className="match-persona">真人玩家 · 信息不全才好玩</p>
                   )}
                 </div>
               </div>
-              <p className="match-desc">
-                {def
-                  ? def.desc
-                  : '你只看到自己的线索。AI 对手各自依据自己的线索、共享线索与公开估值区间行动，不会读取你的私有线索或盲盒真值。'}
-              </p>
+              {!compact ? (
+                <p className="match-desc">
+                  {def
+                    ? def.desc
+                    : '你只看到自己的线索。AI 对手各自依据自己的线索、共享线索与公开估值区间行动，不会读取你的私有线索或盲盒真值。'}
+                </p>
+              ) : null}
               <dl className="match-nums">
                 <div>
                   <dt>本局可用硬币</dt>
@@ -83,10 +89,10 @@ export function MatchScreen() {
               </dl>
               {p.favoriteCategory && def ? (
                 <p className="match-favorite">
-                  心仪品类：{def.name} 对「{CATEGORY_NAME[p.favoriteCategory]}」情有独钟（已知时估值 +20%）
+                  {compact ? `心仪：${CATEGORY_NAME[p.favoriteCategory]} +20%` : `心仪品类：${def.name} 对「${CATEGORY_NAME[p.favoriteCategory]}」情有独钟（已知时估值 +20%）`}
                 </p>
               ) : null}
-              {p.isHuman ? (
+              {p.isHuman && !compact ? (
                 <p className="match-favorite">
                   入场后可用硬币 = 初始 300 万 + 赛季累计（低于 150 万补足至 150 万）− 本场入场费；买线索、发起提前竞拍与最终成交价都从可用硬币中实时扣付。AI 对手享有场次保底资金，与你处在同一资金水平。
                 </p>
@@ -98,7 +104,9 @@ export function MatchScreen() {
 
       <div className="match-actions">
         <p className="match-note">
-          盲盒内的全部藏品目前只显示为未揭晓的格子：<b>品类、品质、轮廓、占格与真实价值都是隐藏的</b>。接下来你将经历最多 {MAX_ROUNDS} 回合线索收集——个人线索选购、共享线索公示与珍贵线索拍卖。
+          {compact
+            ? '藏品与真实价值全部隐藏；最多 4 回合线索收集后进入最终拍卖。'
+            : `盲盒内的全部藏品目前只显示为未揭晓的格子：品类、品质、轮廓、占格与真实价值都是隐藏的。接下来你将经历最多 ${MAX_ROUNDS} 回合线索收集——个人线索选购、共享线索公示与珍贵线索拍卖。`}
         </p>
         <button type="button" className="btn btn-primary btn-lg" onClick={() => startCluesFromMatch()}>
           开始鉴宝 →

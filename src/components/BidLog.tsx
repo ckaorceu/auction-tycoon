@@ -6,6 +6,7 @@ export function BidLog() {
   const game = useGameStore((s) => s.game);
   const log = game?.log ?? [];
   const listRef = useRef<HTMLDivElement>(null);
+  const openModal = useGameStore((s) => s.openModal);
 
   useEffect(() => {
     const el = listRef.current;
@@ -16,8 +17,11 @@ export function BidLog() {
     <section className="panel log-panel" aria-label="竞价日志">
       <header className="panel-head">
         <h3>
-          竞价日志<span className="panel-sub">{log.length} 条记录</span>
+          竞价日志<span className="panel-sub">{log.length} 条</span>
         </h3>
+        <button type="button" className="icon-btn log-expand-btn" onClick={() => openModal('logDetail')} title="查看完整竞价日志" aria-label="展开完整日志">
+          ⤢
+        </button>
       </header>
       <div className="log-list" ref={listRef} tabIndex={0} role="log" aria-live="polite">
         {log.map((entry) => (

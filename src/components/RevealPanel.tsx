@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
-import { CATEGORY_GLYPH, CATEGORY_NAME, QUALITY_FULL_NAME } from '../engine/constants';
+import { CATEGORY_GLYPH, CATEGORY_NAME, QUALITY_FULL_NAME, QUALITY_NAME } from '../engine/constants';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { useGameStore } from '../store/gameStore';
-import { fmtMoney } from '../utils/format';
+import { fmtCompact, fmtMoney } from '../utils/format';
 import { Avatar } from './Avatar';
 
 /** 盲盒揭晓：展示全部藏品、真实价值、成交价与获拍者 */
@@ -9,6 +10,7 @@ export function RevealPanel() {
   const game = useGameStore((s) => s.game);
   const goSettlement = useGameStore((s) => s.goSettlement);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
+  const compact = useCompactLandscape();
   if (!game) return null;
 
   const fa = game.finalAuction;
@@ -58,10 +60,10 @@ export function RevealPanel() {
                 {item.id} 号藏品 · {CATEGORY_NAME[item.category]}
               </b>
               <span>
-                {QUALITY_FULL_NAME[item.quality]} · 占 {item.size} 格
+                {compact ? `${QUALITY_NAME[item.quality]} 品质` : QUALITY_FULL_NAME[item.quality]} · 占 {item.size} 格
               </span>
             </div>
-            <span className="reveal-value">{fmtMoney(item.value)}</span>
+            <span className="reveal-value">{compact ? fmtCompact(item.value) : fmtMoney(item.value)}</span>
           </motion.div>
         ))}
       </div>

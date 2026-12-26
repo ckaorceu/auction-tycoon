@@ -1,24 +1,24 @@
 /* ============================================================
- * 横屏专用适配（安卓手机 / 平板横屏 / 桌面矮窗口）
- * 触发条件：横向 且 视口高度 ≤ 560px
- * 设计目标：
- *  1. 对局三栏并排（覆盖竖屏手机的 ≤900px 单列堆叠），三栏各自内部滚动；
- *  2. 顶栏压缩成紧凑单行（必要时两行），核心操作按钮无需翻页即可点到；
- *  3. 弹窗加宽、签到七日奖励单行排布，利用横向空间换取纵向空间。
+ * 横屏单屏完整模式（手机横屏 / 矮窗口：横向 且 高度 ≤ 560px）
+ * 原则：
+ *  1. 主界面（大厅与对局三栏）零滚动——不靠滚动条藏内容；
+ *  2. 音效、减少动效、长规则说明、单品明细列表、逐项费用明细、完整历史日志
+ *     统一收进「⚙ 设置」或对应详情弹窗，主屏只留核心数据与操作按钮；
+ *  3. 所有文本不截断、按钮不折行不掉出屏幕（预算按 844×390 与 740×360 校准）。
  * ============================================================ */
 
 @media (orientation: landscape) and (max-height: 560px) {
   body {
     overscroll-behavior: none;
   }
-
-  /* ---------- 对局骨架 ---------- */
   .app {
     height: 100vh;
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
   }
+
+  /* ==================== 对局三栏骨架（零滚动） ==================== */
   .screen.game-screen {
     flex: 1 1 auto;
     display: flex;
@@ -28,710 +28,631 @@
     max-height: 100vh;
     max-height: 100dvh;
     overflow: hidden;
-    padding: 6px 8px 8px;
+    padding: 4px 6px 5px;
     max-width: none;
   }
   .game-topbar {
     position: relative;
     flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    padding: 5px 10px;
-    margin-bottom: 6px;
-    border-radius: 12px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    margin-bottom: 5px;
+    border-radius: 10px;
   }
   .gtb-left {
-    gap: 4px 8px;
+    gap: 5px;
+    flex: none;
   }
   .gtb-venue {
-    font-size: 14px;
-    letter-spacing: 1px;
+    font-size: 13px;
+    letter-spacing: 0.5px;
   }
-  .gtb-meta {
+  .gtb-meta,
+  .gtb-early {
     display: none;
   }
   .gtb-phase {
-    font-size: 11px;
-    padding: 2px 8px;
+    font-size: 10.5px;
+    padding: 1px 7px;
   }
   .gtb-stats {
+    flex: 1 1 auto;
     width: auto;
     order: 0;
     margin-left: 0;
-    gap: 4px 10px;
+    gap: 4px 12px;
     padding-top: 0;
     border-top: none;
+    justify-content: center;
+    flex-wrap: nowrap;
   }
   .gtb-stat {
     flex-direction: row;
     align-items: baseline;
-    gap: 4px;
+    gap: 3px;
   }
   .gtb-stat span {
     font-size: 10px;
+    white-space: nowrap;
   }
   .gtb-stat b {
-    font-size: 13px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
   .gtb-stat b i {
     font-size: 10px;
   }
-  .gtb-early {
-    display: none;
-  }
   .gtb-buttons {
     margin-left: auto;
-    gap: 4px;
+    gap: 5px;
+    flex: none;
   }
   .gtb-buttons .icon-btn {
-    width: auto;
+    width: 28px;
     min-width: 28px;
     height: 28px;
-    padding: 2px 6px;
-    font-size: 13px;
+    padding: 0;
+    font-size: 14px;
     border-radius: 8px;
-  }
-  .gtb-buttons .icon-btn-wide span {
-    display: none;
   }
 
   .game-grid {
     flex: 1 1 auto;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(180px, 0.86fr) minmax(0, 2.2fr) minmax(180px, 0.92fr);
-    gap: 8px;
+    grid-template-columns: minmax(200px, 0.95fr) minmax(0, 2.05fr) minmax(190px, 0.9fr);
+    gap: 6px;
     align-items: stretch;
   }
   .game-col {
     min-height: 0;
     max-height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    gap: 8px;
-    padding-right: 2px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(224, 180, 94, 0.28) transparent;
+    overflow: hidden; /* 零滚动：内容必须完整装入栏高 */
+    overflow-anchor: none;
+    gap: 6px;
+    padding-right: 0;
   }
   .game-col-left { order: 0; }
   .game-col-center {
     order: 0;
-    display: block;
+    display: flex;
+    flex-direction: column;
   }
   .game-col-right {
     order: 0;
     display: flex;
     grid-column: auto;
-    grid-template-columns: none;
   }
   .phase-wrap {
-    min-height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+  }
+  .phase-wrap > .phase-panel {
+    flex: 1 1 auto;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
   }
   .panel,
   .phase-panel {
-    padding: 9px 11px;
-    gap: 7px;
-    border-radius: 12px;
+    padding: 7px 9px;
+    gap: 5px;
+    border-radius: 11px;
+    min-height: 0;
   }
   .panel-head {
-    margin-bottom: 4px;
+    margin-bottom: 0;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .panel-head h3 {
+    font-size: 12.5px;
+    white-space: nowrap;
+    letter-spacing: 0.5px;
   }
   .panel-head .panel-sub {
     display: none;
   }
-  .phase-head h2,
-  .panel-title {
-    font-size: 15px;
+  .panel-head .chip {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    white-space: nowrap;
+    flex: none;
+  }
+  .phase-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
   }
   .phase-head .kicker {
-    font-size: 9.5px;
-    margin-bottom: 1px;
+    display: none;
+  }
+  .phase-head .panel-title,
+  .phase-panel h2.panel-title {
+    font-size: 14px;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .phase-head .chip,
+  .phase-head-chips .chip {
+    font-size: 10px;
+    padding: 1px 6px;
+    white-space: nowrap;
+  }
+  .fa-head-chips {
+    display: flex;
+    gap: 4px;
   }
   .phase-note {
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 10.5px;
+    line-height: 1.35;
+    margin: 0;
   }
   .phase-actions {
-    padding-top: 8px;
-    gap: 8px;
-    margin-top: 2px;
+    padding-top: 5px;
+    margin-top: auto;
+    gap: 6px;
+    flex-wrap: nowrap;
+    align-items: center;
   }
-  .phase-status {
-    font-size: 11px;
-    line-height: 1.45;
-    flex: 1 1 140px;
+  .phase-actions .phase-status {
+    font-size: 10px;
+    line-height: 1.3;
+    flex: 1 1 auto;
+    min-width: 0;
   }
-  .phase-panel .btn {
-    min-height: 32px;
-    padding: 5px 11px;
-    font-size: 12.5px;
+  .phase-actions .btn {
+    min-height: 28px;
+    height: 28px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    flex: none;
   }
 
-  /* ---------- 左栏：盲盒与估值 ---------- */
+  /* ==================== 左栏：盲盒跨格卡 + 估值摘要 ==================== */
   .box-grid {
-    gap: 5px;
-    grid-template-rows: repeat(3, 38px);
+    gap: 4px;
+    grid-template-rows: repeat(3, 44px);
   }
   .box-cell {
     aspect-ratio: auto;
     height: 100%;
     min-height: 0;
-    border-radius: 8px;
-    padding: 4px 2px 2px;
-    gap: 1px;
+    border-radius: 7px;
+    padding: 5px 2px 2px;
+    gap: 2px;
+  }
+  .box-cell .cell-glyph {
+    font-size: 12px;
+    line-height: 1.1;
   }
   .box-cell .cell-meta {
     display: none;
   }
   .box-cell .cell-value {
     display: block;
-    font-size: 9.5px;
-    line-height: 1.05;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .box-cell .cell-q {
+    font-size: 13px;
   }
   .box-cell.box-cell-span .cell-no {
     top: 2px;
     left: 3px;
-    font-size: 8.5px;
+    font-size: 8px;
     padding: 0 3px;
   }
-  .box-cell .cell-glyph {
-    font-size: 16px;
-  }
-  .box-cell .cell-q {
-    font-size: 15px;
-  }
   .box-legend {
-    font-size: 10px;
-    margin-top: 5px;
-    line-height: 1.45;
+    display: none; /* 图例说明移入规则说明弹窗 */
   }
-  .val-panel .val-current {
+  .val-panel {
     gap: 4px;
   }
   .val-range {
-    font-size: 14px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
-  .val-scale,
-  .val-width {
+  .val-range b {
+    font-size: 12.5px;
+  }
+  .val-current .lbl {
     font-size: 10px;
   }
-  .val-items {
-    max-height: 108px;
-    overflow-y: auto;
-    scrollbar-width: thin;
+  .val-bar {
+    height: 6px;
   }
-  .val-item {
-    padding: 5px 6px;
+  .val-scale {
+    font-size: 9px;
+    line-height: 1.2;
   }
-
-  /* ---------- 中栏：选购 / 珍贵拍卖 / 最终拍卖 ---------- */
-  .offer-grid,
-  .lot-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .offer-card,
-  .lot-card {
-    padding: 8px 9px;
-    border-radius: 11px;
-    gap: 5px;
-  }
-  .offer-meta .offer-kind {
+  .val-width {
     display: none;
   }
-  .offer-meta {
-    justify-content: flex-end;
+  .val-detail-btn {
+    width: 100%;
+    min-height: 25px;
+    height: 25px;
+    font-size: 10.5px;
+    padding: 2px 6px;
   }
-  .clue-top {
-    flex-wrap: nowrap;
-  }
-  .clue-kind {
-    white-space: nowrap;
-  }
-  .offer-price {
-    font-size: 12px;
-  }
-  .box-panel .panel-head h3 {
-    font-size: 13px;
-    white-space: nowrap;
-    letter-spacing: 0.5px;
-  }
-  .box-panel .panel-head {
-    flex-wrap: nowrap;
-  }
-  .box-panel .chip {
-    font-size: 10px;
-    padding: 1px 6px;
-    white-space: nowrap;
-  }
-  .offer-meta {
-    flex-wrap: wrap;
+
+  /* ==================== 右栏：竞拍席紧凑 + 日志自动跟随最新 ==================== */
+  .players-panel {
+    flex: 0 0 auto;
     gap: 4px;
   }
-  .lot-state,
-  .lot-min {
-    font-size: 11px;
-  }
-  .personal-result,
-  .personal-hint {
-    font-size: 11px;
-    line-height: 1.45;
-    margin: 0;
-  }
-  .fa-controls {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .fa-btns {
-    gap: 6px;
-  }
-  .fa-btns .btn {
-    min-height: 32px;
-    flex: 1 1 100px;
-    font-size: 11.5px;
-    padding: 4px 7px;
-  }
-  .fa-btns .btn .kbd {
-    display: none;
-  }
-
-  /* ---------- 右栏：竞拍席与日志 ---------- */
   .players-list {
+    gap: 3px;
+  }
+  .player-card {
+    padding: 3px 5px;
     gap: 5px;
+    border-radius: 8px;
+    align-items: center;
+  }
+  .player-card .avatar {
+    width: 22px !important;
+    height: 22px !important;
+    font-size: 10px !important;
+    flex: none;
+  }
+  .player-main {
+    gap: 1px;
+  }
+  .player-name {
+    font-size: 11px;
+    gap: 3px;
+    flex-wrap: nowrap;
+  }
+  .player-name .tag {
+    font-size: 8.5px;
+    padding: 0 3px;
+    line-height: 1.3;
+  }
+  .player-nums {
+    font-size: 9.5px;
+    line-height: 1.2;
+  }
+  .player-nums b {
+    font-size: 10px;
   }
   .player-spend {
     display: none;
   }
-  .player-card {
-    padding: 6px 8px;
-    gap: 6px;
+  .bid-dots {
+    gap: 3px;
+    margin-top: 1px;
   }
-  .player-card .avatar {
-    width: 28px !important;
-    height: 28px !important;
-    font-size: 13px !important;
+  .bid-dot {
+    width: 6px;
+    height: 6px;
   }
-  .player-name {
-    font-size: 12px;
+  .bid-dots-label {
+    font-size: 8.5px;
+    margin-left: 2px;
+  }
+  .player-badges .tag {
+    font-size: 8.5px;
+    padding: 0 4px;
   }
   .log-panel {
-    min-height: 120px;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-bottom: 5px;
   }
   .log-list {
-    max-height: 26dvh;
-    font-size: 11px;
-    line-height: 1.5;
-  }
-
-  /* ---------- 大厅横屏紧凑化 ---------- */
-  .menu-screen {
-    max-width: none;
-    padding: 8px 10px 14px;
-  }
-  .menu-hero {
-    padding: 10px 14px;
-    gap: 10px;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-  }
-  .menu-hero .hero-emblem {
-    width: 44px;
-    height: 44px;
-    font-size: 22px;
-    border-radius: 12px;
-  }
-  .menu-hero h1 {
-    font-size: 22px;
-    margin: 2px 0;
-  }
-  .menu-hero h1 span {
-    font-size: 15px;
-    margin-left: 8px;
-  }
-  .hero-sub {
-    display: none;
-  }
-  .hero-stats {
-    gap: 6px;
-    grid-template-columns: repeat(2, minmax(96px, auto));
-  }
-  .hero-stat {
-    padding: 4px 8px;
-  }
-  .hero-stat span {
-    font-size: 9.5px;
-  }
-  .hero-stat b {
-    font-size: 13px;
-  }
-  .season-strip {
-    padding: 8px 12px;
-    gap: 10px;
-    margin-bottom: 8px;
-  }
-  .standings {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .standing {
-    padding: 4px 6px;
-  }
-  .standing-name small {
-    display: none;
-  }
-  .venue-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .venue-card:last-child {
-    grid-column: auto;
-  }
-  .venue-card {
-    padding: 10px 11px;
-    gap: 6px;
-  }
-  .venue-card h2 {
-    font-size: 17px;
-  }
-  .venue-tagline {
-    display: none;
-  }
-  .venue-stats {
-    gap: 3px;
-    font-size: 11px;
-  }
-  .venue-stats > div {
-    padding: 3px 0;
-  }
-  .venue-foot {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .venue-foot .btn {
-    padding: 5px 10px;
-    font-size: 12px;
-  }
-  .venue-lock-note {
-    font-size: 10.5px;
-  }
-  .daily-card {
-    padding: 10px 12px;
-    gap: 10px;
-    margin-bottom: 8px;
-  }
-  .daily-main h2 {
-    font-size: 16px;
-    margin: 2px 0;
-  }
-  .daily-desc {
-    font-size: 11px;
-    line-height: 1.5;
-  }
-  .daily-stats > div {
-    padding: 5px 9px;
-    min-width: 88px;
-  }
-  .daily-stats b {
-    font-size: 13.5px;
-  }
-  .menu-footer {
-    gap: 6px;
-  }
-  .menu-footer .btn {
-    padding: 5px 10px;
-    font-size: 11.5px;
-  }
-
-  /* ---------- 弹窗横屏宽版 ---------- */
-  .modal-backdrop {
-    padding: 6px;
-  }
-  .modal-card,
-  .modal-card.is-wide {
-    width: min(940px, 98vw);
-    max-height: 96vh;
-    max-height: 96dvh;
-    border-radius: 14px;
-  }
-  .modal-head {
-    padding: 8px 14px 7px;
-  }
-  .modal-head h2 {
-    font-size: 16px;
-  }
-  .modal-body {
-    padding: 8px 14px 10px;
-  }
-
-  /* 签到：7 张奖励单行排开，整窗一屏看完 */
-  .checkin-summary {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    margin-bottom: 8px;
-  }
-  .checkin-stat {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 4px 9px;
-  }
-  .checkin-stat b {
-    font-size: 13px;
-  }
-  .checkin-grid {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .checkin-day {
-    padding: 6px 4px 5px;
-    gap: 2px;
-    border-radius: 10px;
-  }
-  .checkin-day-label {
+    flex: 1 1 auto;
+    max-height: none;
+    min-height: 0;
     font-size: 10px;
+    line-height: 1.35;
+    gap: 2px;
+    padding-right: 2px;
+    overflow-y: auto; /* 日志为流式记录：内部自动滚到最新一条，玩家无需手动下拉 */
   }
-  .checkin-coin {
-    width: 28px;
-    height: 28px;
-    font-size: 16px;
-  }
-  .checkin-reward {
-    font-size: 11px;
-  }
-  .checkin-status {
-    font-size: 9px;
-  }
-  .checkin-actions {
-    margin: 8px 0 6px;
-    flex-direction: row;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .checkin-actions .btn {
-    min-width: 0;
-    min-height: 32px;
-    padding: 5px 18px;
-    font-size: 13px;
-  }
-  .checkin-rules {
-    font-size: 10.5px;
-    line-height: 1.55;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 18px;
+  .log-line {
+    padding: 1px 4px;
+    gap: 4px;
   }
 
-  /* 存档管理：三槽并排 */
-  .save-auto-card {
-    padding: 8px 11px;
-    gap: 8px;
+  /* ==================== 中栏各阶段一屏预算 ==================== */
+  /* 线索卡通用紧凑 */
+  .phase-panel .clue-face {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .phase-panel .clue-top {
     flex-wrap: nowrap;
   }
-  .save-auto-main .save-tip {
-    display: none;
+  .phase-panel .clue-kind {
+    font-size: 10px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
   }
-  .save-meta {
+  .phase-panel .grade-chip {
+    font-size: 9px;
+    padding: 1px 5px;
+  }
+  .phase-panel .clue-sigil {
+    margin-top: 0;
+  }
+  .phase-panel .kind-glyph {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+  .phase-panel .clue-text {
     font-size: 11.5px;
-    margin: 3px 0;
-  }
-  .save-auto-btns {
-    flex: none;
-  }
-  .save-auto-btns .btn {
-    padding: 5px 10px;
-    font-size: 12px;
-  }
-  .save-group-title {
-    margin: 8px 0 6px;
-    font-size: 12px;
-  }
-  .save-slots-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .save-slot-card {
-    padding: 7px 9px;
-    gap: 5px;
-  }
-  .save-slot-detail li {
-    font-size: 10.5px;
     line-height: 1.4;
   }
-  .save-slot-empty {
-    padding: 6px 0;
-    font-size: 11px;
+  .phase-panel .clue-hidden {
+    font-size: 9.5px;
+    line-height: 1.25;
   }
-  .save-slot-btns .btn-sm {
-    padding: 4px 7px;
-    font-size: 11px;
+  .phase-panel .clue-flip-inner {
+    min-height: 0;
   }
-  .save-import-box {
-    margin-top: 8px;
-    padding: 7px 10px;
-    gap: 4px;
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
+  .phase-panel .clue-flip-inner .clue-front {
+    min-height: 92px;
+  }
+  .phase-panel .clue-extra {
+    font-size: 10.5px;
+    gap: 3px;
+  }
+  .phase-panel .clue-footer .btn,
+  .personal-panel .clue-footer .btn {
+    width: 100%;
+    min-height: 27px;
+    height: 27px;
+    padding: 2px 6px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  /* 个人线索 */
+  .personal-panel .offer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .personal-panel .offer-card {
+    padding: 7px;
+    gap: 5px;
+  }
+  .personal-panel .offer-meta {
     justify-content: space-between;
   }
-  .save-import-box .save-tip {
-    font-size: 10.5px;
-  }
-}
 
-/* 短横屏下的面板标题与最终拍卖一屏化 */
-@media (orientation: landscape) and (max-height: 560px) {
-  .panel-head {
+  /* 共享线索 */
+  .shared-card {
+    padding: 7px 9px;
+  }
+  .shared-card .clue-flip-inner .clue-front {
+    min-height: 50px;
+  }
+  .shared-card .clue-footer {
+    margin-top: 4px;
+  }
+  .shared-foot {
+    font-size: 9.5px;
+    gap: 5px;
+  }
+  .early-box {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .early-box-head h3 {
+    font-size: 12px;
+  }
+  .early-fee {
+    font-size: 12px;
+  }
+  .early-compact-line {
+    margin: 0;
+    font-size: 10px;
+    line-height: 1.35;
+    color: var(--muted);
+  }
+  .early-actions {
+    gap: 8px;
     flex-wrap: nowrap;
   }
-  .panel-head h3 {
-    font-size: 13px;
-    white-space: nowrap;
-    letter-spacing: 0.5px;
-  }
-  .panel-head .chip {
-    font-size: 10px;
-    padding: 1px 6px;
-    white-space: nowrap;
+  .early-btn {
+    min-height: 28px;
+    height: 28px;
+    padding: 3px 10px;
+    font-size: 11.5px;
     flex: none;
   }
-  .game-col {
-    overflow-anchor: none;
+  .early-afford {
+    font-size: 9.5px;
+    line-height: 1.3;
+  }
+  .early-locked-note {
+    font-size: 10px;
+    line-height: 1.4;
+    padding: 5px 7px;
   }
 
-  .final-panel {
+  /* 珍贵线索拍卖 */
+  .lot-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .lot-card {
+    padding: 7px;
     gap: 5px;
-    padding: 8px 10px;
   }
-  .final-panel .phase-head {
-    align-items: center;
-    flex-wrap: nowrap;
+  .lot-card .clue-flip-inner .clue-front,
+  .lot-card .clue-flip-inner .clue-back {
+    min-height: 66px;
   }
-  .final-panel .phase-head .kicker {
-    display: none;
+  .lot-state {
+    padding: 3px 6px;
+    font-size: 10px;
+    gap: 4px;
   }
-  .final-panel .phase-head h2 {
+  .lot-price {
+    font-size: 12px;
+  }
+
+  /* 提前竞拍锁定 */
+  .early-title-inline {
     font-size: 14px;
-    margin: 0;
   }
-  .final-panel .phase-head .chip {
-    font-size: 9.5px;
-    padding: 1px 6px;
+  .early-who {
+    margin: 0;
+    font-size: 11.5px;
+  }
+  .early-clue-inline {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(224, 180, 94, 0.3);
+    background: rgba(224, 180, 94, 0.06);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .early-clue-inline.is-own {
+    border-color: var(--gold);
+    background: rgba(224, 180, 94, 0.12);
+  }
+  .early-clue-inline small {
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  /* 最终拍卖（一屏完整） */
+  .final-panel {
+    gap: 4px;
+    padding: 7px 9px;
   }
   .final-panel .fa-stage {
-    padding: 7px 10px;
+    padding: 6px 8px;
     gap: 8px;
-    border-radius: 11px;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr);
+    border-radius: 10px;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
   }
   .final-panel .fa-price-block .lbl {
-    font-size: 10px;
+    font-size: 9.5px;
   }
   .final-panel .fa-price {
-    font-size: 22px;
-    line-height: 1.2;
+    font-size: 21px;
+    line-height: 1.15;
   }
   .final-panel .fa-leader {
-    font-size: 11px;
-    margin-top: 2px;
-    gap: 5px;
+    font-size: 10.5px;
+    margin-top: 1px;
+    gap: 4px;
   }
   .final-panel .fa-leader .avatar {
-    width: 20px !important;
-    height: 20px !important;
-    font-size: 10px !important;
+    width: 18px !important;
+    height: 18px !important;
+    font-size: 9px !important;
   }
   .final-panel .fa-none {
-    font-size: 10.5px;
+    font-size: 10px;
   }
   .final-panel .fa-meta {
-    gap: 2px;
+    gap: 1px;
   }
   .final-panel .fa-meta > div {
     padding-bottom: 1px;
     gap: 4px;
   }
   .final-panel .fa-meta dt {
-    font-size: 9.5px;
+    font-size: 9px;
     white-space: nowrap;
   }
   .final-panel .fa-meta dd {
-    font-size: 11px;
+    font-size: 10.5px;
   }
   .final-panel .fa-controls {
-    gap: 5px;
+    gap: 4px;
   }
   .final-panel .fa-turn-row {
-    gap: 8px;
+    gap: 6px;
+  }
+  .final-panel .tag-turn {
+    font-size: 10px;
+    padding: 1px 6px;
   }
   .final-panel .fa-timer {
-    height: 16px;
+    height: 14px;
   }
   .final-panel .fa-timer-text {
-    font-size: 10.5px;
+    font-size: 10px;
   }
   .final-panel .fa-input-row {
     display: flex;
     flex-direction: column;
     flex-wrap: nowrap;
-    gap: 5px;
+    gap: 4px;
   }
   .final-panel .fa-input-wrap {
     flex: none;
-    min-height: 30px;
-    height: 30px;
-    padding: 0 9px;
-    border-radius: 9px;
+    min-height: 28px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 8px;
   }
   .final-panel .fa-input {
-    font-size: 13px;
-    height: 28px;
-    line-height: 28px;
+    font-size: 12.5px;
+    height: 26px;
+    line-height: 26px;
   }
   .final-panel .fa-input-prefix,
   .final-panel .fa-input-unit {
-    font-size: 11px;
+    font-size: 10.5px;
   }
   .final-panel .fa-btns {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: 5px;
     width: 100%;
   }
   .final-panel .fa-btns .btn {
     width: 100%;
     flex: none;
-    min-height: 30px;
-    height: 30px;
-    padding: 3px 2px;
+    min-height: 28px;
+    height: 28px;
+    padding: 2px 2px;
     font-size: 11px;
     border-radius: 8px;
+    white-space: nowrap;
+  }
+  .final-panel .fa-btns .kbd {
+    display: none;
   }
   .final-panel .fa-validate {
-    font-size: 10px;
-    line-height: 1.25;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 9.5px;
+    line-height: 1.2;
   }
   .final-panel .fa-waiting {
-    padding: 8px 10px;
-    gap: 5px;
+    padding: 6px 8px;
+    gap: 4px;
   }
   .final-panel .fa-wait-note {
-    font-size: 10.5px;
-    line-height: 1.45;
+    font-size: 10px;
+    line-height: 1.35;
   }
   .final-panel .fa-chances {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    gap: 4px;
   }
   .final-panel .fa-chance {
-    padding: 3px 5px;
-    gap: 3px;
+    padding: 2px 4px;
+    gap: 2px;
   }
   .final-panel .fa-chance .avatar,
   .final-panel .fa-chance-name {
@@ -744,20 +665,1025 @@
   .final-panel .fa-kbd-hint {
     display: none;
   }
+
+  /* 揭晓（2 列紧凑全列出 + 左栏跨格大卡同步展示） */
+  .reveal-hero {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  .reveal-hero .avatar {
+    width: 24px !important;
+    height: 24px !important;
+    font-size: 11px !important;
+  }
+  .reveal-hero-text {
+    font-size: 10.5px;
+    line-height: 1.3;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .reveal-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 5px;
+  }
+  .reveal-item {
+    padding: 2px 5px;
+    gap: 4px;
+    border-radius: 7px;
+    border-left-width: 3px;
+  }
+  .reveal-glyph {
+    width: 17px;
+    height: 17px;
+    font-size: 10px;
+    border-radius: 5px;
+  }
+  .reveal-item-main {
+    gap: 0;
+  }
+  .reveal-item-main b {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .reveal-item-main span {
+    font-size: 8.5px;
+    line-height: 1.2;
+  }
+  .reveal-value {
+    font-size: 10px;
+  }
+  .reveal-total {
+    display: none; /* 总价值已在顶栏 chip 显示 */
+  }
+
+  /* 结算（6 列紧凑表 + 明细弹窗） */
+  .settle-summary {
+    gap: 4px;
+  }
+  .settle-summary > div {
+    padding: 3px 5px;
+    gap: 0;
+  }
+  .settle-summary .lbl {
+    font-size: 8.5px;
+  }
+  .settle-summary b {
+    font-size: 11px;
+  }
+  .settle-note {
+    font-size: 9.5px;
+    padding: 2px 6px;
+    margin: 0;
+    line-height: 1.3;
+  }
+  .settle-panel .settle-table th,
+  .settle-panel .settle-table td {
+    padding: 3px 2px;
+    font-size: 9.5px;
+  }
+  .settle-panel .settle-table th {
+    font-size: 9px;
+  }
+  .settle-panel .settle-table td.cell-player,
+  .settle-panel .settle-table th:first-child {
+    padding-left: 4px;
+  }
+  .settle-panel .settle-table .avatar {
+    display: none;
+  }
+  .settle-panel .unlock-banner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+  }
+  .settle-panel .unlock-item {
+    padding: 2px 6px;
+    border-radius: 8px;
+    gap: 4px;
+  }
+  .settle-panel .unlock-icon {
+    font-size: 11px;
+    width: auto;
+    height: auto;
+  }
+  .settle-panel .unlock-text span {
+    display: none;
+  }
+  .settle-panel .unlock-text b {
+    font-size: 9.5px;
+  }
+
+  /* ==================== 大厅横屏一屏完整 ==================== */
+  .menu-screen {
+    max-width: none;
+    padding: 5px 8px 6px;
+    overflow: hidden;
+  }
+  .menu-hero {
+    padding: 6px 10px;
+    gap: 8px;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    margin-bottom: 5px;
+  }
+  .menu-hero .hero-emblem {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+    border-radius: 9px;
+  }
+  .menu-hero .kicker {
+    font-size: 9px;
+  }
+  .menu-hero h1 {
+    font-size: 18px;
+    margin: 0;
+  }
+  .menu-hero h1 span {
+    font-size: 12px;
+    margin-left: 6px;
+  }
+  .hero-sub {
+    display: none;
+  }
+  .hero-stats {
+    gap: 4px;
+    grid-template-columns: repeat(4, minmax(64px, auto));
+  }
+  .hero-stat {
+    padding: 2px 6px;
+  }
+  .hero-stat span {
+    font-size: 8.5px;
+  }
+  .hero-stat b {
+    font-size: 11.5px;
+  }
+  .season-strip {
+    padding: 5px 8px;
+    gap: 8px;
+    margin-bottom: 5px;
+    grid-template-columns: minmax(170px, 0.8fr) minmax(0, 2.2fr);
+    align-items: center;
+  }
+  .season-progress-head {
+    font-size: 10px;
+  }
+  .standings {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .standing {
+    padding: 2px 4px;
+    gap: 3px;
+  }
+  .standing .avatar {
+    width: 16px !important;
+    height: 16px !important;
+    font-size: 8px !important;
+  }
+  .standing-name {
+    font-size: 10px;
+  }
+  .standing-name small,
+  .standing-rank {
+    display: none;
+  }
+  .standing-cum {
+    font-size: 9.5px;
+  }
+  .venue-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+  .venue-card:last-child {
+    grid-column: auto;
+  }
+  .venue-card {
+    padding: 6px 9px;
+    gap: 4px;
+  }
+  .venue-card .venue-head h2 {
+    font-size: 15px;
+    margin: 0;
+  }
+  .venue-code {
+    font-size: 9px;
+  }
+  .venue-tier {
+    font-size: 9px;
+    padding: 1px 5px;
+  }
+  .venue-tagline {
+    display: none;
+  }
+  .venue-lock-note {
+    font-size: 9px;
+    line-height: 1.2;
+    margin: 0;
+  }
+  .venue-stats {
+    gap: 1px;
+    font-size: 10px;
+  }
+  .venue-stats > div {
+    padding: 1px 0;
+    gap: 4px;
+  }
+  .venue-stats dt {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .venue-stats dd {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .venue-foot {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .venue-played {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .venue-foot .btn {
+    padding: 3px 8px;
+    font-size: 11px;
+    min-height: 26px;
+    height: 26px;
+    white-space: nowrap;
+  }
+  .menu-daily-duo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+  .menu-daily-duo .daily-card {
+    padding: 6px 8px;
+    gap: 5px;
+    margin-bottom: 0;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+  }
+  .menu-daily-duo .daily-main {
+    flex: none;
+  }
+  .menu-daily-duo .kicker,
+  .menu-daily-duo .daily-desc {
+    display: none;
+  }
+  .menu-daily-duo .daily-main h2 {
+    font-size: 12.5px;
+    margin: 0;
+  }
+  .menu-daily-duo .daily-stats {
+    display: flex;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .menu-daily-duo .daily-stats > div {
+    padding: 1px 6px;
+    min-width: 0;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .menu-daily-duo .daily-stats span {
+    font-size: 9px;
+  }
+  .menu-daily-duo .daily-stats b {
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .checkin-entry-btns {
+    flex-direction: row;
+    gap: 5px;
+  }
+  .checkin-entry-btns .btn,
+  .menu-daily-duo .daily-card > .btn {
+    min-height: 26px;
+    height: 26px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+  .menu-footer {
+    gap: 4px;
+    flex-wrap: nowrap;
+    padding-top: 0;
+  }
+  .menu-footer .btn {
+    padding: 3px 8px;
+    font-size: 10.5px;
+    min-height: 26px;
+    height: 26px;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+
+  /* ==================== 弹窗横屏宽版（一屏装下） ==================== */
+  .modal-backdrop {
+    padding: 5px;
+  }
+  .modal-card,
+  .modal-card.is-wide {
+    width: min(940px, 98vw);
+    max-height: 97vh;
+    max-height: 97dvh;
+    border-radius: 12px;
+  }
+  .modal-head {
+    padding: 7px 12px 6px;
+  }
+  .modal-head h2 {
+    font-size: 15px;
+  }
+  .modal-body {
+    padding: 7px 12px 8px;
+  }
+
+  /* 签到：7 卡一行 */
+  .checkin-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .checkin-stat {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 3px 8px;
+  }
+  .checkin-stat b {
+    font-size: 12px;
+  }
+  .checkin-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .checkin-day {
+    padding: 5px 3px 4px;
+    gap: 1px;
+    border-radius: 9px;
+  }
+  .checkin-day-label {
+    font-size: 9.5px;
+  }
+  .checkin-coin {
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+  }
+  .checkin-reward {
+    font-size: 10px;
+  }
+  .checkin-status {
+    font-size: 8.5px;
+  }
+  .checkin-actions {
+    margin: 6px 0 4px;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+  }
+  .checkin-actions .btn {
+    min-width: 0;
+    min-height: 28px;
+    padding: 3px 14px;
+    font-size: 12px;
+  }
+  .checkin-rules {
+    font-size: 9.5px;
+    line-height: 1.45;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+  }
+
+  /* 设置弹窗横屏紧凑 */
+  .settings-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .setting-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 9px;
+    gap: 5px;
+  }
+  .setting-row b {
+    font-size: 12px;
+  }
+  .setting-row small {
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .setting-row .btn {
+    min-width: 0;
+  }
+  .settings-sub {
+    margin: 8px 0 5px;
+    font-size: 11px;
+  }
+  .settings-links {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .settings-links .btn {
+    padding: 4px 8px;
+    font-size: 11px;
+    min-height: 28px;
+  }
+  .settings-note {
+    margin-top: 6px;
+    font-size: 10px;
+  }
+
+  /* 存档管理横屏：三槽并排 + 导入框同屏 */
+  .save-auto-card {
+    padding: 6px 10px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .save-auto-main .save-tip {
+    display: none;
+  }
+  .save-meta {
+    font-size: 10.5px;
+    margin: 2px 0 0;
+  }
+  .save-section-title {
+    font-size: 12px;
+  }
+  .save-auto-btns .btn {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  .save-group-title {
+    margin: 6px 0 5px;
+    font-size: 11px;
+  }
+  .save-slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .save-slot-card {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .save-slot-head b {
+    font-size: 12px;
+  }
+  .save-slot-time {
+    font-size: 9.5px;
+  }
+  .save-slot-detail li {
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .save-slot-empty {
+    padding: 4px 0;
+    font-size: 10.5px;
+  }
+  .save-slot-btns .btn-sm {
+    padding: 3px 6px;
+    font-size: 10.5px;
+  }
+  .save-import-box {
+    margin-top: 6px;
+    padding: 6px 9px;
+    gap: 4px;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .save-import-box .save-tip {
+    font-size: 10px;
+  }
 }
 
-/* 极矮横屏（如 360px 高的手机）：进一步压缩格子与顶栏 */
+/* 极矮横屏（740×360 等）：进一步微调，仍保持零滚动完整显示 */
 @media (orientation: landscape) and (max-height: 380px) {
   .box-grid {
-    grid-template-rows: repeat(3, 32px);
+    grid-template-rows: repeat(3, 36px);
   }
-  .box-legend {
+  .box-cell {
+    padding-top: 6px;
+  }
+  .box-cell .cell-value {
+    font-size: 8.5px;
+  }
+  .phase-panel .clue-flip-inner .clue-front {
+    min-height: 80px;
+  }
+  .lot-card .clue-flip-inner .clue-back {
+    min-height: 56px;
+  }
+  .reveal-item-main span {
     display: none;
   }
-  .val-items {
+  .reveal-item {
+    min-height: 22px;
+  }
+  .settle-panel .settle-table th,
+  .settle-panel .settle-table td {
+    padding: 2px 2px;
+  }
+}
+
+/* ==================== 零溢出最终收口补丁 ==================== */
+@media (orientation: landscape) and (max-height: 560px) {
+  /* 卡片最小宽度与内部收缩约束（杜绝 grid track 被内容撑破） */
+  .phase-panel .clue-card,
+  .phase-panel .offer-card,
+  .phase-panel .lot-card,
+  .phase-panel .clue-flip,
+  .phase-panel .clue-flip-inner,
+  .phase-panel .clue-face,
+  .phase-panel .clue-extra,
+  .phase-panel .offer-meta {
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* 顶部只保留品级胶囊（类型由卡片上的「类/质/廓」圆章直观标示），彻底消除顶行宽度挤压 */
+  .phase-panel .clue-kind {
     display: none;
   }
-  .log-list {
-    max-height: 110px;
+  .phase-panel .clue-top {
+    justify-content: flex-end;
+    gap: 2px;
+  }
+  .phase-panel .grade-chip {
+    font-size: 9px;
+    padding: 1px 5px;
+  }
+  /* 背面压缩内边距与小圆章，保证背面总高度 ≤ 正面最小高度 */
+  .phase-panel .clue-back {
+    padding: 4px 6px;
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .phase-panel .clue-kind {
+    display: none;
+  }
+  /* 正面未翻时也要给背面足够的容纳高度：统一背面 glyph 22px */
+  .phase-panel .kind-glyph {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  /* 个人线索 / 珍贵线索卡片高度与内容同步 */
+  .phase-panel .clue-flip-inner .clue-front {
+    min-height: 72px;
+  }
+  .shared-card .clue-flip-inner .clue-front {
+    min-height: 46px;
+  }
+  .lot-card .clue-flip-inner .clue-front {
+    min-height: 64px;
+  }
+  .lot-card .clue-back {
+    min-height: 64px;
+  }
+
+  /* 所有阶段底部操作栏改用 grid 第一轨自适应，按钮永不被挤出面板 */
+  .phase-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: initial;
+  }
+  .phase-actions > .phase-status {
+    grid-column: 1;
+    width: auto;
+    min-width: 0;
+  }
+  /* 个人线索底部仅 1 个按钮：用 2 轨模板让按钮贴右 */
+  .personal-panel .phase-actions,
+  .early-panel .phase-actions,
+  .shared-panel .phase-actions,
+  .reveal-panel .phase-actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .phase-actions .btn {
+    flex: none;
+  }
+
+  /* 右栏：玩家卡 2 行紧凑（dots 放右侧跨两行），为日志留足固定空间 */
+  .players-panel .player-card {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 5px;
+  }
+  .players-panel .player-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 4px;
+    row-gap: 1px;
+  }
+  .players-panel .player-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .players-panel .player-nums {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 9px;
+  }
+  .players-panel .bid-dots {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-wrap: wrap;
+    max-width: 40px;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+  .players-panel .bid-dots-label {
+    display: none;
+  }
+  .players-panel .player-spend {
+    display: none;
+  }
+  .players-panel .player-badges {
+    flex: none;
+  }
+  .players-panel .player-badges .tag:not(.tag-lead):not(.tag-turn):not(.tag-out) {
+    display: none;
+  }
+
+  /* 大厅：hero / 排名 / 场次统计行强制横向单行不叠高 */
+  .menu-hero {
+    display: grid;
+    flex-wrap: initial;
+  }
+  .season-progress-head {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    font-size: 9.5px;
+    gap: 4px;
+  }
+  .season-progress-next {
+    display: none;
+  }
+  .season-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .standing {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    gap: 3px;
+  }
+  .standing-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .standing-cum {
+    flex: none;
+  }
+  .venue-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .venue-stats > div {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+  .venue-stats dt,
+  .venue-stats dd {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* 匹配页：横屏单屏四人横排、无长文滚动 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .screen.match-screen {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: 6px 8px;
+    max-width: none;
+  }
+  .match-head {
+    padding: 0 0 6px;
+    margin: 0;
+  }
+  .match-head .kicker {
+    display: none;
+  }
+  .match-head h1 {
+    font-size: 17px;
+    margin: 0 0 3px;
+  }
+  .match-venue-tag {
+    font-size: 11px;
+    margin-left: 6px;
+  }
+  .match-sub {
+    font-size: 10.5px;
+    margin: 0;
+    line-height: 1.35;
+  }
+  .match-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-bottom: 6px;
+  }
+  .match-card {
+    padding: 7px 8px;
+    gap: 5px;
+    border-radius: 11px;
+    min-width: 0;
+  }
+  .match-card-top {
+    gap: 7px;
+  }
+  .match-card-top h2 {
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    gap: 4px;
+  }
+  .match-card-top .tag {
+    font-size: 9px;
+    padding: 0 4px;
+  }
+  .match-persona {
+    font-size: 10px;
+    margin: 1px 0 0;
+  }
+  .match-desc {
+    display: none;
+  }
+  .match-nums {
+    padding: 5px 7px;
+    gap: 2px;
+    font-size: 10px;
+    border-radius: 8px;
+  }
+  .match-nums dd {
+    font-size: 10.5px;
+  }
+  .match-favorite {
+    font-size: 9.5px;
+    margin: 0;
+    padding: 2px 5px;
+    line-height: 1.3;
+  }
+  .match-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex: 0 0 auto;
+    margin-top: auto;
+  }
+  .match-note {
+    font-size: 10.5px;
+    margin: 0;
+    line-height: 1.35;
+    flex: 1 1 auto;
+  }
+  .match-actions .btn {
+    flex: none;
+    min-height: 32px;
+    height: 32px;
+    padding: 4px 18px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+}
+
+/* ==================== 最终像素收口（v3） ==================== */
+@media (orientation: landscape) and (max-height: 560px) {
+  /* 背面紧凑：胶囊 14px + 圆章 20px + 单行提示 10px + 间隙与内边距 ≈ 54px */
+  .phase-panel .clue-back {
+    padding: 4px 5px;
+    gap: 2px;
+  }
+  .phase-panel .clue-back .grade-chip {
+    font-size: 8.5px;
+    padding: 0 4px;
+    line-height: 1.2;
+  }
+  .phase-panel .clue-back .kind-glyph {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+  .phase-panel .clue-back .clue-hidden {
+    font-size: 8.5px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .phase-panel .clue-flip-inner .clue-front {
+    min-height: 62px;
+  }
+  .phase-panel .lot-card .clue-flip-inner .clue-front {
+    min-height: 62px;
+  }
+  .phase-panel .shared-card .clue-flip-inner .clue-front {
+    min-height: 62px;
+  }
+
+  /* 场次卡紧凑到约 112px 高 */
+  .venue-card .venue-code {
+    display: none;
+  }
+  .venue-head {
+    align-items: center;
+    min-height: 22px;
+  }
+  .venue-card .venue-head h2 {
+    font-size: 14.5px;
+    line-height: 1.2;
+  }
+  .venue-card {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .venue-stats {
+    gap: 0;
+  }
+  .venue-stats > div {
+    line-height: 1.15;
+    padding: 1px 0;
+  }
+  .venue-stats dt {
+    font-size: 8.5px;
+  }
+  .venue-stats dd {
+    font-size: 9.5px;
+  }
+  .venue-foot {
+    min-height: 24px;
+  }
+  .venue-foot .btn {
+    min-height: 23px;
+    height: 23px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+  }
+  .venue-lock-note {
+    font-size: 8.5px;
+    line-height: 1.15;
+  }
+  .season-strip {
+    padding: 4px 7px;
+  }
+  .hero-stat {
+    padding: 2px 5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  .menu-hero {
+    padding: 4px 8px;
+  }
+  .menu-hero h1 {
+    font-size: 16px;
+  }
+  .menu-daily-duo .daily-card {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .phase-panel .clue-flip-inner .clue-front {
+    min-height: 62px;
+  }
+}
+
+/* ==================== 大厅最后一刀：清掉 dl 默认 margin 与重复信息 ==================== */
+@media (orientation: landscape) and (max-height: 560px) {
+  .venue-card .venue-stats {
+    margin: 0;
+  }
+  .menu-daily-duo .daily-stats {
+    display: none; /* 金额与今日状态已直接写在大按钮文案上 */
+  }
+  .menu-daily-duo .daily-card {
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .menu-daily-duo .daily-main h2 {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .season-progress-head {
+    font-size: 9px;
+    line-height: 1.2;
+  }
+  .season-strip .progress-track {
+    height: 5px;
+    margin-top: 0;
+  }
+  .season-strip {
+    padding: 4px 7px;
+  }
+  .hero-stats {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .hero-stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+    padding: 3px 6px;
+    white-space: nowrap;
+  }
+  .hero-stat span {
+    font-size: 8.5px;
+  }
+  .hero-stat b {
+    font-size: 11px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  .menu-screen {
+    padding: 3px 8px 4px;
+  }
+  .menu-hero {
+    margin-bottom: 3px;
+    padding: 3px 8px;
+  }
+  .season-strip,
+  .venue-grid,
+  .menu-daily-duo {
+    margin-bottom: 3px;
+  }
+  .hero-stat {
+    padding: 1px 5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .gtb-buttons .icon-btn.gtb-text-btn {
+    width: auto;
+    min-width: 38px;
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .lot-leader {
+    min-width: 0;
+    gap: 4px;
+  }
+  .lot-leader span {
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .lot-leader .avatar {
+    width: 18px !important;
+    height: 18px !important;
+    font-size: 9px !important;
+    flex: none;
+  }
+  .is-located-card .cell-glyph {
+    display: block;
+    font-size: 14px;
+    line-height: 1.2;
   }
 }

@@ -15,6 +15,7 @@ import { coinsForPlayer, rankSeasonPlayers, venueUnlockStatus } from '../engine/
 import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 
@@ -24,7 +25,7 @@ const AI_STRENGTH_LABEL: Record<VenueId, string> = {
   tycoon: '强（1.15×）',
 };
 
-function VenueCard({ venue, index }: { venue: VenueDef; index: number }) {
+function VenueCard({ venue, index, compact }: { venue: VenueDef; index: number; compact: boolean }) {
   const season = useGameStore((s) => s.season);
   const selectVenue = useGameStore((s) => s.selectVenue);
   const human = season.players[HUMAN_ID]!;
@@ -64,16 +65,27 @@ function VenueCard({ venue, index }: { venue: VenueDef; index: number }) {
             {fmtMoney(venue.earlyBidFees[2] ?? 0)} / {fmtMoney(venue.earlyBidFees[3] ?? 0)} / {fmtMoney(venue.earlyBidFees[4] ?? 0)}
           </dd>
         </div>
-        <div>
-          <dt>线索价格（寻常 / 稀有 / 珍稀）</dt>
-          <dd>
-            {fmtMoney(venue.cluePrices.common)} / {fmtMoney(venue.cluePrices.rare)} / {fmtMoney(venue.cluePrices.epic)}
-          </dd>
-        </div>
-        <div>
-          <dt>AI 强度</dt>
-          <dd>{AI_STRENGTH_LABEL[venue.id]}</dd>
-        </div>
+        {compact ? (
+          <div>
+            <dt>线索价 / AI 强度</dt>
+            <dd>
+              {venue.cluePrices.common / 10000}/{venue.cluePrices.rare / 10000}/{venue.cluePrices.epic / 10000} 万 · {AI_STRENGTH_LABEL[venue.id]}
+            </dd>
+          </div>
+        ) : (
+          <>
+            <div>
+              <dt>线索价格（寻常 / 稀有 / 珍稀）</dt>
+              <dd>
+                {fmtMoney(venue.cluePrices.common)} / {fmtMoney(venue.cluePrices.rare)} / {fmtMoney(venue.cluePrices.epic)}
+              </dd>
+            </div>
+            <div>
+              <dt>AI 强度</dt>
+              <dd>{AI_STRENGTH_LABEL[venue.id]}</dd>
+            </div>
+          </>
+        )}
       </dl>
       <footer className="venue-foot">
         <span className="venue-played">本季已进行 {played} 局</span>
@@ -97,15 +109,13 @@ export function MenuScreen() {
   const daily = useGameStore((s) => s.daily);
   const achievements = useGameStore((s) => s.achievements);
   const best = useGameStore((s) => s.best);
-  const settings = useGameStore((s) => s.settings);
   const today = useGameStore((s) => s.today);
   const startDaily = useGameStore((s) => s.startDaily);
   const openModal = useGameStore((s) => s.openModal);
-  const setMuted = useGameStore((s) => s.setMuted);
-  const setReduceMotion = useGameStore((s) => s.setReduceMotion);
   const checkin = useGameStore((s) => s.checkin);
   const checkInNow = useGameStore((s) => s.checkInNow);
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
+  const compact = useCompactLandscape();
 
   const human = season.players[HUMAN_ID]!;
   const coins = coinsForPlayer(human, human.cumulative, 'mass');
@@ -209,10 +219,11 @@ export function MenuScreen() {
 
       <section className="venue-grid" aria-label="场次选择">
         {VENUE_IDS.map((id, i) => (
-          <VenueCard key={id} venue={VENUES[id]} index={i} />
+          <VenueCard key={id} venue={VENUES[id]} index={i} compact={compact} />
         ))}
       </section>
 
+      <div className="menu-daily-duo">
       <section className="daily-card checkin-entry-card" aria-label="每日签到">
         <div className="daily-main">
           <p className="kicker">DAILY CHECK-IN · 7 天循环共 {fmtMoney(CHECKIN_CYCLE_TOTAL)}</p>
@@ -276,6 +287,8 @@ export function MenuScreen() {
         </button>
       </section>
 
+      </div>
+
       <footer className="menu-footer">
         <button type="button" className="btn btn-ghost" onClick={() => openModal('achievements')}>
           🏆 成就 {unlockedCount} / {ACHIEVEMENT_DEFS.length}
@@ -283,16 +296,8 @@ export function MenuScreen() {
         <button type="button" className="btn btn-ghost" onClick={() => openModal('rules')}>
           📖 玩法说明
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => setMuted(!settings.muted)} aria-pressed={settings.muted}>
-          {settings.muted ? '🔇 音效：关' : '🔊 音效：开'}
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={() => setReduceMotion(!settings.reduceMotion)}
-          aria-pressed={settings.reduceMotion}
-        >
-          {settings.reduceMotion ? '🐢 减少动效：开' : '✨ 减少动效：关'}
+        <button type="button" className="btn btn-ghost" onClick={() => openModal('settings')}>
+          ⚙ 设置
         </button>
         <button type="button" className="btn btn-ghost" onClick={() => openModal('saves')}>
           💾 存档管理

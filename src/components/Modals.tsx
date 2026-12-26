@@ -13,6 +13,8 @@ import { fmtMoney } from '../utils/format';
 import { ModalShell } from './ModalShell';
 import { CheckinModal } from './CheckinModal';
 import { SaveManagerModal } from './SaveManagerModal';
+import { SettingsModal } from './SettingsModal';
+import { LogDetailModal, SettleDetailModal, ValDetailModal } from './DetailModals';
 
 
 function close(): void {
@@ -244,6 +246,10 @@ export function Modals() {
       {modal === 'confirmReset' && <ConfirmResetModal key="confirmReset" />}
       {modal === 'checkin' && <CheckinModal key="checkin" />}
       {modal === 'saves' && <SaveManagerModal key="saves" />}
+      {modal === 'settings' && <SettingsModal key="settings" />}
+      {modal === 'valDetail' && <ValDetailModal key="valDetail" />}
+      {modal === 'logDetail' && <LogDetailModal key="logDetail" />}
+      {modal === 'settleDetail' && <SettleDetailModal key="settleDetail" />}
     </AnimatePresence>
   );
 }

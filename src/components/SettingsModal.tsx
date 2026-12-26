@@ -1,0 +1,79 @@
+import { useGameStore } from '../store/gameStore';
+import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
+import { ModalShell } from './ModalShell';
+
+/** 设置弹窗：收纳音效、减少动效、横屏全屏以及常用辅助弹窗入口（不再挤在主界面顶栏/页脚） */
+export function SettingsModal() {
+  const settings = useGameStore((s) => s.settings);
+  const setMuted = useGameStore((s) => s.setMuted);
+  const setReduceMotion = useGameStore((s) => s.setReduceMotion);
+  const openModal = useGameStore((s) => s.openModal);
+  const closeModal = useGameStore((s) => s.closeModal);
+  const hasGame = useGameStore((s) => Boolean(s.game && s.phase !== 'MENU'));
+  const { landscapeActive, toggleLandscape } = useLandscapeMode();
+
+  return (
+    <ModalShell title="设置与辅助功能" icon="⚙" onClose={closeModal}>
+      <div className="settings-list">
+        <div className="setting-row">
+          <div>
+            <b>音效</b>
+            <small>Web Audio 实时合成的出价、落槌与分红提示音</small>
+          </div>
+          <button type="button" className={`btn btn-sm${settings.muted ? '' : ' btn-primary'}`} onClick={() => setMuted(!settings.muted)} aria-pressed={!settings.muted}>
+            {settings.muted ? '已关闭（点击开启）' : '已开启'}
+          </button>
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <b>减少动效</b>
+            <small>关闭翻牌、粒子、缩放与呼吸动画，适合省电或晕动敏感</small>
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm${settings.reduceMotion ? ' btn-primary' : ''}`}
+            onClick={() => setReduceMotion(!settings.reduceMotion)}
+            aria-pressed={settings.reduceMotion}
+          >
+            {settings.reduceMotion ? '已开启' : '已关闭（标准动效）'}
+          </button>
+        </div>
+
+        {!isNativeApp() ? (
+          <div className="setting-row">
+            <div>
+              <b>横屏全屏锁定</b>
+              <small>浏览器全屏并锁定横屏方向（原生 APK 已系统级锁定横屏，无需此项）</small>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => void toggleLandscape()}>
+              {landscapeActive ? '退出横屏锁定' : '开启横屏全屏'}
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <h3 className="settings-sub">快捷入口（打开新弹窗会自动替换当前弹窗，游戏计时暂停）</h3>
+      <div className="settings-links">
+        <button type="button" className="btn" onClick={() => openModal('rules')}>
+          📖 玩法与规则说明
+        </button>
+        <button type="button" className="btn" onClick={() => openModal('achievements')}>
+          🏆 成就列表
+        </button>
+        {hasGame ? (
+          <>
+            <button type="button" className="btn" onClick={() => openModal('clues')}>
+              📜 我的线索记录
+            </button>
+            <button type="button" className="btn" onClick={() => openModal('logDetail')}>
+              📋 完整竞价日志
+            </button>
+          </>
+        ) : null}
+      </div>
+
+      <p className="settings-note">音效与动效设置会自动写入本地存档，刷新或重开游戏仍然生效。</p>
+    </ModalShell>
+  );
+}

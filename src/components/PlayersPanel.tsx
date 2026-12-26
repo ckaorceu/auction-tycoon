@@ -4,11 +4,13 @@ import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { fmtMoney, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
+import { useCompactLandscape } from '../hooks/useCompactLandscape';
 
 /** 竞拍席：4 位玩家的硬币、累计、已花费用、出价机会与当前状态 */
 export function PlayersPanel() {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
+  const compact = useCompactLandscape();
   if (!game) return null;
 
   const fa = game.finalAuction;
@@ -49,19 +51,25 @@ export function PlayersPanel() {
                   {p.isHuman ? (
                     <span className="tag tag-you">真人</span>
                   ) : (
-                    <span className="tag" style={{ color: def!.color, borderColor: `${def!.color}66` }}>
-                      {def!.typeLabel}
+                    <span
+                      className="tag persona-tag"
+                      title={def!.typeLabel}
+                      style={{ color: def!.color, borderColor: `${def!.color}66` }}
+                    >
+                      {compact ? def!.typeLabel.slice(0, 1) : def!.typeLabel}
                     </span>
                   )}
                   {isEarly ? <span className="tag tag-early">提前竞拍</span> : null}
                 </div>
                 <div className="player-nums">
                   <span>
-                    硬币 <b>{fmtMoney(p.coins)}</b>
+                    币 <b>{fmtMoney(p.coins)}</b>
                   </span>
-                  <span>
-                    累计 <b className={p.cumulative > 0 ? 'pos' : p.cumulative < 0 ? 'neg' : ''}>{fmtSigned(p.cumulative)}</b>
-                  </span>
+                  {!compact ? (
+                    <span>
+                      累计 <b className={p.cumulative > 0 ? 'pos' : p.cumulative < 0 ? 'neg' : ''}>{fmtSigned(p.cumulative)}</b>
+                    </span>
+                  ) : null}
                 </div>
                 {inFinal && fa ? (
                   <div className="bid-dots" title={`已用 ${bidsUsed} / ${fa.bidChances} 次出价机会`}>

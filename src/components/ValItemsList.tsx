@@ -9,7 +9,7 @@ export function ValItemsList() {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
   if (!game) return null;
-  const knowledge: Knowledge = game.knowledge[HUMAN_ID] ?? {};
+  const knowledge: Knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
   const revealAll = phase === 'REVEAL' || phase === 'SETTLEMENT';
   const rows = game.box.items
     .map((item) => ({ item, k: knowledge[item.id], attrs: attrCount(knowledge[item.id]) }))

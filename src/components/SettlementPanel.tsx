@@ -7,6 +7,8 @@ import { UnlockBanner } from './UnlockBanner';
 
 /** 本局结算：6 列紧凑收支表（手机端无需横向滚动）、逐项费用折叠明细、超额分红说明 */
 export function SettlementPanel() {
+  const onlineMeta = useGameStore((s) => s.onlineMeta);
+  const onlineActive = useGameStore((s) => s.onlineActive);
   const game = useGameStore((s) => s.game);
   const season = useGameStore((s) => s.season);
   const pendingUnlocks = useGameStore((s) => s.pendingUnlocks);
@@ -19,17 +21,19 @@ export function SettlementPanel() {
   const venue = VENUES[game.venue];
   const winner = res.winnerId ? game.players.find((p) => p.id === res.winnerId) : undefined;
   const isLast = game.mode === 'season' && season.gamesPlayed >= season.totalGames;
-  const nextLabel = game.mode === 'daily' ? '完成挑战 →' : isLast ? '赛季结算 →' : '选择下一场 →';
-  const humanRow = res.rows.find((r) => r.playerId === HUMAN_ID)!;
+  const myId = game.selfId ?? HUMAN_ID;
+  const myPlayer = game.players.find((p) => p.id === myId) ?? game.players[0]!;
+  const nextLabel = game.mode === 'online' ? (onlineMeta?.isHost ? '再来一局 »' : '等待房主再来一局') : game.mode === 'daily' ? '完成挑战 →' : isLast ? '赛季结算 →' : '选择下一场 →';
+  const humanRow = res.rows.find((r) => r.playerId === myId)!;
 
   return (
     <section className="panel phase-panel settle-panel" aria-label="本局结算">
       <header className="phase-head">
         <div>
           <p className="kicker">
-            {game.mode === 'daily' ? '每日挑战 · 单局结算' : `第 ${game.gameNumber} / ${game.totalGames} 局 · 收益结算`} · {venue.name}
+            {game.mode === 'online' ? `联机对战 · 第 ${game.gameNumber} 局 · 结算` : game.mode === 'daily' ? '每日挑战 · 单局结算' : `第 ${game.gameNumber} / ${game.totalGames} 局 · 收益结算`} · {venue.name}
           </p>
-          <h2 className="panel-title">{winner ? `${winner.isHuman ? '你' : winner.name} 拍得盲盒` : '本场流拍'}</h2>
+          <h2 className="panel-title">{winner ? `${winner.id === myId ? '你' : winner.name} 拍得盲盒` : '本场流拍'}</h2>
         </div>
         <span className="chip chip-gold">盲盒价值 {fmtMoney(res.boxValue)}</span>
       </header>
@@ -96,8 +100,8 @@ export function SettlementPanel() {
                 <tr key={p.id} className={p.isHuman ? 'is-you' : ''}>
                   <td className="cell-player">
                     <span className="settle-player">
-                      <Avatar persona={p.persona} size={20} />
-                      <span>{p.isHuman ? '你' : p.name}</span>
+                      <Avatar persona={p.persona} size={20} text={p.persona === 'human' && p.id !== myId ? p.name.slice(0, 1) : undefined} />
+                      <span>{p.id === myId ? '你' : p.name}</span>
                     </span>
                   </td>
                   <td
@@ -137,7 +141,7 @@ export function SettlementPanel() {
                 const s = p.spend;
                 return (
                   <li key={p.id}>
-                    <b>{p.isHuman ? '你' : p.name}</b>：入场 {fmtMoney(s.entry)} + 个人线索 {fmtMoney(s.personalClue)} + 珍贵线索{' '}
+                    <b>{p.id === myId ? '你' : p.name}</b>：入场 {fmtMoney(s.entry)} + 个人线索 {fmtMoney(s.personalClue)} + 珍贵线索{' '}
                     {fmtMoney(s.preciousClue)}
                     {s.earlyBid > 0 ? ` + 提前竞拍 ${fmtMoney(s.earlyBid)}` : ''} · 结算后可用余额 <b>{fmtMoney(p.coins)}</b>
                   </li>
@@ -159,14 +163,16 @@ export function SettlementPanel() {
             ? compact
               ? `赛季累计 ${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)}（${season.gamesPlayed}/${season.totalGames}）`
               : `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 进度 ${season.gamesPlayed} / ${season.totalGames}`
-            : '每日挑战结果已记入今日最佳（不影响赛季累计）'}
+            : game.mode === 'online'
+              ? `联机独立钱包 · 本房间累计净收益 ${fmtSigned(myPlayer.cumulative)}（不影响单机赛季）`
+              : '每日挑战结果已记入今日最佳（不影响赛季累计）'}
         </span>
         {compact ? (
           <button type="button" className="btn ic-pill-btn" onClick={() => openModal('settleDetail')}>
             收支明细
           </button>
         ) : null}
-        <button type="button" className="btn btn-primary btn-lg" onClick={() => proceed()}>
+        <button type="button" className="btn btn-primary btn-lg" disabled={Boolean(onlineActive && onlineMeta && !onlineMeta.isHost)} onClick={() => proceed()}>
           {nextLabel}
         </button>
       </div>

@@ -7,13 +7,16 @@ import { ClueEmblemTile, CoinIcon } from './IndustrialBits';
 
 /** 阶段二：共享线索公示 + 提前竞拍入口（第 2 回合起） */
 export function ClueSharedPanel() {
+  const onlineActive = useGameStore((s) => s.onlineActive);
+  const onlineMeta = useGameStore((s) => s.onlineMeta);
   const game = useGameStore((s) => s.game);
   const tryEarlyBidHuman = useGameStore((s) => s.tryEarlyBidHuman);
   const skipShared = useGameStore((s) => s.skipShared);
   if (!game) return null;
 
   const venue = VENUES[game.venue];
-  const human = game.players.find((p) => p.isHuman)!;
+  const myId = game.selfId ?? 'you';
+  const human = game.players.find((p) => p.id === myId)!;
   const round = game.round;
   const fee = venue.earlyBidFees[round] ?? null;
   const startPrice = computeStartPrice(game.box.refRange);
@@ -87,10 +90,15 @@ export function ClueSharedPanel() {
         <button
           type="button"
           className="ic-pill-btn lime"
+          disabled={Boolean(onlineActive && onlineMeta?.iAmReady)}
           onClick={() => skipShared()}
-          title={round >= 2 && !game.earlyBid.used ? '不抢拍的话，将由 AI 依次判断是否抢先发起' : '进入下一阶段：珍贵线索拍卖'}
+          title={onlineActive ? '标记本轮不抢拍并就绪；全员就绪后由 AI 依次判断是否抢拍，或超时自动推进' : (round >= 2 && !game.earlyBid.used ? '不抢拍的话，将由 AI 依次判断是否抢先发起' : '进入下一阶段：珍贵线索拍卖')}
         >
-          {round >= 2 && !game.earlyBid.used ? '不抢拍，继续 »' : '进入珍贵线索拍卖 »'}
+          {onlineActive && onlineMeta?.iAmReady
+            ? `已就绪 (${onlineMeta.readyCount}/${onlineMeta.humanCount})`
+            : onlineActive
+              ? (round >= 2 && !game.earlyBid.used ? '不抢拍，就绪 »' : '就绪进入竞拍 »')
+              : (round >= 2 && !game.earlyBid.used ? '不抢拍，继续 »' : '进入珍贵线索拍卖 »')}
         </button>
       </div>
     </section>

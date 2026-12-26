@@ -50,6 +50,7 @@ export function SettleDetailModal() {
   const game = useGameStore((s) => s.game);
   if (!game || !game.settlement) return null;
   const res = game.settlement;
+  const myId = game.selfId ?? HUMAN_ID;
   return (
     <ModalShell title="本局收支逐项明细" icon="📊" onClose={close} wide>
       <div className="table-wrap">
@@ -72,8 +73,8 @@ export function SettleDetailModal() {
               const row = res.rows.find((r) => r.playerId === p.id);
               if (!row) return null;
               return (
-                <tr key={p.id} className={p.id === HUMAN_ID ? 'is-you' : ''}>
-                  <td>{p.isHuman ? '你' : p.name}</td>
+                <tr key={p.id} className={p.id === myId ? 'is-you' : ''}>
+                  <td>{p.id === myId ? '你' : p.name}</td>
                   <td className="is-cost">-{fmtMoney(row.entryFee)}</td>
                   <td className="is-cost">-{fmtMoney(row.personalClue)}</td>
                   <td className="is-cost">-{fmtMoney(row.preciousClue)}</td>

@@ -81,12 +81,34 @@
   - 揭晓与结算自动切换加宽右舱（左侧网格看全部落位与价值，右侧 2 列藏品价值卡 / 6 列收支表 + 收支明细弹窗）。
 - **响应式**：紧凑横屏（≤560px 高）维持 `100dvh` 单屏零滚动；竖屏改纵向流式排布（席位轨横排置顶），桌面宽屏保留三舱宽松布局。
 
+## 0.7 联机模式（v1.3.0 开发分支 `feat/online-supabase`）
+
+> 当前联机代码在分支 `feat/online-supabase`；合并 `main` 前单机 `main` 与线上 APK 保持 v1.2.0 不变。未配置 Supabase 环境变量时，大厅「联机」入口提供**本地多标签演示模式**（同一浏览器开多个标签页即可互测多真人同房逻辑）。
+
+- **架构**：`mp-room` 单个 Supabase Edge Function（Deno）直接运行现有纯 TS 规则核（`src/online/mpFlow.ts` + `src/engine/*`），不做 SQL 规则重写；所有数据库写入经 `service_role` 专用 SECURITY DEFINER RPC 在单事务内完成 CAS 版本校验并同步更新 `mp_rooms` 公开行，客户端通过 Supabase Realtime 订阅 `mp_rooms.version` 变化后拉取**只属于自己座位的白名单投影**（`mpProjection.ts`）。自己的操作响应直接携带最新投影，无需等 Realtime 往返，零额外延迟。
+- **身份与正式账号**：要求 Supabase Auth 邮箱+密码正式账号登录，Edge Function 通过 `/auth/v1/user` 校验 JWT 并显式拒绝 `is_anonymous` 匿名用户。
+- **防作弊白名单投影**（有专项单测断言）：
+  - `mp_room_secrets` 对 `anon`/`authenticated` 零 SELECT 权限，开启并强制 RLS，密钥状态不可能被客户端直接查询或经 RPC 越权读取；
+  - `factId` 格式为 `${itemId}:${kind}`，投影统一改为 `'redacted'`，防未买反推藏品编号；未定位藏品 `value/cells` 清零、未揭晓 `box.totalValue=0`；
+  - `game.seed` 替换为独立随机展示种子、`box.seed=0`，防用种子重算盲盒；`pool` 永不下发；他人私线索知识库与提前竞拍附赠线索正文不下发；
+  - 服务端公共日志绝不写入个人私线索正文；动作结果采用单调版本号保护防网络乱序回滚。
+- **联机规则**：
+  - 独立钱包（大众/新贵/富豪起始本金 300万/500万/1000万），输赢不影响单机赛季累计与签到；联机状态下本地自动存档与手动槽位自动隔离。
+  - 房主开局，空位 AI 补位；个人线索每人独立 3 选 1，买下或点就绪后全员就绪自动进入共享公示（45 秒超时自动推进）；共享公示全员就绪或倒计时结束推进；珍贵线索全场 5 秒无人加价自动落槌（45 秒硬上限）；最终拍卖 20 秒超时自动跳过。
+  - 真人掉线只做**被动超时跳过**，服务端绝不替真人花钱加价、买线索或发起提前竞拍；断线重连用同一账号点原房间码或刷新自动恢复。
+  - 1 局结算后房主可发起「再来一局」，沿用同房成员、累计净收益与钱包补底。
+- **本地多标签演示测试**：未配置 `VITE_SUPABASE_*` 时打开大厅「联机」弹窗，用本地演示身份登录建房；另开 1~3 个标签页用不同邮箱登录并输入同一 6 位房间码即可同房对战（基于 localStorage + Web Locks 运行同一套 `RoomService` 与投影代码）。
+- **正式部署（阶段 2）**：
+  1. 新建独立 Supabase 项目，设置 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`（见 `.env.example`，切勿把 `service_role` 放入前端变量）。
+  2. 运行 `SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... node scripts/deploy-multiplayer.mjs`（自动执行 SQL 迁移、打包部署 `mp-room` 并冒烟）。若希望注册即登，在 Auth → Providers → Email 中关闭 `Confirm email`（或在注册后点邮箱确认链接）。
+  3. Vercel 环境变量配置同名两个变量并重新部署；安卓 APK 在构建时注入相同环境变量后重打即可与网页同房对战。
+
 ## 1. 快速开始
 
 ```bash
 npm install          # 安装依赖（React 18.3 / Vite 8 / Vitest 5 / Zustand 5 / framer-motion 12）
 npm run dev          # 启动开发服务器（默认 http://localhost:5173）
-npm test             # 运行 Vitest：12 个测试文件、102 条用例
+npm test             # 运行 Vitest（联机分支含 13 个测试文件、110 条用例）
 npm run build        # tsc --noEmit && vite build → dist/ 静态产物
 npm run preview      # 本地预览生产构建
 ```

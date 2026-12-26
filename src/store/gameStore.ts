@@ -108,6 +108,19 @@ import {
   type ManualSlot,
 } from './saveSlots';
 import type { ModalKind, PersistedGame, SaveData, Toast, ToastTone } from './types';
+import type { MpOnlineMeta } from '../online/mpTypes';
+
+/** 联机桥接：当 onlineActive=true 时，对局操作全部转发到联机传输层，本地不跑规则也不落盘 */
+export interface OnlineGameBridge {
+  dispatch(action: string, payload?: Record<string, unknown>): void;
+  leaveRoom(): void;
+  requestRematch(): void;
+}
+
+let onlineBridge: OnlineGameBridge | null = null;
+export function setOnlineBridge(b: OnlineGameBridge | null): void {
+  onlineBridge = b;
+}
 
 export { exportFileName };
 
@@ -131,6 +144,9 @@ export interface GameStoreState {
   /** 最近结算 / 赛季结算新解锁、尚未展示给玩家的成就 */
   pendingUnlocks: string[];
   modal: ModalKind;
+  onlineActive: boolean;
+  onlineMeta: MpOnlineMeta | null;
+  onlineClockOffset: number;
   toasts: Toast[];
   toastSeq: number;
   lastLoadStatus: LoadStatus;
@@ -143,6 +159,7 @@ export interface GameStoreActions {
   bootstrapFromSave(save: SaveData | null): void;
   openModal(kind: Exclude<ModalKind, null>): void;
   closeModal(): void;
+  applyOnlineSnapshot(input: { game: PersistedGame | null; phase: Phase; meta: MpOnlineMeta }): void;
   toast(text: string, tone?: ToastTone): void;
   dismissToast(id: number): void;
   setMuted(muted: boolean): void;
@@ -598,6 +615,9 @@ function buildInitialState(): GameStoreState {
     slotRevision: 0,
     pendingUnlocks: [],
     modal: null,
+    onlineActive: false,
+    onlineMeta: null,
+    onlineClockOffset: 0,
     toasts: [],
     toastSeq: 0,
     lastLoadStatus: 'empty',
@@ -652,6 +672,10 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   closeModal() {
     set({ modal: null });
+  },
+
+  applyOnlineSnapshot({ game, phase, meta }) {
+    set({ onlineActive: true, onlineMeta: meta, game, phase, onlineClockOffset: meta.serverNow - Date.now() });
   },
 
   toast(text, tone = 'info') {
@@ -760,6 +784,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   startCluesFromMatch() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('startClues'); return; }
     if (s.phase !== 'MATCH' || !s.game) return;
     const res = enterPersonalPhase(s.game, 1);
     set({ game: res.game, phase: res.phase });
@@ -768,6 +793,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   buyPersonalClue(offerId) {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('buyPersonal', { offerId }); return; }
     if (s.phase !== 'CLUE_PERSONAL' || !s.game) return;
     let g = s.game;
     if (g.personal.boughtOfferId) {
@@ -818,6 +844,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   skipPersonalClue() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('skipPersonal'); return; }
     if (s.phase !== 'CLUE_PERSONAL' || !s.game) return;
     const res = enterSharedPhase(s.game);
     set({ game: res.game, phase: res.phase });
@@ -826,6 +853,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   tryEarlyBidHuman() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('earlyBid'); return; }
     if (s.phase !== 'CLUE_SHARED' || !s.game) return;
     const g = s.game;
     const fail = (msg: string): void => {
@@ -865,6 +893,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   skipShared() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('continueShared'); return; }
     if (s.phase !== 'CLUE_SHARED' || !s.game) return;
     const g = s.game;
 
@@ -900,6 +929,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   ackEarlyBid() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('ackEarly'); return; }
     if (s.phase !== 'EARLY_BID' || !s.game) return;
     const res = startFinalAuctionPhase(s.game, true);
     set({ game: res.game, phase: res.phase });
@@ -908,6 +938,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   humanClueBid(lotId) {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('clueBid', { lotId }); return; }
     if (s.phase !== 'CLUE_AUCTION' || !s.game || !s.game.clueAuction) return;
     let g: PersistedGame = s.game;
     let auction: ClueAuctionState = s.game.clueAuction;
@@ -1003,6 +1034,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   endClueAuction() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('noop'); return; }
     if (s.phase !== 'CLUE_AUCTION' || !s.game || !s.game.clueAuction) return;
     let g: PersistedGame = s.game;
     const auction: ClueAuctionState = s.game.clueAuction;
@@ -1075,6 +1107,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   humanFinalBid(amount) {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('finalBid', { amount }); return; }
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     let g: PersistedGame = s.game;
     const fa: FinalAuctionState = s.game.finalAuction;
@@ -1116,6 +1149,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   humanFinalPass() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('finalPass'); return; }
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     let g: PersistedGame = s.game;
     const fa: FinalAuctionState = s.game.finalAuction;
@@ -1132,6 +1166,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   humanExitAuction() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('finalExit'); return; }
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     const fa = s.game.finalAuction;
     if (fa.finished || actorIdOf(fa) !== HUMAN_ID || fa.highBidderId === HUMAN_ID) return;
@@ -1281,6 +1316,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   goSettlement() {
     const s = get();
+    if (s.onlineActive) { onlineBridge?.dispatch('revealReady'); return; }
     if (s.phase !== 'REVEAL' || !s.game) return;
     if (s.game.settlement) {
       set({ phase: 'SETTLEMENT' });
@@ -1409,6 +1445,11 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   proceedFromSettlement() {
     const s = get();
+    if (s.onlineActive) {
+      if (s.onlineMeta?.isHost) onlineBridge?.requestRematch();
+      else s.toast('联机房由房主发起再来一局', 'info');
+      return;
+    }
     if (s.phase !== 'SETTLEMENT' || !s.game) return;
     const g = s.game;
 
@@ -1456,6 +1497,13 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   },
 
   backToMenu() {
+    if (get().onlineActive) {
+      onlineBridge?.leaveRoom();
+      setOnlineBridge(null);
+      set({ onlineActive: false, onlineMeta: null, phase: 'MENU', game: null, modal: null, pendingUnlocks: [] });
+      playSound('click');
+      return;
+    }
     set({ phase: 'MENU', game: null, modal: null, pendingUnlocks: [] });
     playSound('click');
   },
@@ -1491,6 +1539,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   /* ------------------------------ 多槽位存档与导入导出 ------------------------------ */
 
   saveToSlot(slot, storage = getBrowserStorage()) {
+    if (get().onlineActive) { get().toast('联机进度保存在服务器，不占用单机存档槽位', 'info'); return false; }
     if (!isManualSlot(slot)) return false;
     const save = buildSave(get(), Date.now());
     const ok = writeSlotSave(storage, slot, save);
@@ -1505,6 +1554,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   },
 
   loadFromSlot(slot, storage = getBrowserStorage()) {
+    if (get().onlineActive) { get().toast('请先退出联机房再读取单机存档', 'info'); return false; }
     if (!isManualSlot(slot)) return false;
     const { save } = readSlotSave(storage, slot, Date.now());
     if (!save) {
@@ -1612,7 +1662,7 @@ if (typeof window !== 'undefined') {
 }
 
 useGameStore.subscribe((state, prev) => {
-  if (!state.hydrated) return;
+  if (!state.hydrated || state.onlineActive) return;
   // 仅在与存档相关的切片发生变化时写入
   if (
     state.phase !== prev.phase ||

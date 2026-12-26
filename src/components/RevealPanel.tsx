@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { HUMAN_ID } from '../engine/constants';
 import { CATEGORY_GLYPH, CATEGORY_NAME, QUALITY_FULL_NAME, QUALITY_NAME } from '../engine/constants';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { useGameStore } from '../store/gameStore';
@@ -11,6 +12,7 @@ export function RevealPanel() {
   const goSettlement = useGameStore((s) => s.goSettlement);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
   const compact = useCompactLandscape();
+  const myId = game?.selfId ?? HUMAN_ID;
   if (!game) return null;
 
   const fa = game.finalAuction;
@@ -34,7 +36,7 @@ export function RevealPanel() {
           <>
             <Avatar persona={winner.persona} size={42} />
             <div className="reveal-hero-text">
-              <b>{winner.isHuman ? '你' : winner.name}</b> 以 <b>{fmtMoney(price)}</b> 拍得盲盒，真实价值 <b>{fmtMoney(value)}</b>
+              <b>{winner.id === myId ? '你' : winner.name}</b> 以 <b>{fmtMoney(price)}</b> 拍得盲盒，真实价值 <b>{fmtMoney(value)}</b>
               <span className={diff >= 0 ? 'pos' : 'neg'}>
                 {diff >= 0 ? `账面浮盈 +${fmtMoney(diff)}` : `买贵了 ${fmtMoney(-diff)}`}
               </span>

@@ -60,7 +60,7 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
 function ClueRecordModal() {
   const game = useGameStore((s) => s.game);
   if (!game) return null;
-  const knowledge = game.knowledge[HUMAN_ID] ?? {};
+  const knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
   const timeline = game.log.filter((l) => l.kind === 'clue' || l.kind === 'early');
   return (
     <ModalShell title="线索记录" icon="📜" onClose={close} wide>

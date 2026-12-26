@@ -16,6 +16,7 @@ import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
+import { useMpUiStore } from '../online/mpController';
 import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 import { CoinIcon, GavelIcon } from './IndustrialBits';
@@ -226,6 +227,7 @@ export function MenuScreen() {
             成就{compact ? '' : ` ${unlockedCount}/${ACHIEVEMENT_DEFS.length}`}
           </button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('saves')}>存档</button>
+          <button type="button" className="ic-pill-btn ic-dock-btn ic-mp-entry-btn" onClick={() => useMpUiStore.getState().openModal()} title="真人 4 人联机房间">联机</button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('settings')}>设置</button>
           {!compact ? (
             <>

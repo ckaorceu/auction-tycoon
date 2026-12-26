@@ -6,18 +6,19 @@ interface AvatarProps {
   size?: number;
   className?: string;
   dim?: boolean;
+  text?: string; // 联机多真人时用于区分显示字符（他人昵称首字）
 }
 
-/** 纯 CSS 头像：真人用金色「你」字圆章，AI 用角色代表字 + 主题色圆章 */
-export function Avatar({ persona, size = 36, className = '', dim = false }: AvatarProps) {
+/** 纯 CSS 头像：真人用金色「我」字圆章，AI 用角色代表字 + 主题色圆章 */
+export function Avatar({ persona, size = 36, className = '', dim = false, text }: AvatarProps) {
   if (persona === 'human') {
     return (
       <span
         className={`avatar avatar-human ${className}`}
         style={{ width: size, height: size, fontSize: Math.round(size * 0.42), opacity: dim ? 0.55 : 1 }}
-        aria-label="你（真人玩家）"
+        aria-label="真人玩家"
       >
-        我
+        {text ?? '我'}
       </span>
     );
   }

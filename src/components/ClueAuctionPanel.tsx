@@ -6,6 +6,8 @@ import { ClueEmblemTile, CoinIcon } from './IndustrialBits';
 
 /** 阶段三：珍贵线索拍卖（每条线索同时只能有 1 个有效报价 / 每人只能领先 1 条 / 领先期间不可切换） */
 export function ClueAuctionPanel() {
+  const onlineActive = useGameStore((s) => s.onlineActive);
+  const openModal = useGameStore((s) => s.openModal);
   const game = useGameStore((s) => s.game);
   const humanClueBid = useGameStore((s) => s.humanClueBid);
   const endClueAuction = useGameStore((s) => s.endClueAuction);
@@ -13,8 +15,9 @@ export function ClueAuctionPanel() {
 
   const auction = game.clueAuction;
   const venue = VENUES[game.venue];
-  const human = game.players.find((p) => p.isHuman)!;
-  const leadingLot = auction.lots.find((l) => l.leaderId === HUMAN_ID) ?? null;
+  const myId = game.selfId ?? HUMAN_ID;
+  const human = game.players.find((p) => p.id === myId)!;
+  const leadingLot = auction.lots.find((l) => l.leaderId === myId) ?? null;
   const spent = human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid;
 
   return (
@@ -30,7 +33,7 @@ export function ClueAuctionPanel() {
         {auction.lots.map((lot) => {
           const min = lotMinBid(game.venue, lot);
           const leader = lot.leaderId ? game.players.find((p) => p.id === lot.leaderId) : undefined;
-          const myLead = lot.leaderId === HUMAN_ID;
+          const myLead = lot.leaderId === myId;
           const otherLead = leadingLot !== null && leadingLot.id !== lot.id;
           const tooPoor = human.coins < min;
           let reason = '';
@@ -60,8 +63,8 @@ export function ClueAuctionPanel() {
                     <CoinIcon size={13} />
                     {fmtCompact(min)}
                   </span>
-                  <span className={`ic-offer-inline-note${shortReason ? ' is-warn' : ''}`} title={reason || (leader ? `${leader.isHuman ? '你' : leader.name} 正在领先` : '暂无出价')}>
-                    {shortReason || (leader ? `${leader.isHuman ? '你' : leader.name}领先` : '未出价')}
+                  <span className={`ic-offer-inline-note${shortReason ? ' is-warn' : ''}`} title={reason || (leader ? `${leader.id === myId ? '你' : leader.name} 正在领先` : '暂无出价')}>
+                    {shortReason || (leader ? `${leader.id === myId ? '你' : leader.name}领先` : '未出价')}
                   </span>
                   <button
                     type="button"
@@ -79,11 +82,19 @@ export function ClueAuctionPanel() {
         })}
       </div>
 
-      <div className="ic-quota-line">自动竞价中 · 静默 {auction.quietRounds ?? 0}/2 轮</div>
+      <div className="ic-quota-line">
+        {onlineActive ? '全场 5 秒无人加价自动落槌 · 出价重置计时' : `自动竞价中 · 静默 ${auction.quietRounds ?? 0}/2 轮`}
+      </div>
       <div className="ic-bottom-single">
-        <button type="button" className="ic-pill-btn lime" onClick={() => endClueAuction()}>
-          立即按当前报价结算 »
-        </button>
+        {onlineActive ? (
+          <button type="button" className="ic-pill-btn" onClick={() => openModal('clues')}>
+            查看我的线索记录 ({Object.keys(game.knowledge[myId] ?? {}).length})
+          </button>
+        ) : (
+          <button type="button" className="ic-pill-btn lime" onClick={() => endClueAuction()}>
+            立即按当前报价结算 »
+          </button>
+        )}
       </div>
     </section>
   );

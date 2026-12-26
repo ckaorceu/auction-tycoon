@@ -17,7 +17,7 @@ export function MatchScreen() {
   if (!game) return null;
 
   const venue = VENUES[game.venue];
-  const title = game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber} / ${game.totalGames} 局`;
+  const title = game.mode === 'daily' ? '每日挑战' : game.mode === 'online' ? `联机第 ${game.gameNumber} 局` : `第 ${game.gameNumber} / ${game.totalGames} 局`;
 
   return (
     <motion.main
@@ -55,7 +55,7 @@ export function MatchScreen() {
               transition={{ delay: reduceDelay(i), duration: 0.25, ease: 'easeOut' }}
             >
               <div className="match-card-top">
-                <Avatar persona={persona} size={compact ? 28 : 54} />
+                <Avatar persona={persona} size={compact ? 28 : 54} text={persona === 'human' && p.id !== (game.selfId ?? 'you') ? p.name.slice(0, 1) : undefined} />
                 <div>
                   <h2>
                     {p.name}

@@ -24,6 +24,8 @@ export function GameTopBar() {
   const backToMenu = useGameStore((s) => s.backToMenu);
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
   const compact = useCompactLandscape();
+  const onlineActive = useGameStore((s) => s.onlineActive);
+  const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
   const [confirmBack, setConfirmBack] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -45,7 +47,7 @@ export function GameTopBar() {
   const venue = VENUES[game.venue];
   const human = game.players.find((p) => p.isHuman)!;
 
-  const remainMs = timed && game.turnDeadline !== null ? Math.max(0, game.turnDeadline - now) : HUMAN_TURN_MS;
+  const remainMs = timed && game.turnDeadline !== null ? Math.max(0, game.turnDeadline - (onlineActive ? now + onlineClockOffset : now)) : HUMAN_TURN_MS;
   const ringNum = timed ? Math.ceil(remainMs / 1000) : game.round > 0 ? game.round : 1;
   const ringPct = timed
     ? Math.max(0, Math.min(100, (remainMs / HUMAN_TURN_MS) * 100))
@@ -73,7 +75,7 @@ export function GameTopBar() {
         <span className="ic-tb-venue">{compact ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber}/${game.totalGames} 局`}`}</span>
         {confirmBack ? (
           <div className="ic-back-pop" role="alertdialog" aria-label="确认放弃本局">
-            <span>放弃当前盲盒回大厅？已扣入场与线索费不退。</span>
+            <span>{onlineActive ? '离开当前联机房间回单机大厅？对局将转为离线超时处理。' : '放弃当前盲盒回大厅？已扣入场与线索费不退。'}</span>
             <div>
               <button type="button" className="btn btn-sm" onClick={() => setConfirmBack(false)}>
                 留下继续

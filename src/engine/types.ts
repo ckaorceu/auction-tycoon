@@ -13,7 +13,7 @@ export type ClueGrade = 'common' | 'rare' | 'epic';
 export type PersonaId = 'nangong' | 'kafka' | 'conservative' | 'collector';
 /** 玩家 ID：真人固定为 'you'，三名 AI 使用其 PersonaId */
 export type PlayerId = string;
-export type GameMode = 'season' | 'daily';
+export type GameMode = 'season' | 'daily' | 'online';
 
 export type Phase =
   | 'MENU'
@@ -83,6 +83,8 @@ export interface ClueOffer {
   grade: ClueGrade;
   /** 个人线索售价 / 珍贵线索起拍价（元） */
   price: Money;
+  /** 联机可选：该候选已被其他玩家抢先买走（服务端投影标记） */
+  soldOut?: boolean;
 }
 
 export interface ClueAuctionLot extends ClueOffer {

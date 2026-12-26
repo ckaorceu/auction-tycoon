@@ -27,7 +27,7 @@ export function BlindBoxGrid() {
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
   if (!game) return null;
 
-  const knowledge: Knowledge = game.knowledge[HUMAN_ID] ?? {};
+  const knowledge: Knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
   const revealAll = phase === 'REVEAL' || phase === 'SETTLEMENT';
   const cells = Array.from({ length: GRID_CELLS }, (_, i) => i);
 

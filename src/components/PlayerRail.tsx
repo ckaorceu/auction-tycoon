@@ -1,5 +1,5 @@
 import { actorIdOf, hasPassedOut } from '../engine/auction';
-import { PERSONAS } from '../engine/constants';
+import { HUMAN_ID, PERSONAS } from '../engine/constants';
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
@@ -13,6 +13,7 @@ export function PlayerRail() {
   const phase = useGameStore((s) => s.phase);
   const openModal = useGameStore((s) => s.openModal);
   const compact = useCompactLandscape();
+  const myId = game?.selfId ?? HUMAN_ID;
   if (!game) return null;
 
   const fa = game.finalAuction;
@@ -54,11 +55,11 @@ export function PlayerRail() {
               type="button"
               className="ic-seat-ava-btn"
               onClick={() => openModal('players')}
-              title={`${p.isHuman ? '你' : p.name} 的资产与出价详情`}
-              aria-label={`查看${p.isHuman ? '你' : p.name}详情`}
+              title={`${p.id === myId ? '你' : p.name} 的资产与出价详情`}
+              aria-label={`查看${p.id === myId ? '你' : p.name}详情`}
             >
               <span className="ic-seat-ring">
-                <Avatar persona={p.persona} size={compact ? 38 : 50} />
+                <Avatar persona={p.persona} size={compact ? 38 : 50} text={p.persona === 'human' && p.id !== myId ? p.name.slice(0, 1) : undefined} />
               </span>
               <span className="ic-seat-pos">{i + 1}P</span>
             </button>

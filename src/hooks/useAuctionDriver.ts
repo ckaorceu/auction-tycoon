@@ -16,35 +16,36 @@ export function useAuctionDriver(): void {
   const phase = useGameStore((s) => s.phase);
   const game = useGameStore((s) => s.game);
   const modal = useGameStore((s) => s.modal);
+  const onlineActive = useGameStore((s) => s.onlineActive);
 
   const fa = game?.finalAuction ?? null;
   const actor = fa && !fa.finished ? actorIdOf(fa) : null;
   const human = game?.players.find((p) => p.isHuman);
   const humanCanAct = Boolean(
-    phase === 'FINAL_AUCTION' && fa && !fa.finished && actor === HUMAN_ID && human && canPlayerAct(fa, actor, human.coins).can,
+    !onlineActive && phase === 'FINAL_AUCTION' && fa && !fa.finished && actor === HUMAN_ID && human && canPlayerAct(fa, actor, human.coins).can,
   );
-  const shouldAutoStep = phase === 'FINAL_AUCTION' && Boolean(fa) && !fa!.finished && !humanCanAct && modal === null;
+  const shouldAutoStep = !onlineActive && phase === 'FINAL_AUCTION' && Boolean(fa) && !fa!.finished && !humanCanAct && modal === null;
   const humanExited = Boolean(fa && hasPassedOut(fa, HUMAN_ID));
 
   // 弹窗打开时冻结玩家回合计时：清空截止时间，关闭后重新给满 HUMAN_TURN_MS
   useEffect(() => {
-    if (modal !== null) {
+    if (!onlineActive && modal !== null) {
       useGameStore.getState().clearHumanTimer();
     }
-  }, [modal]);
+  }, [modal, onlineActive]);
 
   // 最终拍卖：AI 出价 / 未可行动玩家自动推进（每次只推进一步）
   useEffect(() => {
-    if (!shouldAutoStep) return;
+    if (onlineActive || !shouldAutoStep) return;
     const timer = setTimeout(() => {
       useGameStore.getState().stepFinalAuction();
     }, humanExited ? 260 : AI_TURN_DELAY_MS); // 玩家退出本场后加速播放剩余 AI 竞价
     return () => clearTimeout(timer);
-  }, [shouldAutoStep, fa, modal, humanExited]);
+  }, [shouldAutoStep, fa, modal, humanExited, onlineActive]);
 
   // 最终拍卖：玩家回合倒计时
   useEffect(() => {
-    if (!humanCanAct || modal !== null) return;
+    if (onlineActive || !humanCanAct || modal !== null) return;
     useGameStore.getState().ensureHumanTimer(Date.now());
     const interval = setInterval(() => {
       const st = useGameStore.getState();
@@ -52,16 +53,16 @@ export function useAuctionDriver(): void {
       st.tickTimer(Date.now());
     }, 250);
     return () => clearInterval(interval);
-  }, [humanCanAct, modal, fa]);
+  }, [humanCanAct, modal, fa, onlineActive]);
 
   // 珍贵线索拍卖：AI 自动竞价节拍（玩家出价后 clueAuction 变化会重置节拍，保证给 AI 反应时间）
   const clueAuction = phase === 'CLUE_AUCTION' ? (game?.clueAuction ?? null) : null;
-  const shouldTickClueMarket = Boolean(clueAuction && !clueAuction.finished && modal === null);
+  const shouldTickClueMarket = !onlineActive && Boolean(clueAuction && !clueAuction.finished && modal === null);
   useEffect(() => {
     if (!shouldTickClueMarket) return;
     const timer = setTimeout(() => {
       useGameStore.getState().stepClueAuctionMarket();
     }, CLUE_MARKET_TICK_MS);
     return () => clearTimeout(timer);
-  }, [shouldTickClueMarket, clueAuction, modal]);
+  }, [shouldTickClueMarket, clueAuction, modal, onlineActive]);
 }

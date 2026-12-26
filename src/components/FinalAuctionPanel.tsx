@@ -26,11 +26,14 @@ export function FinalAuctionPanel() {
   const humanExitAuction = useGameStore((s) => s.humanExitAuction);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
   const compact = useCompactLandscape();
+  const onlineActive = useGameStore((s) => s.onlineActive);
+  const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
 
   const faLive = game?.finalAuction ?? null;
-  const human = game?.players.find((p) => p.isHuman);
+  const myId = game?.selfId ?? HUMAN_ID;
+  const human = game?.players.find((p) => p.id === myId);
   const actor = faLive && !faLive.finished ? actorIdOf(faLive) : null;
-  const myTurn = Boolean(faLive && !faLive.finished && actor === HUMAN_ID && human && canPlayerAct(faLive, actor, human.coins).can);
+  const myTurn = Boolean(faLive && !faLive.finished && actor === myId && human && canPlayerAct(faLive, actor, human.coins).can);
   const min = faLive ? nextMinBid(faLive) : 0;
 
   const [amountStr, setAmountStr] = useState<string>(() => String(min));
@@ -70,9 +73,10 @@ export function FinalAuctionPanel() {
       if (st.phase !== 'FINAL_AUCTION' || st.modal !== null) return;
       const g = st.game;
       const f = g?.finalAuction;
-      const h = g?.players.find((p) => p.isHuman);
+      const h = g?.players.find((p) => p.id === (g.selfId ?? HUMAN_ID));
       if (!g || !f || !h || f.finished) return;
-      if (actorIdOf(f) !== HUMAN_ID) return;
+      const selfId = g.selfId ?? HUMAN_ID;
+      if (actorIdOf(f) !== selfId) return;
 
       const target = e.target as HTMLElement | null;
       const isButton = Boolean(target && (target.tagName === 'BUTTON' || target.closest('button') !== null));
@@ -95,7 +99,7 @@ export function FinalAuctionPanel() {
           playSound('lose');
           return;
         }
-        const check = validateFinalBid(f, HUMAN_ID, amount, h.coins);
+        const check = validateFinalBid(f, selfId, amount, h.coins);
         if (check.ok) {
           st.humanFinalBid(amount);
         } else {
@@ -121,19 +125,19 @@ export function FinalAuctionPanel() {
   const coinsByPlayer = Object.fromEntries(game.players.map((p) => [p.id, p.coins]));
   const activeCompetitors = contenderIds(fa, coinsByPlayer).length;
   const passedOutCount = (fa.passedOut ?? []).length;
-  const iPassedOut = hasPassedOut(fa, HUMAN_ID);
-  const iAmLeader = fa.highBidderId === HUMAN_ID;
+  const iPassedOut = hasPassedOut(fa, myId);
+  const iAmLeader = fa.highBidderId === myId;
   const spent = human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid;
 
   const deadline = game.turnDeadline;
-  const remainMs = deadline !== null ? Math.max(0, deadline - now) : HUMAN_TURN_MS;
+  const remainMs = deadline !== null ? Math.max(0, deadline - (onlineActive ? now + onlineClockOffset : now)) : HUMAN_TURN_MS;
   const remainPct = Math.max(0, Math.min(100, (remainMs / HUMAN_TURN_MS) * 100));
 
   const parsed = parseBidInput(amountStr);
   const check: { ok: true } | { ok: false; reason: string } =
     parsed === null
       ? { ok: false, reason: '金额格式不正确（例：230万）' }
-      : validateFinalBid(fa, HUMAN_ID, parsed, human.coins);
+      : validateFinalBid(fa, myId, parsed, human.coins);
   const waitingPlayer = game.players.find((p) => p.id === actor);
 
   return (
@@ -142,7 +146,7 @@ export function FinalAuctionPanel() {
         <span>
           本局投入 <b><CoinIcon size={13} />{fmtCompact(spent)}</b>
         </span>
-        <span className="r">机会 {bidsLeftFor(fa, HUMAN_ID)} / {fa.bidChances} · 仍可出价 {activeCompetitors} 人</span>
+        <span className="r">机会 {bidsLeftFor(fa, myId)} / {fa.bidChances} · 仍可出价 {activeCompetitors} 人</span>
       </div>
 
       <div className="ic-hammer-box">
@@ -160,7 +164,7 @@ export function FinalAuctionPanel() {
         >
           <CoinIcon size={22} />
           <span>{fmtCompact(fa.currentPrice)}</span>
-          {leader ? <em className="ic-leader-chip">{leader.isHuman ? '你' : leader.name} 领先</em> : null}
+          {leader ? <em className="ic-leader-chip">{leader.id === myId ? '你' : leader.name} 领先</em> : null}
         </motion.div>
       </div>
 
@@ -252,7 +256,7 @@ export function FinalAuctionPanel() {
             </button>
           </div>
           <div className={`ic-fa-validate${check.ok ? '' : ' is-bad'}`} role="status">
-            {check.ok ? (compact ? `最低应价 ${fmtCompact(min)}` : validateFullMsg(parsed, min, bidsLeftFor(fa, HUMAN_ID))) : check.reason}
+            {check.ok ? (compact ? `最低应价 ${fmtCompact(min)}` : validateFullMsg(parsed, min, bidsLeftFor(fa, myId))) : check.reason}
           </div>
         </div>
       ) : iPassedOut ? (
@@ -264,7 +268,7 @@ export function FinalAuctionPanel() {
         </div>
       ) : (
         <div className="fa-waiting ic-fa-waiting">
-          <span className="ic-turn-tag">{waitingPlayer ? `${waitingPlayer.isHuman ? '你' : waitingPlayer.name} 正在决策…` : '等待落槌…'}</span>
+          <span className="ic-turn-tag">{waitingPlayer ? `${waitingPlayer.id === myId ? '你' : waitingPlayer.name} 正在决策…` : '等待落槌…'}</span>
           <p className="fa-wait-note">
             {iAmLeader
               ? '你正领先最高价，无需再出价：其他人不再跟进即落槌。'

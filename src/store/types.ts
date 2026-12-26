@@ -54,6 +54,10 @@ export interface PersistedGame {
   startedAt: number;
   /** 本局是否已写入赛季/每日统计（幂等保护） */
   recorded: boolean;
+  /** 联机模式：当前观看者自己的座位玩家 ID（单机为空，回退 HUMAN_ID） */
+  selfId?: PlayerId;
+  /** 联机模式：已购入个人线索的预计算展示文本（服务端投影专用，避免下发完整线索事实） */
+  onlineBoughtText?: string;
 }
 
 export interface SaveData {

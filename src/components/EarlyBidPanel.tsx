@@ -13,7 +13,8 @@ export function EarlyBidPanel() {
 
   const eb = game.earlyBid;
   const by = eb.by ? game.players.find((p) => p.id === eb.by) : undefined;
-  const isHuman = by?.isHuman ?? false;
+  const myId = game.selfId ?? 'you';
+  const isHuman = eb.by === myId;
   const def = by && !by.isHuman ? PERSONAS[by.persona as PersonaId] : null;
   const startPrice = computeStartPrice(game.box.refRange);
   const extraText = eb.extraClue?.text ?? null;
@@ -33,7 +34,7 @@ export function EarlyBidPanel() {
         <p className="early-who">
           {isHuman ? (
             <>
-              <b>你</b> 支付 {fmtMoney(eb.fee)} 锁定本局唯一抢拍权
+              <b>{by?.name ?? '你'}</b> 支付 {fmtMoney(eb.fee)} 锁定本局唯一抢拍权
             </>
           ) : (
             <>

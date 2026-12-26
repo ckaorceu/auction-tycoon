@@ -1,4 +1,5 @@
 import { actorIdOf, hasPassedOut } from '../engine/auction';
+import { HUMAN_ID } from '../engine/constants';
 import { PERSONAS } from '../engine/constants';
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
@@ -12,6 +13,7 @@ export function PlayersPanel({ forceFull = false }: { forceFull?: boolean }) {
   const phase = useGameStore((s) => s.phase);
   const compactRaw = useCompactLandscape();
   const compact = forceFull ? false : compactRaw;
+  const myId = game?.selfId ?? HUMAN_ID;
   if (!game) return null;
 
   const fa = game.finalAuction;
@@ -41,14 +43,14 @@ export function PlayersPanel({ forceFull = false }: { forceFull?: boolean }) {
           return (
             <div
               key={p.id}
-              className={`player-card${p.isHuman ? ' is-you' : ''}${isActor ? ' is-actor' : ''}${isHigh ? ' is-leader' : ''}${
+              className={`player-card${p.id === myId ? ' is-you' : ''}${isActor ? ' is-actor' : ''}${isHigh ? ' is-leader' : ''}${
                 leadLot ? ' is-leader' : ''
               }${isWinner ? ' is-leader' : ''}`}
             >
-              <Avatar persona={p.persona} size={36} />
+              <Avatar persona={p.persona} size={36} text={p.persona === 'human' && p.id !== myId ? p.name.slice(0, 1) : undefined} />
               <div className="player-main">
                 <div className="player-name">
-                  <b>{p.isHuman ? '你' : p.name}</b>
+                  <b>{p.id === myId ? '你' : p.name}</b>
                   {p.isHuman ? (
                     <span className="tag tag-you">真人</span>
                   ) : (

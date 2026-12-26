@@ -1,0 +1,1421 @@
+import { create } from 'zustand';
+import {
+  evaluateGameAchievements,
+  evaluateSeasonAchievements,
+  mergeAchievements,
+} from '../engine/achievements';
+import {
+  clamp01,
+  decideClueMarketAction,
+  decideEarlyBid,
+  decideFinalBid,
+  decidePersonalClue,
+} from '../engine/ai';
+import {
+  actorIdOf,
+  applyFinalBid,
+  applyFinalPass,
+  canPlayerAct,
+  computeStartPrice,
+  createFinalAuction,
+  nextMinBid,
+  validateFinalBid,
+} from '../engine/auction';
+import { generateBlindBox } from '../engine/blindbox';
+import {
+  applyClueBid,
+  applyFactToKnowledge,
+  clueTextForFact,
+  drawPersonalOffers,
+  drawPreciousLots,
+  drawSharedClue,
+  finalizeClueAuction,
+  knowsFact,
+  lotMinBid,
+  removeFactsFromPool,
+  validateClueBid,
+} from '../engine/clues';
+import {
+  BID_CHANCES,
+  CLUE_GRADE_LABEL,
+  CLUE_KIND_LABEL,
+  HUMAN_ID,
+  HUMAN_TURN_MS,
+  MAX_ROUNDS,
+  PERSONAS,
+  SEASON_GAMES,
+  VENUES,
+} from '../engine/constants';
+import { dailySeed, dateKey, deriveRng, deriveSeed, freshSeed } from '../engine/rng';
+import {
+  ALL_SEASON_IDS,
+  applySettlementToSeason,
+  buildGamePlayers,
+  createSeason,
+  createSeasonPlayers,
+  pickAiLineup,
+  rankOf,
+  venueUnlockStatus,
+} from '../engine/season';
+import { computeSettlement } from '../engine/settlement';
+import type {
+  BlindBox,
+  ClueAuctionLot,
+  ClueAuctionState,
+  ClueFact,
+  ClueOffer,
+  EarlyBidState,
+  FinalAuctionState,
+  GameMode,
+  GamePlayer,
+  Knowledge,
+  LogEntry,
+  LogKind,
+  Money,
+  PersonaId,
+  Phase,
+  PlayerId,
+  SeasonPlayer,
+  SeasonState,
+  SettlementResult,
+  StandingBid,
+  VenueId,
+} from '../engine/types';
+import { playSound, setSoundMuted } from '../audio/sound';
+import { fmtMoney, fmtSeed } from '../utils/format';
+import { buildAiObservation } from './observation';
+import {
+  SAVE_VERSION,
+  clearSave,
+  createDefaultSave,
+  getBrowserStorage,
+  loadSave,
+  writeSave,
+  type LoadStatus,
+} from './storage';
+import type { ModalKind, PersistedGame, SaveData, Toast, ToastTone } from './types';
+
+/* ============================================================
+ *  状态与接口
+ * ============================================================ */
+
+export interface GameStoreState {
+  hydrated: boolean;
+  phase: Phase;
+  season: SeasonState;
+  game: PersistedGame | null;
+  daily: SaveData['daily'];
+  achievements: Record<string, number>;
+  best: SaveData['best'];
+  settings: SaveData['settings'];
+  /** 最近结算 / 赛季结算新解锁、尚未展示给玩家的成就 */
+  pendingUnlocks: string[];
+  modal: ModalKind;
+  toasts: Toast[];
+  toastSeq: number;
+  lastLoadStatus: LoadStatus;
+  /** 当天日期键（每日挑战） */
+  today: string;
+}
+
+export interface GameStoreActions {
+  bootstrap(): void;
+  bootstrapFromSave(save: SaveData | null): void;
+  openModal(kind: Exclude<ModalKind, null>): void;
+  closeModal(): void;
+  toast(text: string, tone?: ToastTone): void;
+  dismissToast(id: number): void;
+  setMuted(muted: boolean): void;
+  setReduceMotion(reduce: boolean): void;
+  resetSave(): void;
+  startDaily(): void;
+  selectVenue(venue: VenueId): void;
+  startCluesFromMatch(): void;
+  buyPersonalClue(offerId: string): void;
+  skipPersonalClue(): void;
+  tryEarlyBidHuman(): void;
+  skipShared(): void;
+  ackEarlyBid(): void;
+  humanClueBid(lotId: string): void;
+  endClueAuction(): void;
+  humanFinalBid(amount: number): void;
+  humanFinalPass(): void;
+  ensureHumanTimer(now: number): void;
+  clearHumanTimer(): void;
+  tickTimer(now: number): void;
+  stepFinalAuction(): void;
+  goSettlement(): void;
+  proceedFromSettlement(): void;
+  startNewSeason(): void;
+  backToMenu(): void;
+}
+
+export type GameStore = GameStoreState & GameStoreActions;
+
+/* ============================================================
+ *  纯工具（仅在本模块内部使用）
+ * ============================================================ */
+
+function orderOf(game: PersistedGame): PlayerId[] {
+  return game.players.map((p) => p.id);
+}
+
+function coinsMapOf(game: PersistedGame): Record<PlayerId, Money> {
+  const map: Record<PlayerId, Money> = {};
+  for (const p of game.players) map[p.id] = p.coins;
+  return map;
+}
+
+function findPlayer(game: PersistedGame, id: PlayerId): GamePlayer | undefined {
+  return game.players.find((p) => p.id === id);
+}
+
+function withPlayers(game: PersistedGame, fn: (players: GamePlayer[]) => GamePlayer[]): PersistedGame {
+  return { ...game, players: fn(game.players) };
+}
+
+function pushLog(game: PersistedGame, kind: LogKind, text: string, round?: number): PersistedGame {
+  const id = game.logSeq + 1;
+  const entry: LogEntry = { id, kind, text, round: round ?? (game.round > 0 ? game.round : undefined) };
+  return { ...game, log: [...game.log, entry], logSeq: id };
+}
+
+function personaLabel(p: GamePlayer): string {
+  if (p.isHuman) return '你';
+  return `【${PERSONAS[p.persona as PersonaId].typeLabel}】${p.name}`;
+}
+
+function findFact(game: PersistedGame, factId: string): ClueFact | undefined {
+  return game.box.facts.find((f) => f.id === factId);
+}
+
+function logClueOfferLine(offer: Pick<ClueOffer, 'grade' | 'kind'>): string {
+  // 只输出「品级·类型」（不含「线索」二字），由调用方拼接成「【珍稀·品质】线索」等完整表述
+  return `【${CLUE_GRADE_LABEL[offer.grade]}·${CLUE_KIND_LABEL[offer.kind].replace('线索', '')}】`;
+}
+
+/* ============================================================
+ *  对局构建 / 阶段推进（纯函数式的内部步骤，返回新的 game 与 phase）
+ * ============================================================ */
+
+interface BuiltGame {
+  game: PersistedGame;
+  phase: Phase;
+}
+
+function createGameState(params: {
+  mode: GameMode;
+  venue: VenueId;
+  seed: number;
+  gameNumber: number;
+  totalGames: number;
+  seasonPlayers: Record<PlayerId, SeasonPlayer>;
+}): BuiltGame {
+  const { mode, venue, seed, gameNumber, totalGames, seasonPlayers } = params;
+  const venueDef = VENUES[venue];
+  const box: BlindBox = generateBlindBox(venue, seed);
+  const lineup: PersonaId[] = pickAiLineup(seed);
+  const players = buildGamePlayers(seasonPlayers, lineup, seed, venue);
+  // 入场费只记录在 spend 中：所有费用（入场 / 线索 / 提前竞拍 / 成交价）都在结算时一次性入账，
+  // 竞价期间的可用余额始终等于入场余额。
+  for (const p of players) {
+    p.spend = { ...p.spend, entry: venueDef.entryFee };
+  }
+  const knowledge: Record<PlayerId, Knowledge> = {};
+  for (const p of players) knowledge[p.id] = {};
+
+  let game: PersistedGame = {
+    mode,
+    venue,
+    seed,
+    gameNumber,
+    totalGames,
+    lineup,
+    box,
+    pool: box.facts.slice(),
+    round: 0,
+    players,
+    knowledge,
+    earlyBid: { used: false, by: null, round: 0, fee: 0, extraClue: null },
+    personal: { offers: [], boughtOfferId: null },
+    shared: null,
+    clueAuction: null,
+    finalAuction: null,
+    turnDeadline: null,
+    stepCount: 0,
+    log: [],
+    logSeq: 0,
+    settlement: null,
+    startedAt: Date.now(),
+    recorded: false,
+  };
+
+  const title = mode === 'daily' ? '每日挑战' : `第 ${gameNumber}/${totalGames} 局`;
+  game = pushLog(
+    game,
+    'system',
+    `【入场】${venueDef.name} · ${title} · 入场费 ${fmtMoney(venueDef.entryFee)}（四位玩家已缴）`,
+  );
+  game = pushLog(
+    game,
+    'system',
+    `盲盒参考估值区间 ${fmtMoney(box.refRange.lo)} – ${fmtMoney(box.refRange.hi)}，起拍价 ${fmtMoney(computeStartPrice(box.refRange))}；盒内共 ${box.items.length} 件藏品`,
+  );
+  game = pushLog(
+    game,
+    'system',
+    `本局对手：${lineup.map((id) => `${PERSONAS[id].typeLabel}·${PERSONAS[id].name}`).join('、')}；对局种子 #${fmtSeed(seed)}`,
+  );
+  return { game, phase: 'MATCH' };
+}
+
+/** 进入某回合的「个人线索选购」：AI 先买，再为玩家抽取 3 条候选 */
+function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
+  let g = input;
+
+  // 1) 三名 AI 依次决定是否购买个人线索
+  for (const p of g.players) {
+    if (p.isHuman) continue;
+    const candidates = drawPersonalOffers(
+      g.pool,
+      g.knowledge[p.id] ?? {},
+      g.venue,
+      deriveRng(g.seed, 'ai-offers', round, p.id),
+      3,
+    );
+    if (candidates.length === 0) continue;
+    const obs = buildAiObservation({
+      aiId: p.id,
+      venue: g.venue,
+      round,
+      itemCount: g.box.items.length,
+      players: g.players,
+      ownKnowledge: g.knowledge[p.id] ?? {},
+      earlyBid: g.earlyBid,
+      clueAuction: null,
+      finalAuction: null,
+      personalOffers: candidates,
+    });
+    const idx = decidePersonalClue(obs, deriveRng(g.seed, 'ai-personal', round, p.id));
+    if (idx === null || idx < 0 || idx >= candidates.length) continue;
+    const offer = candidates[idx]!;
+    const fact = findFact(g, offer.factId);
+    if (!fact || p.coins < offer.price) continue;
+
+    g = withPlayers(g, (ps) =>
+      ps.map((x) =>
+        x.id === p.id
+          ? {
+              ...x,
+              spend: { ...x.spend, personalClue: x.spend.personalClue + offer.price },
+              cluesAcquired: x.cluesAcquired + 1,
+            }
+          : x,
+      ),
+    );
+    g = {
+      ...g,
+      knowledge: { ...g.knowledge, [p.id]: applyFactToKnowledge(g.box, g.knowledge[p.id] ?? {}, fact.id) },
+      pool: removeFactsFromPool(g.pool, [fact.id]),
+    };
+    g = pushLog(
+      g,
+      'clue',
+      `${personaLabel(p)} 购入 1 条${logClueOfferLine(offer)}线索（花费 ${fmtMoney(offer.price)}，内容保密）`,
+      round,
+    );
+  }
+
+  // 2) 为玩家抽取个人线索候选
+  const human = g.players.find((p) => p.isHuman);
+  const offers: ClueOffer[] = human
+    ? drawPersonalOffers(g.pool, g.knowledge[human.id] ?? {}, g.venue, deriveRng(g.seed, 'human-offers', round), 3)
+    : [];
+  g = { ...g, round, personal: { offers, boughtOfferId: null }, shared: null, clueAuction: null };
+  g = pushLog(g, 'system', `—— 第 ${round} 回合 · 个人线索选购（每人限购 1 条，内容仅购买者可见）——`, round);
+  return { game: g, phase: 'CLUE_PERSONAL' };
+}
+
+/** 进入「共享线索公示」：抽 1 条线索免费公示给全场 */
+function enterSharedPhase(input: PersistedGame): BuiltGame {
+  let g = input;
+  const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
+  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'shared', g.round));
+  g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 共享线索公示（全场可见，免费）——`);
+  if (fact) {
+    const text = clueTextForFact(g.box, fact);
+    const knowledge: Record<PlayerId, Knowledge> = { ...g.knowledge };
+    for (const p of g.players) {
+      knowledge[p.id] = applyFactToKnowledge(g.box, knowledge[p.id] ?? {}, fact.id);
+    }
+    g = {
+      ...g,
+      knowledge,
+      pool: removeFactsFromPool(g.pool, [fact.id]),
+      shared: { factId: fact.id, kind: fact.kind, text },
+    };
+    g = pushLog(
+      g,
+      'clue',
+      `共享线索${logClueOfferLine(fact)}：${text}（全场可见）`,
+    );
+  } else {
+    g = { ...g, shared: null };
+    g = pushLog(g, 'system', '线索池已空，本回合没有共享线索可公示');
+  }
+  return { game: g, phase: 'CLUE_SHARED' };
+}
+
+/** 执行一次提前竞拍（发起者已通过校验）：扣费、锁定、发 1 条私人线索 */
+function executeEarlyBid(input: PersistedGame, playerId: PlayerId): BuiltGame {
+  let g = input;
+  const fee = VENUES[g.venue].earlyBidFees[g.round] ?? 0;
+  const actor = findPlayer(g, playerId);
+  if (!actor) return { game: g, phase: 'CLUE_SHARED' };
+
+  g = withPlayers(g, (ps) =>
+    ps.map((x) =>
+      x.id === playerId ? { ...x, spend: { ...x.spend, earlyBid: x.spend.earlyBid + fee } } : x,
+    ),
+  );
+
+  // 附赠 1 条私人线索：优先给发起者尚未掌握的事实
+  const known = g.knowledge[playerId] ?? {};
+  const unknown = g.pool.filter((f) => !knowsFact(known, f));
+  const poolForPick = unknown.length > 0 ? unknown : g.pool;
+  let extraClue: EarlyBidState['extraClue'] = null;
+  if (poolForPick.length > 0) {
+    const fact = deriveRng(g.seed, 'early-extra', g.round, playerId).pick(poolForPick);
+    const text = clueTextForFact(g.box, fact);
+    extraClue = { factId: fact.id, kind: fact.kind, text };
+    g = {
+      ...g,
+      knowledge: { ...g.knowledge, [playerId]: applyFactToKnowledge(g.box, known, fact.id) },
+      pool: removeFactsFromPool(g.pool, [fact.id]),
+    };
+  }
+
+  g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
+  const label = personaLabel(actor);
+  const extraText = actor.isHuman
+    ? `获得私人线索：${extraClue ? extraClue.text : '（线索池已空）'}`
+    : '获得 1 条私人线索（内容保密）';
+  g = pushLog(
+    g,
+    'early',
+    `⚡ ${label} 发起提前竞拍！支付 ${fmtMoney(fee)}，${extraText}；本局提前竞拍已锁定，其他人无法再发起`,
+  );
+  g = pushLog(g, 'system', '提前竞拍生效：当前共享线索阶段收尾后，全场立即进入最终拍卖，不再进行后续线索回合与珍贵线索拍卖');
+  return { game: g, phase: 'EARLY_BID' };
+}
+
+/** 进入某回合的「珍贵线索拍卖」：抽 3 条线索，AI 依次开场出价，随后等待玩家操作 */
+function enterClueAuctionPhase(input: PersistedGame): BuiltGame {
+  let g = input;
+  const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
+  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'lots', g.round), 3);
+  let auction: ClueAuctionState = {
+    lots: offers.map((o) => ({ ...o, currentBid: 0, leaderId: null })),
+    standing: Object.fromEntries(orderOf(g).map((id) => [id, null])) as Record<PlayerId, StandingBid | null>,
+    events: 0,
+    finished: false,
+  };
+  g = { ...g, clueAuction: auction, round: g.round };
+  g = pushLog(
+    g,
+    'system',
+    `—— 第 ${g.round} 回合 · 珍贵线索拍卖（${auction.lots.length} 条，所有人可见品级与类型，具体内容仅拍得者可见）——`,
+  );
+  if (auction.lots.length === 0) {
+    g = pushLog(g, 'system', '线索池已见底，本回合没有珍贵线索可供竞拍');
+    return advanceAfterClueAuction(g);
+  }
+
+  // AI 开场出价：按座位顺序，每人至多行动一次
+  for (const p of g.players) {
+    if (p.isHuman) continue;
+    const obs = buildAiObservation({
+      aiId: p.id,
+      venue: g.venue,
+      round: g.round,
+      itemCount: g.box.items.length,
+      players: g.players,
+      ownKnowledge: g.knowledge[p.id] ?? {},
+      earlyBid: g.earlyBid,
+      clueAuction: auction,
+      finalAuction: null,
+    });
+    const act = decideClueMarketAction(obs, deriveRng(g.seed, 'ai-clue-open', g.round, p.id));
+    if (!act) continue;
+    const chk = validateClueBid(auction, g.venue, p.id, act.lotId, act.amount, p.coins);
+    if (!chk.ok) continue;
+    const lot = auction.lots.find((l) => l.id === act.lotId)!;
+    auction = applyClueBid(auction, g.venue, p.id, act.lotId, act.amount);
+    g = { ...g, clueAuction: auction };
+    g = pushLog(
+      g,
+      'clue',
+      `${personaLabel(p)} 出价 ${fmtMoney(act.amount)} 竞拍${logClueOfferLine(lot)}线索`,
+    );
+  }
+  return { game: g, phase: 'CLUE_AUCTION' };
+}
+
+/** 线索拍卖收尾后：未到 4 回合则进入下一回合个人选购，否则进入最终拍卖 */
+function advanceAfterClueAuction(input: PersistedGame): BuiltGame {
+  const g: PersistedGame = { ...input, clueAuction: null };
+  if (g.round < MAX_ROUNDS) return enterPersonalPhase(g, g.round + 1);
+  return startFinalAuctionPhase(g, false);
+}
+
+/** 进入最终拍卖。withEarlyBidder=true 时，提前竞拍者自动以起拍价出价（消耗 1 次机会） */
+function startFinalAuctionPhase(input: PersistedGame, withEarlyBidder: boolean): BuiltGame {
+  let g = input;
+  const startPrice = computeStartPrice(g.box.refRange);
+  let fa: FinalAuctionState = createFinalAuction(orderOf(g), startPrice, BID_CHANCES);
+  const coins = coinsMapOf(g);
+
+  g = { ...g, clueAuction: null, shared: null, personal: { offers: [], boughtOfferId: null } };
+  g = pushLog(
+    g,
+    'system',
+    `—— 最终拍卖开始！起拍价 ${fmtMoney(startPrice)}；每人 ${BID_CHANCES} 次出价机会，按阶梯加价 ——`,
+  );
+
+  if (withEarlyBidder && g.earlyBid.used && g.earlyBid.by) {
+    const byId = g.earlyBid.by;
+    const byPlayer = findPlayer(g, byId);
+    if (byPlayer && canPlayerAct(fa, byId, coins[byId] ?? 0).can) {
+      fa = applyFinalBid(fa, byId, startPrice, coins);
+      g = pushLog(
+        g,
+        'early',
+        `⚡ 提前竞拍生效：${personaLabel(byPlayer)} 以起拍价 ${fmtMoney(startPrice)} 自动参与最终竞拍（消耗 1 次出价机会）`,
+      );
+    } else {
+      g = pushLog(g, 'system', '提前竞拍者余额不足以按起拍价应价，未能自动出价');
+    }
+  }
+
+  g = { ...g, finalAuction: fa, turnDeadline: null, stepCount: g.stepCount + 1 };
+  return afterFinalAction(g);
+}
+
+/**
+ * 最终拍卖每次状态变化后的统一收尾：
+ * - 已结束：写落槌日志、进入 REVEAL
+ * - 未结束：当前轮到玩家且可行动 → 设置倒计时；否则清空倒计时（等待 UI 调度 AI / 自动放弃）
+ */
+function afterFinalAction(input: PersistedGame): BuiltGame {
+  let g = input;
+  const fa = g.finalAuction;
+  if (!fa) return { game: g, phase: 'FINAL_AUCTION' };
+
+  if (fa.finished) {
+    g = { ...g, turnDeadline: null };
+    if (fa.winnerId) {
+      const winner = findPlayer(g, fa.winnerId);
+      if (winner) {
+        g = pushLog(
+          g,
+          'gavel',
+          `🔨 落槌！${personaLabel(winner)} 以 ${fmtMoney(fa.pricePaid)} 拍得盲盒（全场共 ${fa.totalBids} 次有效出价）`,
+        );
+      }
+    } else {
+      g = pushLog(g, 'gavel', '🔨 落槌！无人应价，本场流拍（成交价为零，入场费与已花线索费不退）');
+    }
+    return { game: g, phase: 'REVEAL' };
+  }
+
+  let deadline: number | null = null;
+  const actor = actorIdOf(fa);
+  if (actor === HUMAN_ID) {
+    const human = findPlayer(g, HUMAN_ID);
+    if (human && canPlayerAct(fa, human.id, human.coins).can) {
+      deadline = Date.now() + HUMAN_TURN_MS;
+    }
+  }
+  return { game: { ...g, turnDeadline: deadline }, phase: 'FINAL_AUCTION' };
+}
+
+/* ============================================================
+ *  Store
+ * ============================================================ */
+
+function buildInitialState(): GameStoreState {
+  const now = Date.now();
+  const fresh = createDefaultSave(now);
+  return {
+    hydrated: false,
+    phase: 'MENU',
+    season: fresh.season,
+    game: null,
+    daily: fresh.daily,
+    achievements: {},
+    best: null,
+    settings: fresh.settings,
+    pendingUnlocks: [],
+    modal: null,
+    toasts: [],
+    toastSeq: 0,
+    lastLoadStatus: 'empty',
+    today: dateKey(new Date(now)),
+  };
+}
+
+export const useGameStore = create<GameStore>()((set, get) => ({
+  ...buildInitialState(),
+
+  /* ------------------------------ 启动 / 存档 ------------------------------ */
+
+  bootstrap() {
+    const now = Date.now();
+    const { save, status } = loadSave(getBrowserStorage(), now);
+    get().bootstrapFromSave(save);
+    set({ lastLoadStatus: status, today: dateKey(new Date(now)) });
+    if (status === 'corrupt') {
+      get().toast('存档损坏，已安全重置为全新赛季', 'info');
+    } else if (status === 'recovered') {
+      get().toast('存档版本或字段异常，已为你安全恢复（保留可用部分）', 'info');
+    }
+  },
+
+  bootstrapFromSave(save) {
+    const now = Date.now();
+    const src = save ?? createDefaultSave(now);
+    setSoundMuted(src.settings.muted);
+    set({
+      hydrated: true,
+      lastLoadStatus: save ? 'ok' : 'empty',
+      today: dateKey(new Date(now)),
+      phase: save ? src.phase : 'MENU',
+      season: src.season,
+      game: save ? src.game : null,
+      daily: src.daily,
+      achievements: src.achievements,
+      best: src.best,
+      settings: src.settings,
+      pendingUnlocks: [],
+      modal: null,
+      toasts: [],
+      toastSeq: 0,
+    });
+  },
+
+  openModal(kind) {
+    set({ modal: kind });
+    playSound('click');
+  },
+
+  closeModal() {
+    set({ modal: null });
+  },
+
+  toast(text, tone = 'info') {
+    const id = get().toastSeq + 1;
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }], toastSeq: id }));
+    if (typeof window !== 'undefined') {
+      setTimeout(() => get().dismissToast(id), 3600);
+    }
+  },
+
+  dismissToast(id) {
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+  },
+
+  setMuted(muted) {
+    setSoundMuted(muted);
+    set((s) => ({ settings: { ...s.settings, muted } }));
+    if (!muted) playSound('click');
+  },
+
+  setReduceMotion(reduce) {
+    set((s) => ({ settings: { ...s.settings, reduceMotion: reduce } }));
+  },
+
+  resetSave() {
+    const now = Date.now();
+    clearSave(getBrowserStorage());
+    const fresh = createDefaultSave(now);
+    set((s) => ({
+      phase: 'MENU',
+      season: fresh.season,
+      game: null,
+      daily: fresh.daily,
+      achievements: {},
+      best: null,
+      pendingUnlocks: [],
+      modal: null,
+      toasts: [],
+      today: dateKey(new Date(now)),
+      settings: s.settings,
+    }));
+    get().toast('存档已重置：赛季、成就与最高纪录已清空', 'info');
+  },
+
+  /* ------------------------------ 入场 ------------------------------ */
+
+  selectVenue(venue) {
+    const s = get();
+    if (s.phase !== 'MENU') return;
+    if (s.season.gamesPlayed >= s.season.totalGames) {
+      s.toast('本赛季已完成，请先开启新赛季', 'info');
+      return;
+    }
+    const human = s.season.players[HUMAN_ID];
+    if (!human) return;
+    const unlock = venueUnlockStatus(venue, human.cumulative, s.season.venueGames);
+    if (!unlock.unlocked) {
+      s.toast(`${VENUES[venue].name}尚未解锁：${unlock.reason}`, 'danger');
+      playSound('lose');
+      return;
+    }
+    const gameNumber = s.season.gamesPlayed + 1;
+    let season = s.season;
+    // 最后一局开始前记录名次与累计（用于「逆转夺冠」）
+    if (gameNumber === season.totalGames && season.rankBeforeFinalGame === null) {
+      const cumulativeBeforeFinalGame: Record<PlayerId, Money> = {};
+      for (const id of ALL_SEASON_IDS) cumulativeBeforeFinalGame[id] = season.players[id]?.cumulative ?? 0;
+      season = {
+        ...season,
+        rankBeforeFinalGame: rankOf(season, HUMAN_ID),
+        cumulativeBeforeFinalGame,
+      };
+    }
+    const seed = deriveSeed(season.seasonSeed, 'game', gameNumber);
+    const built = createGameState({
+      mode: 'season',
+      venue,
+      seed,
+      gameNumber,
+      totalGames: season.totalGames,
+      seasonPlayers: season.players,
+    });
+    set({ ...built, season, pendingUnlocks: [], modal: null, toastSeq: s.toastSeq });
+    playSound('click');
+  },
+
+  startDaily() {
+    const s = get();
+    if (s.phase !== 'MENU') return;
+    const today = dateKey(new Date());
+    const seed = dailySeed(today);
+    const built = createGameState({
+      mode: 'daily',
+      venue: 'nouveau',
+      seed,
+      gameNumber: 1,
+      totalGames: 1,
+      seasonPlayers: createSeasonPlayers(),
+    });
+    set({ ...built, today, pendingUnlocks: [], modal: null });
+    playSound('click');
+  },
+
+  /* ------------------------------ 线索回合 ------------------------------ */
+
+  startCluesFromMatch() {
+    const s = get();
+    if (s.phase !== 'MATCH' || !s.game) return;
+    const res = enterPersonalPhase(s.game, 1);
+    set({ game: res.game, phase: res.phase });
+    playSound('click');
+  },
+
+  buyPersonalClue(offerId) {
+    const s = get();
+    if (s.phase !== 'CLUE_PERSONAL' || !s.game) return;
+    let g = s.game;
+    if (g.personal.boughtOfferId) {
+      s.toast('本回合已购买过线索，每人每回合限购 1 条', 'info');
+      return;
+    }
+    const offer = g.personal.offers.find((o) => o.id === offerId);
+    if (!offer) return;
+    const human = g.players.find((p) => p.isHuman);
+    if (!human) return;
+    if (human.coins < offer.price) {
+      s.toast('余额不足，无法购买该线索', 'danger');
+      playSound('lose');
+      return;
+    }
+    const fact = findFact(g, offer.factId);
+    if (!fact) return;
+
+    g = withPlayers(g, (ps) =>
+      ps.map((x) =>
+        x.id === human.id
+          ? {
+              ...x,
+              spend: { ...x.spend, personalClue: x.spend.personalClue + offer.price },
+              cluesAcquired: x.cluesAcquired + 1,
+            }
+          : x,
+      ),
+    );
+    g = {
+      ...g,
+      knowledge: {
+        ...g.knowledge,
+        [human.id]: applyFactToKnowledge(g.box, g.knowledge[human.id] ?? {}, fact.id),
+      },
+      pool: removeFactsFromPool(g.pool, [fact.id]),
+      personal: { ...g.personal, boughtOfferId: offer.id },
+    };
+    g = pushLog(
+      g,
+      'clue',
+      `你 购入${logClueOfferLine(offer)}线索（花费 ${fmtMoney(offer.price)}）：${clueTextForFact(g.box, fact)}`,
+    );
+    set({ game: g });
+    playSound('clueFlip');
+  },
+
+  skipPersonalClue() {
+    const s = get();
+    if (s.phase !== 'CLUE_PERSONAL' || !s.game) return;
+    const res = enterSharedPhase(s.game);
+    set({ game: res.game, phase: res.phase });
+    playSound('click');
+  },
+
+  tryEarlyBidHuman() {
+    const s = get();
+    if (s.phase !== 'CLUE_SHARED' || !s.game) return;
+    const g = s.game;
+    const fail = (msg: string): void => {
+      s.toast(msg, 'danger');
+      playSound('lose');
+    };
+    if (g.earlyBid.used) {
+      fail('本局提前竞拍已被发起，无法再次发起');
+      return;
+    }
+    if (g.round < 2) {
+      fail('第 1 回合尚不能发起提前竞拍');
+      return;
+    }
+    const fee = VENUES[g.venue].earlyBidFees[g.round];
+    if (fee === undefined) {
+      fail('当前回合无法发起提前竞拍');
+      return;
+    }
+    const startPrice = computeStartPrice(g.box.refRange);
+    const human = g.players.find((p) => p.isHuman);
+    if (!human) return;
+    if (human.coins < fee) {
+      fail(`余额不足以支付提前竞拍费用 ${fmtMoney(fee)}`);
+      return;
+    }
+    if (human.coins - fee < startPrice) {
+      fail(
+        `支付费用后余额不足以按起拍价 ${fmtMoney(startPrice)} 自动参与竞拍（至少需要 ${fmtMoney(fee + startPrice)}）`,
+      );
+      return;
+    }
+    const res = executeEarlyBid(g, human.id);
+    set({ game: res.game, phase: res.phase });
+    playSound('lock');
+  },
+
+  skipShared() {
+    const s = get();
+    if (s.phase !== 'CLUE_SHARED' || !s.game) return;
+    const g = s.game;
+
+    // 玩家没有抢拍：从第 2 回合起，三名 AI 依次获得抢先判定机会（基于各自可见信息与性格）
+    if (g.round >= 2 && !g.earlyBid.used) {
+      for (const p of g.players) {
+        if (p.isHuman) continue;
+        const obs = buildAiObservation({
+          aiId: p.id,
+          venue: g.venue,
+          round: g.round,
+          itemCount: g.box.items.length,
+          players: g.players,
+          ownKnowledge: g.knowledge[p.id] ?? {},
+          earlyBid: g.earlyBid,
+          clueAuction: null,
+          finalAuction: null,
+        });
+        const will = decideEarlyBid(obs, deriveRng(g.seed, 'ai-early', g.round, p.id));
+        if (will) {
+          const res = executeEarlyBid(g, p.id);
+          set({ game: res.game, phase: res.phase });
+          playSound('lock');
+          return;
+        }
+      }
+    }
+
+    const res = enterClueAuctionPhase(g);
+    set({ game: res.game, phase: res.phase });
+    playSound('click');
+  },
+
+  ackEarlyBid() {
+    const s = get();
+    if (s.phase !== 'EARLY_BID' || !s.game) return;
+    const res = startFinalAuctionPhase(s.game, true);
+    set({ game: res.game, phase: res.phase });
+    playSound('gavel');
+  },
+
+  humanClueBid(lotId) {
+    const s = get();
+    if (s.phase !== 'CLUE_AUCTION' || !s.game || !s.game.clueAuction) return;
+    let g: PersistedGame = s.game;
+    let auction: ClueAuctionState = s.game.clueAuction;
+    if (auction.finished) return;
+    const lot = auction.lots.find((l) => l.id === lotId);
+    if (!lot) return;
+    const human = g.players.find((p) => p.isHuman);
+    if (!human) return;
+    const amount = lotMinBid(g.venue, lot);
+    const check = validateClueBid(auction, g.venue, human.id, lotId, amount, human.coins);
+    if (!check.ok) {
+      s.toast(check.reason, 'danger');
+      playSound('lose');
+      return;
+    }
+
+    const prevLeader = lot.leaderId;
+    auction = applyClueBid(auction, g.venue, human.id, lotId, amount);
+    g = { ...g, clueAuction: auction };
+    g = pushLog(g, 'clue', `你 出价 ${fmtMoney(amount)} 竞拍${logClueOfferLine(lot)}线索`);
+    if (prevLeader && prevLeader !== human.id) {
+      g = withPlayers(g, (ps) =>
+        ps.map((x) => (x.id === prevLeader ? { ...x, hostility: clamp01(x.hostility + 0.12) } : x)),
+      );
+    }
+
+    // AI 反应：每位未领先的 AI 获得一次反应机会（被顶掉者可重新选择线索）
+    for (const p of g.players) {
+      if (p.isHuman) continue;
+      const obs = buildAiObservation({
+        aiId: p.id,
+        venue: g.venue,
+        round: g.round,
+        itemCount: g.box.items.length,
+        players: g.players,
+        ownKnowledge: g.knowledge[p.id] ?? {},
+        earlyBid: g.earlyBid,
+        clueAuction: auction,
+        finalAuction: null,
+      });
+      if (obs.clueMarket && obs.clueMarket.myLeadingLotId !== null) continue;
+      const act = decideClueMarketAction(obs, deriveRng(g.seed, 'ai-clue-react', g.round, g.stepCount, p.id));
+      if (!act) continue;
+      const chk = validateClueBid(auction, g.venue, p.id, act.lotId, act.amount, p.coins);
+      if (!chk.ok) continue;
+      const target = auction.lots.find((l) => l.id === act.lotId)!;
+      const wasHumanLeader = target.leaderId === human.id;
+      auction = applyClueBid(auction, g.venue, p.id, act.lotId, act.amount);
+      g = { ...g, clueAuction: auction };
+      g = pushLog(
+        g,
+        'clue',
+        `${personaLabel(p)} 出价 ${fmtMoney(act.amount)} 竞拍${logClueOfferLine(target)}线索${wasHumanLeader ? '（顶回你的报价）' : ''}`,
+      );
+    }
+
+    g = { ...g, stepCount: g.stepCount + 1 };
+    set({ game: g });
+    playSound('bidPulse');
+    if (auction.lots.some((l) => l.leaderId === human.id)) {
+      s.toast('你正在某条线索上领先：领先期间不能切换到其他线索，可等待 AI 出价或直接结束竞价', 'info');
+    }
+  },
+
+  endClueAuction() {
+    const s = get();
+    if (s.phase !== 'CLUE_AUCTION' || !s.game || !s.game.clueAuction) return;
+    let g: PersistedGame = s.game;
+    const auction: ClueAuctionState = s.game.clueAuction;
+    if (auction.finished) return;
+    const wins = finalizeClueAuction(auction);
+    const sold = new Set<string>();
+
+    for (const win of wins) {
+      const lot: ClueAuctionLot = win.lot;
+      const winner = findPlayer(g, win.winnerId);
+      const fact = findFact(g, lot.factId);
+      if (!winner || !fact) continue;
+      g = withPlayers(g, (ps) =>
+        ps.map((x) =>
+          x.id === winner.id
+            ? {
+                ...x,
+                spend: { ...x.spend, preciousClue: x.spend.preciousClue + win.amount },
+                cluesAcquired: x.cluesAcquired + 1,
+              }
+            : x,
+        ),
+      );
+      g = {
+        ...g,
+        knowledge: {
+          ...g.knowledge,
+          [winner.id]: applyFactToKnowledge(g.box, g.knowledge[winner.id] ?? {}, fact.id),
+        },
+        pool: removeFactsFromPool(g.pool, [fact.id]),
+      };
+      sold.add(fact.id);
+      const content = winner.isHuman ? `：${clueTextForFact(g.box, fact)}` : '（内容保密）';
+      g = pushLog(
+        g,
+        'clue',
+        `${personaLabel(winner)} 以 ${fmtMoney(win.amount)} 竞得${logClueOfferLine(lot)}线索${content}`,
+      );
+    }
+
+    // 无人竞得的线索未曾公示内容，返还线索池
+    for (const lot of auction.lots) {
+      if (sold.has(lot.factId)) continue;
+      const fact = findFact(g, lot.factId);
+      if (fact && !g.pool.some((f) => f.id === fact.id)) {
+        g = { ...g, pool: [...g.pool, fact] };
+      }
+    }
+    if (auction.lots.length > wins.length) {
+      g = pushLog(g, 'system', `有 ${auction.lots.length - wins.length} 条珍贵线索无人出价，已返还线索池`);
+    }
+
+    g = {
+      ...g,
+      clueAuction: {
+        ...auction,
+        finished: true,
+        standing: Object.fromEntries(orderOf(g).map((id) => [id, null])) as Record<PlayerId, StandingBid | null>,
+      },
+      stepCount: g.stepCount + 1,
+    };
+    const res = advanceAfterClueAuction(g);
+    set({ game: res.game, phase: res.phase });
+    playSound('click');
+  },
+
+  /* ------------------------------ 最终拍卖 ------------------------------ */
+
+  humanFinalBid(amount) {
+    const s = get();
+    if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
+    let g: PersistedGame = s.game;
+    const fa: FinalAuctionState = s.game.finalAuction;
+    if (fa.finished) return;
+    const human = g.players.find((p) => p.isHuman);
+    if (!human) return;
+    if (actorIdOf(fa) !== human.id) {
+      s.toast('还没轮到你出价，请稍候', 'info');
+      return;
+    }
+    const check = validateFinalBid(fa, human.id, amount, human.coins);
+    if (!check.ok) {
+      s.toast(check.reason, 'danger');
+      playSound('lose');
+      return;
+    }
+    const prevLeader = fa.highBidderId;
+    const min = nextMinBid(fa);
+    const nextFa = applyFinalBid(fa, human.id, amount, coinsMapOf(g));
+    let text = `你 出价 ${fmtMoney(amount)}`;
+    if (fa.highBidderId === null) text += '（起拍价）';
+    else if (amount === min) text += '（最低加价）';
+    else text += `（高于最低应价 ${fmtMoney(amount - min)}）`;
+
+    g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
+    g = pushLog(g, 'human', text);
+    g = withPlayers(g, (ps) =>
+      ps.map((x) => {
+        if (x.isHuman) return x;
+        if (x.id === prevLeader) return { ...x, hostility: clamp01(x.hostility + 0.15) };
+        return { ...x, hostility: clamp01(x.hostility + 0.03) };
+      }),
+    );
+    const res = afterFinalAction(g);
+    set({ game: res.game, phase: res.phase });
+    playSound('bidPulse');
+    if (res.phase === 'REVEAL') playSound('gavel');
+  },
+
+  humanFinalPass() {
+    const s = get();
+    if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
+    let g: PersistedGame = s.game;
+    const fa: FinalAuctionState = s.game.finalAuction;
+    if (fa.finished) return;
+    if (actorIdOf(fa) !== HUMAN_ID) return;
+    const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g));
+    g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
+    g = pushLog(g, 'pass', '你 放弃本轮出价（竞拍继续；若再次轮到你且机会未用完，仍可出价）');
+    const res = afterFinalAction(g);
+    set({ game: res.game, phase: res.phase });
+    playSound('pass');
+    if (res.phase === 'REVEAL') playSound('gavel');
+  },
+
+  ensureHumanTimer(now) {
+    const s = get();
+    if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
+    const fa = s.game.finalAuction;
+    if (fa.finished || s.game.turnDeadline !== null) return;
+    if (actorIdOf(fa) !== HUMAN_ID) return;
+    const human = s.game.players.find((p) => p.isHuman);
+    if (!human || !canPlayerAct(fa, human.id, human.coins).can) return;
+    set({ game: { ...s.game, turnDeadline: now + HUMAN_TURN_MS } });
+  },
+
+  clearHumanTimer() {
+    const s = get();
+    if (!s.game || s.game.turnDeadline === null) return;
+    set({ game: { ...s.game, turnDeadline: null } });
+  },
+
+  tickTimer(now) {
+    const s = get();
+    if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
+    const g0: PersistedGame = s.game;
+    const fa: FinalAuctionState = s.game.finalAuction;
+    if (fa.finished) return;
+    const deadline = g0.turnDeadline;
+    if (deadline === null || now < deadline) return;
+    if (actorIdOf(fa) !== HUMAN_ID) {
+      set({ game: { ...g0, turnDeadline: null } });
+      return;
+    }
+    let g = g0;
+    const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g));
+    g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1, turnDeadline: null };
+    g = pushLog(g, 'pass', '⏰ 倒计时结束，你未在时限内出价，视为放弃本轮');
+    const res = afterFinalAction(g);
+    set({ game: res.game, phase: res.phase });
+    playSound('pass');
+    if (res.phase === 'REVEAL') playSound('gavel');
+  },
+
+  stepFinalAuction() {
+    const s = get();
+    if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
+    let g: PersistedGame = s.game;
+    let fa: FinalAuctionState = s.game.finalAuction;
+    if (fa.finished) return;
+    const actor = actorIdOf(fa);
+    if (!actor) return;
+    const p = findPlayer(g, actor);
+    if (!p) return;
+    const coins = coinsMapOf(g);
+    const check = canPlayerAct(fa, actor, coins[actor] ?? 0);
+    if (actor === HUMAN_ID && check.can) return; // 等待玩家自行操作（倒计时由 UI 驱动）
+
+    g = { ...g, stepCount: g.stepCount + 1 };
+
+    if (!check.can) {
+      fa = applyFinalPass(fa, actor, coins);
+      const why =
+        check.reason === 'is-leader'
+          ? '已领先，无需出价'
+          : check.reason === 'no-chances'
+            ? '出价机会已用完，自动放弃'
+            : check.reason === 'insufficient-coins'
+              ? '余额不足以应价，自动放弃'
+              : '自动放弃';
+      g = pushLog(g, 'pass', `${personaLabel(p)} ${why}`);
+      g = { ...g, finalAuction: fa };
+      const res = afterFinalAction(g);
+      set({ game: res.game, phase: res.phase });
+      if (res.phase === 'REVEAL') playSound('gavel');
+      return;
+    }
+
+    const obs = buildAiObservation({
+      aiId: actor,
+      venue: g.venue,
+      round: g.round,
+      itemCount: g.box.items.length,
+      players: g.players,
+      ownKnowledge: g.knowledge[actor] ?? {},
+      earlyBid: g.earlyBid,
+      clueAuction: null,
+      finalAuction: fa,
+    });
+    const decision = decideFinalBid(obs, deriveRng(g.seed, 'final-step', g.stepCount));
+    const label = personaLabel(p);
+
+    if (decision.type === 'bid') {
+      const nextFa = applyFinalBid(fa, actor, decision.amount, coins);
+      if (nextFa === fa) {
+        fa = applyFinalPass(fa, actor, coins);
+        g = pushLog(g, 'pass', `${label} 放弃`);
+      } else {
+        fa = nextFa;
+        let text: string;
+        if (decision.flavor === 'bluff') {
+          text = `【南宫型】${p.name} 大额加价至 ${fmtMoney(decision.amount)}（起势诈唬，试图震慑全场）`;
+        } else if (decision.flavor === 'chase') {
+          text = `【收藏家型】${p.name} 出价 ${fmtMoney(decision.amount)}（为心仪品类出手）`;
+        } else if (decision.flavor === 'starter') {
+          text = `${label} 出价 ${fmtMoney(decision.amount)}（起拍价）`;
+        } else {
+          text = `${label} 出价 ${fmtMoney(decision.amount)}`;
+        }
+        g = pushLog(g, decision.flavor === 'bluff' ? 'bluff' : 'bid', text);
+      }
+    } else {
+      fa = applyFinalPass(fa, actor, coins);
+      let why: string;
+      switch (decision.reason) {
+        case 'cap':
+          why = '放弃（价格已超过其心理上限）';
+          break;
+        case 'hold':
+          why = '按兵不动，等待时机（留住出价机会）';
+          break;
+        case 'conservative':
+          why = '放弃（价格逼近其 75% 估值上限）';
+          break;
+        default:
+          why = '放弃';
+      }
+      g = pushLog(g, 'pass', `${label} ${why}`);
+    }
+
+    g = { ...g, finalAuction: fa };
+    const res = afterFinalAction(g);
+    set({ game: res.game, phase: res.phase });
+    playSound(decision.type === 'bid' ? 'bidPulse' : 'pass');
+    if (res.phase === 'REVEAL') playSound('gavel');
+  },
+
+  /* ------------------------------ 结算 ------------------------------ */
+
+  goSettlement() {
+    const s = get();
+    if (s.phase !== 'REVEAL' || !s.game) return;
+    if (s.game.settlement) {
+      set({ phase: 'SETTLEMENT' });
+      return;
+    }
+    const now = Date.now();
+    let g: PersistedGame = s.game;
+    const fa = g.finalAuction;
+    const winnerId: PlayerId | null = fa?.winnerId ?? null;
+    const pricePaid: Money = fa?.finished ? fa.pricePaid : 0;
+    const boxValue = g.box.totalValue;
+
+    const settlement: SettlementResult = computeSettlement({
+      boxValue,
+      pricePaid,
+      winnerId,
+      players: g.players.map((p) => ({
+        id: p.id,
+        spend: p.spend,
+        cumulativeBefore: p.cumulativeBefore,
+        winsBefore: p.winsBefore,
+      })),
+      order: orderOf(g),
+    });
+
+    // 结算一次性入账：可用余额 += 本局净收益（费用在竞价途中未扣，净收益已包含全部费用、成交价、盲盒价值或分红）
+    g = withPlayers(g, (ps) =>
+      ps.map((p) => {
+        const row = settlement.rows.find((r) => r.playerId === p.id);
+        if (!row) return p;
+        return { ...p, coins: p.coins + row.net, cumulative: p.cumulativeBefore + row.net };
+      }),
+    );
+
+    const human = g.players.find((p) => p.isHuman)!;
+    const humanRow = settlement.rows.find((r) => r.playerId === human.id)!;
+    const earlyById = g.earlyBid.used ? g.earlyBid.by : null;
+    const earlyByPlayer = earlyById ? findPlayer(g, earlyById) : undefined;
+    const earlyByPersona: PersonaId | null =
+      earlyByPlayer && !earlyByPlayer.isHuman ? (earlyByPlayer.persona as PersonaId) : null;
+
+    g = pushLog(
+      g,
+      'settle',
+      `【结算】盲盒真实价值 ${fmtMoney(boxValue)}；成交价 ${fmtMoney(pricePaid)}；获拍者：${
+        winnerId ? (findPlayer(g, winnerId)?.name ?? winnerId) : '流拍'
+      }`,
+    );
+    if (settlement.excess > 0) {
+      g = pushLog(
+        g,
+        'dividend',
+        `成交价超出身价 ${fmtMoney(settlement.excess)}，按规则由其余 3 名未获拍玩家均分（每人 ${fmtMoney(settlement.dividendBase)}，除不尽的余数按座位补足）`,
+      );
+    }
+    g = pushLog(
+      g,
+      'settle',
+      humanRow.net >= 0
+        ? `你的本局净收益：+${fmtMoney(humanRow.net)}（当前累计 ${fmtMoney(g.players.find((p) => p.isHuman)!.cumulative)}）`
+        : `你的本局净收益：${fmtMoney(humanRow.net)}（当前累计 ${fmtMoney(g.players.find((p) => p.isHuman)!.cumulative)}）`,
+    );
+    g = { ...g, settlement, recorded: true };
+
+    // 成就判定
+    const candidateIds = evaluateGameAchievements({
+      mode: g.mode,
+      venue: g.venue,
+      humanId: human.id,
+      winnerId,
+      humanNet: humanRow.net,
+      humanDividend: humanRow.dividend,
+      humanClueSpend: humanRow.clueSpend,
+      humanCluesAcquired: human.cluesAcquired,
+      humanBidsUsed: fa?.bidsUsed[human.id] ?? 0,
+      humanEarlyBid: earlyById === human.id,
+      earlyBidderId: earlyById,
+      earlyBidderPersona: earlyByPersona,
+      streamed: winnerId === null,
+    });
+    const merged = mergeAchievements(s.achievements, candidateIds, now);
+
+    let season: SeasonState = s.season;
+    let daily = s.daily;
+    let best = s.best;
+
+    if (g.mode === 'season') {
+      season = applySettlementToSeason(season, settlement, {
+        mode: 'season',
+        venue: g.venue,
+        gameNumber: g.gameNumber,
+        earlyBidderId: earlyById,
+        earlyBidderPersona: earlyByPersona,
+      });
+      const humanCum = season.players[HUMAN_ID]?.cumulative ?? 0;
+      if (humanCum > 0 && (!best || humanCum > best.cumulative)) {
+        best = { cumulative: humanCum, seasonId: season.seasonId, achievedAt: now };
+      }
+    } else {
+      const prevBest = daily.bestNet;
+      daily = {
+        lastDate: s.today,
+        lastNet: humanRow.net,
+        bestNet: prevBest === null ? humanRow.net : Math.max(prevBest, humanRow.net),
+        plays: daily.plays + 1,
+      };
+    }
+
+    set({
+      game: g,
+      phase: 'SETTLEMENT',
+      season,
+      daily,
+      best,
+      achievements: merged.next,
+      pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
+      modal: null,
+    });
+
+    if (humanRow.net > 0) playSound('coin');
+    else if (humanRow.net < 0) playSound('lose');
+    else playSound('click');
+  },
+
+  proceedFromSettlement() {
+    const s = get();
+    if (s.phase !== 'SETTLEMENT' || !s.game) return;
+    const g = s.game;
+
+    if (g.mode === 'daily') {
+      set({ phase: 'SEASON_END', modal: null });
+      playSound('click');
+      return;
+    }
+
+    if (s.season.gamesPlayed >= s.season.totalGames) {
+      const now = Date.now();
+      const finalRank = rankOf(s.season, HUMAN_ID);
+      const candidateIds = evaluateSeasonAchievements({
+        humanId: HUMAN_ID,
+        finalRank,
+        rankBeforeFinalGame: s.season.rankBeforeFinalGame,
+        gamesPlayed: s.season.gamesPlayed,
+      });
+      const merged = mergeAchievements(s.achievements, candidateIds, now);
+      const humanCum = s.season.players[HUMAN_ID]?.cumulative ?? 0;
+      let best = s.best;
+      if (humanCum > 0 && (!best || humanCum > best.cumulative)) {
+        best = { cumulative: humanCum, seasonId: s.season.seasonId, achievedAt: now };
+      }
+      set({
+        phase: 'SEASON_END',
+        achievements: merged.next,
+        pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
+        best,
+        game: null,
+        modal: null,
+      });
+      playSound(finalRank === 1 ? 'win' : 'click');
+      return;
+    }
+
+    set({ phase: 'MENU', game: null, modal: null });
+    playSound('click');
+  },
+
+  startNewSeason() {
+    const season = createSeason(get().season.seasonId + 1, freshSeed(), SEASON_GAMES);
+    set({ season, game: null, phase: 'MENU', modal: null, pendingUnlocks: [], toasts: [] });
+    playSound('click');
+  },
+
+  backToMenu() {
+    set({ phase: 'MENU', game: null, modal: null, pendingUnlocks: [] });
+    playSound('click');
+  },
+}));
+
+/* ============================================================
+ *  存档序列化与自动保存
+ * ============================================================ */
+
+export function buildSave(state: GameStoreState, now: number): SaveData {
+  return {
+    version: SAVE_VERSION,
+    savedAt: now,
+    phase: state.phase,
+    season: state.season,
+    game: state.phase === 'MENU' ? null : state.game,
+    daily: state.daily,
+    achievements: state.achievements,
+    best: state.best,
+    settings: state.settings,
+  };
+}
+
+export function saveNow(): boolean {
+  const s = useGameStore.getState();
+  if (!s.hydrated) return false;
+  return writeSave(getBrowserStorage(), buildSave(s, Date.now()));
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSave(): void {
+  if (typeof window === 'undefined') return;
+  if (saveTimer !== null) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveNow();
+  }, 120);
+}
+
+useGameStore.subscribe((state, prev) => {
+  if (!state.hydrated) return;
+  // 仅在与存档相关的切片发生变化时写入
+  if (
+    state.phase !== prev.phase ||
+    state.season !== prev.season ||
+    state.game !== prev.game ||
+    state.daily !== prev.daily ||
+    state.achievements !== prev.achievements ||
+    state.best !== prev.best ||
+    state.settings !== prev.settings
+  ) {
+    scheduleSave();
+  }
+});

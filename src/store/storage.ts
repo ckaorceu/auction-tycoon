@@ -1,0 +1,488 @@
+import { sanitizeAchievements } from '../engine/achievements';
+import { buildFacts } from '../engine/blindbox';
+import { HUMAN_ID, PERSONA_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
+import { freshSeed } from '../engine/rng';
+import { createSeason } from '../engine/season';
+import type {
+  BestRecord,
+  ClueKind,
+  DailyState,
+  GameResultSummary,
+  Knowledge,
+  LogEntry,
+  Phase,
+  SeasonPlayer,
+  SeasonState,
+  Settings,
+  VenueId,
+} from '../engine/types';
+import { DEFAULT_SETTINGS, type PersistedGame, type SaveData } from './types';
+
+export const SAVE_KEY = 'auction-tycoon-save-v1';
+export const SAVE_VERSION = 1;
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export type LoadStatus = 'ok' | 'recovered' | 'empty' | 'corrupt';
+
+const VALID_PHASES: Phase[] = [
+  'MENU',
+  'MATCH',
+  'CLUE_PERSONAL',
+  'CLUE_SHARED',
+  'CLUE_AUCTION',
+  'EARLY_BID',
+  'FINAL_AUCTION',
+  'REVEAL',
+  'SETTLEMENT',
+  'SEASON_END',
+];
+
+/* ------------------------------ 基础校验工具 ------------------------------ */
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function numOr(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+function intOr(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : fallback;
+}
+function boolOr(v: unknown, fallback: boolean): boolean {
+  return typeof v === 'boolean' ? v : fallback;
+}
+function strOr(v: unknown, fallback: string): string {
+  return typeof v === 'string' ? v : fallback;
+}
+function clampInt(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, Math.round(v)));
+}
+
+export function defaultDaily(): DailyState {
+  return { lastDate: null, lastNet: null, bestNet: null, plays: 0 };
+}
+
+export function createDefaultSave(now: number): SaveData {
+  return {
+    version: SAVE_VERSION,
+    savedAt: now,
+    phase: 'MENU',
+    season: createSeason(1, freshSeed()),
+    game: null,
+    daily: defaultDaily(),
+    achievements: {},
+    best: null,
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+/* ------------------------------ 字段归一化 ------------------------------ */
+
+function normalizeSettings(raw: unknown): Settings {
+  if (!isObj(raw)) return { ...DEFAULT_SETTINGS };
+  return { muted: boolOr(raw.muted, false), reduceMotion: boolOr(raw.reduceMotion, false) };
+}
+
+function normalizeBest(raw: unknown): BestRecord | null {
+  if (!isObj(raw)) return null;
+  const cumulative = raw.cumulative;
+  if (typeof cumulative !== 'number' || !Number.isFinite(cumulative)) return null;
+  return {
+    cumulative,
+    seasonId: Math.max(1, intOr(raw.seasonId, 1)),
+    achievedAt: numOr(raw.achievedAt, 0),
+  };
+}
+
+function normalizeDaily(raw: unknown): DailyState {
+  if (!isObj(raw)) return defaultDaily();
+  return {
+    lastDate: typeof raw.lastDate === 'string' ? raw.lastDate : null,
+    lastNet: typeof raw.lastNet === 'number' && Number.isFinite(raw.lastNet) ? raw.lastNet : null,
+    bestNet: typeof raw.bestNet === 'number' && Number.isFinite(raw.bestNet) ? raw.bestNet : null,
+    plays: Math.max(0, intOr(raw.plays, 0)),
+  };
+}
+
+function normalizeResult(raw: unknown): GameResultSummary | null {
+  if (!isObj(raw)) return null;
+  const venue = raw.venue;
+  if (typeof venue !== 'string' || !VENUE_IDS.includes(venue as VenueId)) return null;
+  const mode = raw.mode === 'daily' ? 'daily' : 'season';
+  const nets: Record<string, number> = {};
+  if (isObj(raw.nets)) {
+    for (const [k, v] of Object.entries(raw.nets)) {
+      if (typeof v === 'number' && Number.isFinite(v)) nets[k] = v;
+    }
+  }
+  let earlyBidderPersona: GameResultSummary['earlyBidderPersona'] = null;
+  if (typeof raw.earlyBidderPersona === 'string' && (PERSONA_IDS as string[]).includes(raw.earlyBidderPersona)) {
+    earlyBidderPersona = raw.earlyBidderPersona as GameResultSummary['earlyBidderPersona'];
+  }
+  const rankAfter = Array.isArray(raw.rankAfter) ? raw.rankAfter.filter((x): x is string => typeof x === 'string') : [];
+  return {
+    gameNumber: Math.max(1, intOr(raw.gameNumber, 1)),
+    venue: venue as VenueId,
+    mode,
+    winnerId: typeof raw.winnerId === 'string' ? raw.winnerId : null,
+    boxValue: numOr(raw.boxValue, 0),
+    pricePaid: numOr(raw.pricePaid, 0),
+    humanNet: numOr(raw.humanNet, 0),
+    earlyBidderId: typeof raw.earlyBidderId === 'string' ? raw.earlyBidderId : null,
+    earlyBidderPersona,
+    nets,
+    rankAfter,
+  };
+}
+
+function normalizeSeason(raw: unknown): { season: SeasonState; ok: boolean } {
+  if (!isObj(raw)) return { season: createSeason(1, freshSeed()), ok: false };
+  const base = createSeason(Math.max(1, intOr(raw.seasonId, 1)), numOr(raw.seasonSeed, freshSeed()));
+  const players: Record<string, SeasonPlayer> = { ...base.players };
+  let ok = true;
+  const rawPlayers = isObj(raw.players) ? raw.players : null;
+  if (!rawPlayers) ok = false;
+  for (const id of [HUMAN_ID, ...PERSONA_IDS]) {
+    const rp = rawPlayers ? rawPlayers[id] : undefined;
+    const fallback = base.players[id]!;
+    if (isObj(rp)) {
+      players[id] = {
+        ...fallback,
+        cumulative: numOr(rp.cumulative, 0),
+        wins: Math.max(0, intOr(rp.wins, 0)),
+        gamesPlayed: Math.max(0, intOr(rp.gamesPlayed, 0)),
+      };
+    } else {
+      ok = false;
+      players[id] = fallback;
+    }
+  }
+  const venueGames: Record<VenueId, number> = { mass: 0, nouveau: 0, tycoon: 0 };
+  if (isObj(raw.venueGames)) {
+    for (const v of VENUE_IDS) venueGames[v] = Math.max(0, intOr(raw.venueGames[v], 0));
+  }
+  const results: GameResultSummary[] = [];
+  if (Array.isArray(raw.results)) {
+    for (const r of raw.results) {
+      const nr = normalizeResult(r);
+      if (nr) results.push(nr);
+    }
+  }
+  const totalGames = clampInt(numOr(raw.totalGames, SEASON_GAMES), 1, SEASON_GAMES);
+  const gamesPlayed = clampInt(numOr(raw.gamesPlayed, results.length), 0, totalGames);
+  let cumulativeBeforeFinalGame: Record<string, number> | null = null;
+  if (isObj(raw.cumulativeBeforeFinalGame)) {
+    cumulativeBeforeFinalGame = {};
+    for (const [k, v] of Object.entries(raw.cumulativeBeforeFinalGame)) {
+      if (typeof v === 'number' && Number.isFinite(v)) cumulativeBeforeFinalGame[k] = v;
+    }
+  }
+  const rankBeforeFinalGame =
+    typeof raw.rankBeforeFinalGame === 'number' && raw.rankBeforeFinalGame >= 1
+      ? Math.floor(raw.rankBeforeFinalGame)
+      : null;
+
+  return {
+    season: {
+      seasonId: base.seasonId,
+      seasonSeed: base.seasonSeed,
+      gamesPlayed,
+      totalGames,
+      venueGames,
+      players: players as SeasonState['players'],
+      results,
+      rankBeforeFinalGame,
+      cumulativeBeforeFinalGame,
+    },
+    ok,
+  };
+}
+
+/* ------------------------------ 对局归一化 ------------------------------ */
+
+function isBoxLike(raw: unknown): raw is Record<string, unknown> {
+  if (!isObj(raw)) return false;
+  if (!Array.isArray(raw.items) || raw.items.length === 0) return false;
+  if (typeof raw.totalValue !== 'number' || !Number.isFinite(raw.totalValue)) return false;
+  if (!isObj(raw.refRange) || typeof raw.refRange.lo !== 'number' || typeof raw.refRange.hi !== 'number') return false;
+  for (const it of raw.items) {
+    if (!isObj(it)) return false;
+    if (typeof it.id !== 'number' || typeof it.value !== 'number') return false;
+    if (typeof it.category !== 'string' || typeof it.quality !== 'string') return false;
+    if (!Array.isArray(it.cells) || it.cells.length === 0) return false;
+    if (it.size !== 1 && it.size !== 2 && it.size !== 4) return false;
+  }
+  return true;
+}
+
+function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): PersistedGame | null {
+  if (!isObj(raw)) return null;
+  const venue = raw.venue;
+  if (typeof venue !== 'string' || !VENUE_IDS.includes(venue as VenueId)) return null;
+  if (!isBoxLike(raw.box)) return null;
+  if (!Array.isArray(raw.players) || raw.players.length !== 4) return null;
+  for (const p of raw.players) {
+    if (!isObj(p) || typeof p.id !== 'string' || typeof p.coins !== 'number' || !isObj(p.spend)) return null;
+  }
+  if (!isObj(raw.knowledge)) return null;
+  if (!isObj(raw.earlyBid)) return null;
+  if (!isObj(raw.personal) || !Array.isArray(raw.personal.offers)) return null;
+
+  const boxRaw = raw.box as Record<string, unknown>;
+  const items = (boxRaw.items as Record<string, unknown>[]).map((it) => ({
+    id: it.id as number,
+    category: it.category as PersistedGame['box']['items'][number]['category'],
+    quality: it.quality as PersistedGame['box']['items'][number]['quality'],
+    cells: (it.cells as number[]).filter((c) => typeof c === 'number'),
+    size: it.size as 1 | 2 | 4,
+    value: it.value as number,
+  }));
+  const factsRaw = Array.isArray(boxRaw.facts) ? boxRaw.facts : null;
+  const facts = factsRaw && factsRaw.length > 0 ? (factsRaw as PersistedGame['box']['facts']) : buildFacts(items);
+  const refRaw = boxRaw.refRange as Record<string, unknown>;
+  const box: PersistedGame['box'] = {
+    venue: venue as VenueId,
+    seed: numOr(boxRaw.seed, 0),
+    items,
+    totalValue: boxRaw.totalValue as number,
+    refRange: { lo: refRaw.lo as number, hi: refRaw.hi as number },
+    facts,
+  };
+
+  const players = (raw.players as Record<string, unknown>[]).map((p) => {
+    const spendRaw = p.spend as Record<string, unknown>;
+    const spend = {
+      entry: numOr(spendRaw.entry, 0),
+      personalClue: numOr(spendRaw.personalClue, 0),
+      preciousClue: numOr(spendRaw.preciousClue, 0),
+      earlyBid: numOr(spendRaw.earlyBid, 0),
+    };
+    return {
+      ...(p as unknown as PersistedGame['players'][number]),
+      coins: p.coins as number,
+      spend,
+      hostility: numOr(p.hostility, 0),
+      cluesAcquired: intOr(p.cluesAcquired, 0),
+    };
+  });
+
+  const eb = raw.earlyBid as Record<string, unknown>;
+  const earlyBid: PersistedGame['earlyBid'] = {
+    used: boolOr(eb.used, false),
+    by: typeof eb.by === 'string' ? eb.by : null,
+    round: intOr(eb.round, 0),
+    fee: numOr(eb.fee, 0),
+    extraClue: isObj(eb.extraClue)
+      ? {
+          factId: strOr(eb.extraClue.factId, ''),
+          kind: (typeof eb.extraClue.kind === 'string' ? eb.extraClue.kind : 'category') as ClueKind,
+          text: strOr(eb.extraClue.text, ''),
+        }
+      : null,
+  };
+
+  const personalRaw = raw.personal as Record<string, unknown>;
+  const personal = {
+    offers: personalRaw.offers as PersistedGame['personal']['offers'],
+    boughtOfferId: typeof personalRaw.boughtOfferId === 'string' ? personalRaw.boughtOfferId : null,
+  };
+
+  const sharedRaw = raw.shared;
+  const shared =
+    isObj(sharedRaw) && typeof sharedRaw.factId === 'string'
+      ? {
+          factId: sharedRaw.factId,
+          kind: sharedRaw.kind as NonNullable<PersistedGame['shared']>['kind'],
+          text: strOr(sharedRaw.text, ''),
+        }
+      : null;
+
+  const clueAuction = isObj(raw.clueAuction) && Array.isArray((raw.clueAuction as Record<string, unknown>).lots)
+    ? (raw.clueAuction as unknown as PersistedGame['clueAuction'])
+    : null;
+  const finalAuction = isObj(raw.finalAuction) && Array.isArray((raw.finalAuction as Record<string, unknown>).order)
+    ? (raw.finalAuction as unknown as PersistedGame['finalAuction'])
+    : null;
+  const settlement = isObj(raw.settlement) && Array.isArray((raw.settlement as Record<string, unknown>).rows)
+    ? (raw.settlement as unknown as PersistedGame['settlement'])
+    : null;
+
+  const log: LogEntry[] = Array.isArray(raw.log)
+    ? (raw.log as unknown[]).filter(isObj).map((l, i) => ({
+        id: intOr(l.id, i + 1),
+        kind: (typeof l.kind === 'string' ? l.kind : 'system') as LogEntry['kind'],
+        text: strOr(l.text, ''),
+        round: typeof l.round === 'number' ? l.round : undefined,
+      }))
+    : [];
+
+  const pool = Array.isArray(raw.pool) ? (raw.pool as PersistedGame['pool']) : facts.slice();
+  const totalGamesRaw = intOr(raw.totalGames, 1);
+  const mode: PersistedGame['mode'] = raw.mode === 'daily' ? 'daily' : 'season';
+
+  void venueFromSeason;
+
+  return {
+    mode,
+    venue: venue as VenueId,
+    seed: numOr(raw.seed, 0),
+    gameNumber: Math.max(1, intOr(raw.gameNumber, 1)),
+    totalGames: clampInt(totalGamesRaw, 1, SEASON_GAMES),
+    lineup: Array.isArray(raw.lineup) ? (raw.lineup as PersistedGame['lineup']) : [],
+    box,
+    pool,
+    round: clampInt(numOr(raw.round, 0), 0, 4),
+    players,
+    knowledge: raw.knowledge as Record<PersistedGame['players'][number]['id'], Knowledge>,
+    earlyBid,
+    personal,
+    shared,
+    clueAuction,
+    finalAuction,
+    turnDeadline: null,
+    stepCount: Math.max(0, intOr(raw.stepCount, 0)),
+    log,
+    logSeq: Math.max(0, intOr(raw.logSeq, log.length)),
+    settlement,
+    startedAt: numOr(raw.startedAt, 0),
+    recorded: boolOr(raw.recorded, false),
+  };
+}
+
+/* ------------------------------ 对外接口 ------------------------------ */
+
+export function normalizeSave(raw: unknown, now: number): { save: SaveData; recovered: boolean } | null {
+  if (!isObj(raw)) return null;
+
+  // 版本不匹配：保留可安全迁移的成就 / 纪录 / 设置 / 每日记录，赛季从大厅重新开始
+  if (raw.version !== SAVE_VERSION) {
+    const base = createDefaultSave(now);
+    base.achievements = sanitizeAchievements(raw.achievements);
+    base.best = normalizeBest(raw.best);
+    base.settings = normalizeSettings(raw.settings);
+    base.daily = normalizeDaily(raw.daily);
+    return { save: base, recovered: true };
+  }
+
+  let recovered = false;
+
+  const seasonNorm = normalizeSeason(raw.season);
+  if (!seasonNorm.ok) recovered = true;
+  const season = seasonNorm.season;
+
+  let phase: Phase = VALID_PHASES.includes(raw.phase as Phase) ? (raw.phase as Phase) : 'MENU';
+  if (!VALID_PHASES.includes(raw.phase as Phase)) recovered = true;
+
+  const game = normalizeGame(raw.game, null);
+  if (raw.game !== null && raw.game !== undefined && game === null) recovered = true;
+
+  // 阶段与对局状态一致性校验
+  const gamePhases: Phase[] = [
+    'MATCH',
+    'CLUE_PERSONAL',
+    'CLUE_SHARED',
+    'CLUE_AUCTION',
+    'EARLY_BID',
+    'FINAL_AUCTION',
+    'REVEAL',
+    'SETTLEMENT',
+  ];
+  if (gamePhases.includes(phase) && !game) {
+    phase = 'MENU';
+    recovered = true;
+  }
+  if (game) {
+    if (phase === 'CLUE_AUCTION' && !game.clueAuction) {
+      phase = 'MENU';
+      recovered = true;
+    }
+    if ((phase === 'FINAL_AUCTION' || phase === 'REVEAL') && !game.finalAuction) {
+      phase = 'MENU';
+      recovered = true;
+    }
+    if (phase === 'REVEAL' && game.finalAuction && !game.finalAuction.finished) {
+      phase = 'SETTLEMENT';
+      recovered = true;
+    }
+    if (phase === 'SETTLEMENT' && !game.settlement) {
+      phase = 'REVEAL';
+      recovered = true;
+    }
+  }
+  if (phase === 'SEASON_END' && season.gamesPlayed < season.totalGames && !(game && game.mode === 'daily')) {
+    phase = season.gamesPlayed >= season.totalGames ? 'SEASON_END' : 'MENU';
+    recovered = true;
+  }
+
+  const save: SaveData = {
+    version: SAVE_VERSION,
+    savedAt: numOr(raw.savedAt, now),
+    phase,
+    season,
+    game: phase === 'MENU' ? null : game,
+    daily: normalizeDaily(raw.daily),
+    achievements: sanitizeAchievements(raw.achievements),
+    best: normalizeBest(raw.best),
+    settings: normalizeSettings(raw.settings),
+  };
+  return { save, recovered };
+}
+
+export function parseSaveString(raw: string | null, now: number): { save: SaveData | null; status: LoadStatus } {
+  if (raw === null || raw === '') return { save: null, status: 'empty' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { save: null, status: 'corrupt' };
+  }
+  const norm = normalizeSave(parsed, now);
+  if (!norm) return { save: null, status: 'corrupt' };
+  return { save: norm.save, status: norm.recovered ? 'recovered' : 'ok' };
+}
+
+export function getBrowserStorage(): StorageLike | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function loadSave(storage: StorageLike | null, now: number): { save: SaveData | null; status: LoadStatus } {
+  if (!storage) return { save: null, status: 'empty' };
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(SAVE_KEY);
+  } catch {
+    return { save: null, status: 'corrupt' };
+  }
+  return parseSaveString(raw, now);
+}
+
+export function writeSave(storage: StorageLike | null, save: SaveData): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(SAVE_KEY, JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearSave(storage: StorageLike | null): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(SAVE_KEY);
+  } catch {
+    /* 忽略：清理失败不影响内存中的重置 */
+  }
+}
+
+export { HUMAN_ID };

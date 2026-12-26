@@ -1,0 +1,112 @@
+import { CLUE_GRADE_LABEL, CLUE_KIND_LABEL, HUMAN_ID, MAX_ROUNDS, VENUES } from '../engine/constants';
+import { lotMinBid } from '../engine/clues';
+import { useGameStore } from '../store/gameStore';
+import { fmtMoney } from '../utils/format';
+import { Avatar } from './Avatar';
+import { ClueCard } from './ClueCard';
+
+/** 阶段三：珍贵线索拍卖（每条线索同时只能有 1 个有效报价 / 每人只能领先 1 条 / 领先期间不可切换） */
+export function ClueAuctionPanel() {
+  const game = useGameStore((s) => s.game);
+  const humanClueBid = useGameStore((s) => s.humanClueBid);
+  const endClueAuction = useGameStore((s) => s.endClueAuction);
+  if (!game || !game.clueAuction) return null;
+
+  const auction = game.clueAuction;
+  const venue = VENUES[game.venue];
+  const human = game.players.find((p) => p.isHuman)!;
+  const leadingLot = auction.lots.find((l) => l.leaderId === HUMAN_ID) ?? null;
+  const standing = auction.standing[HUMAN_ID] ?? null;
+
+  return (
+    <section className="panel phase-panel auction-panel" aria-label="珍贵线索拍卖">
+      <header className="phase-head">
+        <div>
+          <p className="kicker">
+            第 {game.round} / {MAX_ROUNDS} 回合
+          </p>
+          <h2 className="panel-title">珍贵线索拍卖</h2>
+        </div>
+        <span className="chip">可用余额 {fmtMoney(human.coins)}</span>
+      </header>
+      <p className="phase-note">
+        所有人可见线索的<b>品级与类型</b>，具体内容<b>仅拍得者可见</b>；每次加价 <b>{fmtMoney(venue.clueStep)}</b>。
+        每人同一时间只能对 1 条线索保持有效报价：<b>领先期间不能切换</b>；被超过后报价失效，可重新选择任意一条。
+        点击「结束竞价」时，每条线索由当前领先者按报价成交。
+      </p>
+
+      <div className="lot-grid">
+        {auction.lots.map((lot) => {
+          const min = lotMinBid(game.venue, lot);
+          const leader = lot.leaderId ? game.players.find((p) => p.id === lot.leaderId) : undefined;
+          const myLead = lot.leaderId === HUMAN_ID;
+          const otherLead = leadingLot !== null && leadingLot.id !== lot.id;
+          const tooPoor = human.coins < min;
+          let reason = '';
+          if (myLead) reason = '你正在该线索上领先，可等待 AI 出价或直接结束竞价';
+          else if (otherLead) reason = `你正在领先其它线索，领先期间不能切换（${CLUE_GRADE_LABEL[leadingLot!.grade]}·${CLUE_KIND_LABEL[leadingLot!.kind]}）`;
+          else if (tooPoor) reason = '余额不足以出价';
+          const disabled = reason !== '';
+
+          return (
+            <ClueCard
+              key={lot.id}
+              kind={lot.kind}
+              grade={lot.grade}
+              faceUp={false}
+              highlight={myLead}
+              hiddenHint="具体内容仅拍得者可见"
+              className="lot-card"
+              footer={
+                <>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${myLead ? 'btn-soft' : 'btn-primary'} lot-bid-btn`}
+                    disabled={disabled}
+                    onClick={() => humanClueBid(lot.id)}
+                  >
+                    {myLead ? '✓ 领先中' : leader ? `加价至 ${fmtMoney(min)}` : `出价 ${fmtMoney(min)}`}
+                  </button>
+                  {reason ? <div className="lot-reason">{reason}</div> : null}
+                </>
+              }
+            >
+              <div className="lot-state">
+                <div className="lot-leader">
+                  {leader ? (
+                    <>
+                      <Avatar persona={leader.persona} size={20} />
+                      <span>
+                        <b>{leader.isHuman ? '你' : leader.name}</b> 领先
+                      </span>
+                    </>
+                  ) : (
+                    <span className="lot-empty">暂无出价</span>
+                  )}
+                </div>
+                <b className={`lot-price${myLead ? ' is-pulse' : ''}`}>{leader ? fmtMoney(lot.currentBid) : '—'}</b>
+              </div>
+              <div className="lot-min">
+                最低出价 <b>{fmtMoney(min)}</b>
+                <span>{leader ? `（当前价 + ${fmtMoney(venue.clueStep)}）` : `（起拍价）`}</span>
+              </div>
+            </ClueCard>
+          );
+        })}
+      </div>
+
+      <div className="phase-actions">
+        <span className="phase-status">
+          {leadingLot
+            ? `你正在领先【${CLUE_GRADE_LABEL[leadingLot.grade]}·${CLUE_KIND_LABEL[leadingLot.kind]}】线索（${fmtMoney(
+                standing?.amount ?? leadingLot.currentBid,
+              )}）；继续等待 AI 反应，或直接结束竞价。`
+            : '你当前没有领先中的报价：可以对任意一条线索出价，或直接结束竞价。'}
+        </span>
+        <button type="button" className="btn btn-primary" onClick={() => endClueAuction()}>
+          结束竞价，结算线索 →
+        </button>
+      </div>
+    </section>
+  );
+}

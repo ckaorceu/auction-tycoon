@@ -1,0 +1,362 @@
+/**
+ * 引擎层公共类型：全部为可 JSON 序列化的纯数据，不含任何 DOM / 随机副作用。
+ * 金额单位统一为「元」（整数）。
+ */
+
+export type Money = number;
+
+export type VenueId = 'mass' | 'nouveau' | 'tycoon';
+export type CategoryId = 'painting' | 'porcelain' | 'jewelry' | 'books' | 'digital';
+export type QualityId = 'B' | 'A' | 'Z' | 'S';
+export type ClueKind = 'category' | 'quality' | 'footprint';
+export type ClueGrade = 'common' | 'rare' | 'epic';
+export type PersonaId = 'nangong' | 'kafka' | 'conservative' | 'collector';
+/** 玩家 ID：真人固定为 'you'，三名 AI 使用其 PersonaId */
+export type PlayerId = string;
+export type GameMode = 'season' | 'daily';
+
+export type Phase =
+  | 'MENU'
+  | 'MATCH'
+  | 'CLUE_PERSONAL'
+  | 'CLUE_SHARED'
+  | 'CLUE_AUCTION'
+  | 'EARLY_BID'
+  | 'FINAL_AUCTION'
+  | 'REVEAL'
+  | 'SETTLEMENT'
+  | 'SEASON_END';
+
+export interface MoneyRange {
+  lo: Money;
+  hi: Money;
+}
+
+/* ------------------------------ 盲盒 ------------------------------ */
+
+export interface BoxItem {
+  /** 藏品编号，从 1 开始，即线索中的「N 号藏品」 */
+  id: number;
+  category: CategoryId;
+  quality: QualityId;
+  /** 占用的格子索引（0..11），按行优先编号：index = row * 4 + col */
+  cells: number[];
+  size: 1 | 2 | 4;
+  /** 隐藏真实价值（元） */
+  value: Money;
+}
+
+export interface ClueFact {
+  /** `${itemId}:${kind}` */
+  id: string;
+  kind: ClueKind;
+  grade: ClueGrade;
+  itemId: number;
+}
+
+export interface BlindBox {
+  venue: VenueId;
+  seed: number;
+  items: BoxItem[];
+  totalValue: Money;
+  refRange: MoneyRange;
+  /** 盲盒内全部可被线索揭示的事实（3 × 藏品数） */
+  facts: ClueFact[];
+}
+
+/* ------------------------------ 线索 ------------------------------ */
+
+export interface ItemKnowledge {
+  category?: CategoryId;
+  quality?: QualityId;
+  cells?: number[];
+  size?: 1 | 2 | 4;
+}
+/** 某玩家对盒内各藏品的已知信息（键为藏品编号） */
+export type Knowledge = Record<number, ItemKnowledge>;
+
+export interface ClueOffer {
+  /** 本次出现的线索报价单 ID（`factId#来源`），仅作 UI key 与去重 */
+  id: string;
+  factId: string;
+  kind: ClueKind;
+  grade: ClueGrade;
+  /** 个人线索售价 / 珍贵线索起拍价（元） */
+  price: Money;
+}
+
+export interface ClueAuctionLot extends ClueOffer {
+  /** 0 表示尚无人出价 */
+  currentBid: Money;
+  leaderId: PlayerId | null;
+}
+
+export interface StandingBid {
+  lotId: string;
+  amount: Money;
+}
+
+export interface ClueAuctionState {
+  lots: ClueAuctionLot[];
+  /** 每位玩家至多保持 1 条有效报价；被超过后清空为 null */
+  standing: Record<PlayerId, StandingBid | null>;
+  /** 已发生的出价事件数（用于封顶，防死循环） */
+  events: number;
+  finished: boolean;
+}
+
+/* ------------------------------ 最终拍卖 ------------------------------ */
+
+export interface FinalAuctionState {
+  startPrice: Money;
+  /** 当前最高价（无人出价时等于起拍价） */
+  currentPrice: Money;
+  highBidderId: PlayerId | null;
+  /** 座位顺序（固定 4 人） */
+  order: PlayerId[];
+  /** 当前应行动的座位下标 */
+  turnIndex: number;
+  bidsUsed: Record<PlayerId, number>;
+  /** 每位玩家每局出价机会上限（5） */
+  bidChances: number;
+  /** 自上一次有效出价以来连续放弃的人数 */
+  consecutivePasses: number;
+  totalBids: number;
+  finished: boolean;
+  winnerId: PlayerId | null;
+  /** 实际成交价；流拍为 0 */
+  pricePaid: Money;
+}
+
+/* ------------------------------ 玩家 / 对局 ------------------------------ */
+
+export interface SpendBreakdown {
+  entry: Money;
+  personalClue: Money;
+  preciousClue: Money;
+  earlyBid: Money;
+}
+
+export interface GamePlayer {
+  id: PlayerId;
+  name: string;
+  persona: PersonaId | 'human';
+  isHuman: boolean;
+  /** 当前可用硬币余额（已扣除本局已花费用） */
+  coins: Money;
+  /** 本局开始时的赛季累计硬币 */
+  cumulativeBefore: Money;
+  /** 实时累计硬币（结算前等于 cumulativeBefore） */
+  cumulative: Money;
+  winsBefore: number;
+  /** 本局各项花费 */
+  spend: SpendBreakdown;
+  /** AI 对玩家的敌意（0..1），仅影响抬价倾向 */
+  hostility: number;
+  /** 本局通过购买 / 竞得获得的线索数量（不含共享线索） */
+  cluesAcquired: number;
+  /** 收藏家型专爱心仪品类 */
+  favoriteCategory?: CategoryId;
+}
+
+export interface LogEntry {
+  id: number;
+  kind: LogKind;
+  text: string;
+  round?: number;
+}
+
+export type LogKind =
+  | 'system'
+  | 'clue'
+  | 'bid'
+  | 'pass'
+  | 'early'
+  | 'gavel'
+  | 'settle'
+  | 'bluff'
+  | 'human'
+  | 'dividend';
+
+export interface EarlyBidState {
+  used: boolean;
+  by: PlayerId | null;
+  round: number;
+  fee: Money;
+  /** 提前竞拍附赠的私人线索（内容仅发起者可见） */
+  extraClue: { factId: string; kind: ClueKind; text: string } | null;
+}
+
+export interface PersonalOffersState {
+  offers: ClueOffer[];
+  boughtOfferId: string | null;
+}
+
+export interface SharedClueState {
+  factId: string;
+  kind: ClueKind;
+  text: string;
+}
+
+export interface SettlementRow {
+  playerId: PlayerId;
+  entryFee: Money;
+  personalClue: Money;
+  preciousClue: Money;
+  earlyBidFee: Money;
+  clueSpend: Money;
+  pricePaid: Money;
+  boxValue: Money;
+  dividend: Money;
+  net: Money;
+}
+
+export interface SettlementResult {
+  winnerId: PlayerId | null;
+  pricePaid: Money;
+  boxValue: Money;
+  /** 成交价超出身价的部分（用于未获拍者分红） */
+  excess: Money;
+  /** 每位未获拍玩家的基础分红 */
+  dividendBase: Money;
+  flow: 'sold' | 'unsold';
+  rows: SettlementRow[];
+  /** 名次（按本局后累计硬币排序） */
+  rankAfter: PlayerId[];
+}
+
+export interface SettlementInput {
+  boxValue: Money;
+  pricePaid: Money;
+  winnerId: PlayerId | null;
+  players: { id: PlayerId; spend: SpendBreakdown; cumulativeBefore: Money; winsBefore?: number }[];
+  /** 座位顺序（用于分配除不尽的分红余数） */
+  order: PlayerId[];
+}
+
+/* ------------------------------ 赛季 ------------------------------ */
+
+export interface SeasonPlayer {
+  id: PlayerId;
+  persona: PersonaId | 'human';
+  isHuman: boolean;
+  cumulative: Money;
+  wins: number;
+  /** 已参与的赛季对局数 */
+  gamesPlayed: number;
+}
+
+export interface GameResultSummary {
+  gameNumber: number;
+  venue: VenueId;
+  mode: GameMode;
+  winnerId: PlayerId | null;
+  boxValue: Money;
+  pricePaid: Money;
+  humanNet: Money;
+  earlyBidderId: PlayerId | null;
+  earlyBidderPersona: PersonaId | null;
+  nets: Record<PlayerId, Money>;
+  rankAfter: PlayerId[];
+}
+
+export interface SeasonState {
+  seasonId: number;
+  seasonSeed: number;
+  gamesPlayed: number;
+  totalGames: number;
+  venueGames: Record<VenueId, number>;
+  players: Record<PlayerId, SeasonPlayer>;
+  results: GameResultSummary[];
+  /** 最后一局开始前玩家的名次（用于「逆转夺冠」） */
+  rankBeforeFinalGame: number | null;
+  cumulativeBeforeFinalGame: Record<PlayerId, Money> | null;
+}
+
+export interface DailyState {
+  /** 最近一次完成的每日挑战日期（YYYY-MM-DD） */
+  lastDate: string | null;
+  lastNet: Money | null;
+  bestNet: Money | null;
+  plays: number;
+}
+
+export interface Settings {
+  muted: boolean;
+  reduceMotion: boolean;
+}
+
+export interface BestRecord {
+  cumulative: Money;
+  seasonId: number;
+  achievedAt: number;
+}
+
+/* ------------------------------ AI 观察 ------------------------------ */
+
+export interface ClueMarketLotView {
+  id: string;
+  kind: ClueKind;
+  grade: ClueGrade;
+  currentBid: Money;
+  minBid: Money;
+  leaderId: PlayerId | null;
+  price: Money;
+}
+
+export interface ClueMarketView {
+  lots: ClueMarketLotView[];
+  /** 自己当前保持有效报价且领先的线索（null 表示没有领先中的报价） */
+  myLeadingLotId: string | null;
+  myLeadingAmount: Money;
+}
+
+export interface FinalAuctionView {
+  startPrice: Money;
+  currentPrice: Money;
+  highBidderId: PlayerId | null;
+  nextMinBid: Money;
+  totalBids: Money;
+  consecutivePasses: number;
+  totalPassesAllowed: number;
+  bidsUsed: Record<PlayerId, number>;
+  bidChances: number;
+  playerCoins: Record<PlayerId, Money>;
+  playerCumulative: Record<PlayerId, Money>;
+  highBidderIsHuman: boolean;
+}
+
+/**
+ * AI 的全部可见信息。类型层面不包含盲盒真值、盲盒藏品、他人私有线索、线索对应的具体藏品编号。
+ * AI 的估值只依赖 venue / itemCount / refRange / 自身 knowledge。
+ */
+export interface AiObservation {
+  selfId: PlayerId;
+  persona: PersonaId;
+  venue: VenueId;
+  round: number;
+  itemCount: number;
+  refRange: MoneyRange;
+  knowledge: Knowledge;
+  coins: Money;
+  cumulative: Money;
+  cumulativeRank: number;
+  playerCount: number;
+  aiSkill: number;
+  startPrice: Money;
+  clueStep: Money;
+  earlyBidUsed: boolean;
+  earlyBidFee: Money | null;
+  earlyBidAffordable: boolean;
+  favoriteCategory?: CategoryId;
+  hostility: number;
+  ownCluesAcquired: number;
+  /** 本局已花在线索上的硬币（个人线索 + 珍贵线索） */
+  clueSpend: Money;
+  /** 本局线索预算上限（按场次与性格给定的软预算，避免 AI 把资金都压在线索上） */
+  clueBudget: Money;
+  humanId: PlayerId;
+  personalOffers?: { id: string; kind: ClueKind; grade: ClueGrade; price: Money }[];
+  clueMarket?: ClueMarketView;
+  finalAuction?: FinalAuctionView;
+}

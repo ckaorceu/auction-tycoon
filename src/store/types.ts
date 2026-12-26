@@ -1,0 +1,80 @@
+import type {
+  BestRecord,
+  DailyState,
+  GameMode,
+  Knowledge,
+  LogEntry,
+  Phase,
+  PlayerId,
+  Settings,
+  SeasonState,
+} from '../engine/types';
+import type {
+  BlindBox,
+  ClueAuctionState,
+  ClueFact,
+  ClueOffer,
+  EarlyBidState,
+  FinalAuctionState,
+  GamePlayer,
+  PersonaId,
+  SettlementResult,
+  SharedClueState,
+  VenueId,
+} from '../engine/types';
+
+/** 一局对局的完整运行时状态（可 JSON 序列化） */
+export interface PersistedGame {
+  mode: GameMode;
+  venue: VenueId;
+  seed: number;
+  /** 本局在赛季中的序号（1..8；每日挑战固定为 1） */
+  gameNumber: number;
+  totalGames: number;
+  lineup: PersonaId[];
+  box: BlindBox;
+  /** 尚未被消费的线索事实池 */
+  pool: ClueFact[];
+  round: number;
+  players: GamePlayer[];
+  knowledge: Record<PlayerId, Knowledge>;
+  earlyBid: EarlyBidState;
+  personal: { offers: ClueOffer[]; boughtOfferId: string | null };
+  shared: SharedClueState | null;
+  clueAuction: ClueAuctionState | null;
+  finalAuction: FinalAuctionState | null;
+  /** 玩家回合倒计时截止时间戳（毫秒）；非玩家回合为 null */
+  turnDeadline: number | null;
+  /** 最终拍卖已推进的步数（同时作为 AI 随机流标签） */
+  stepCount: number;
+  log: LogEntry[];
+  logSeq: number;
+  settlement: SettlementResult | null;
+  startedAt: number;
+  /** 本局是否已写入赛季/每日统计（幂等保护） */
+  recorded: boolean;
+}
+
+export interface SaveData {
+  version: number;
+  savedAt: number;
+  phase: Phase;
+  season: SeasonState;
+  game: PersistedGame | null;
+  daily: DailyState;
+  achievements: Record<string, number>;
+  best: BestRecord | null;
+  settings: Settings;
+}
+
+export type ToastTone = 'info' | 'gold' | 'danger';
+
+export interface Toast {
+  id: number;
+  text: string;
+  tone: ToastTone;
+}
+
+export type ModalKind = null | 'clues' | 'achievements' | 'rules' | 'confirmReset';
+
+export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false };

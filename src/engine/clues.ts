@@ -1,0 +1,253 @@
+import {
+  CATEGORY_NAME,
+  CLUE_GRADE_OF,
+  CLUE_KINDS,
+  GRID_COLS,
+  QUALITY_NAME,
+  VENUES,
+} from './constants';
+import { factIdOf } from './blindbox';
+import type { Rng } from './rng';
+import type {
+  BlindBox,
+  BoxItem,
+  ClueAuctionLot,
+  ClueAuctionState,
+  ClueFact,
+  ClueGrade,
+  ClueKind,
+  ClueOffer,
+  ItemKnowledge,
+  Knowledge,
+  Money,
+  PlayerId,
+  StandingBid,
+  VenueId,
+} from './types';
+
+export { factIdOf };
+
+export function parseFactId(id: string): { itemId: number; kind: ClueKind } {
+  const [rawItem, rawKind] = id.split(':');
+  return { itemId: Number(rawItem), kind: (rawKind as ClueKind) ?? 'category' };
+}
+
+export function cellLabel(cell: number): string {
+  const row = Math.floor(cell / GRID_COLS) + 1;
+  const col = (cell % GRID_COLS) + 1;
+  return `第${row}行第${col}列`;
+}
+
+export function shapeLabel(cells: number[]): string {
+  if (cells.length <= 1) return '单格';
+  const rows = new Set(cells.map((c) => Math.floor(c / GRID_COLS)));
+  if (cells.length === 2) return rows.size === 1 ? '横排 2 格' : '竖排 2 格';
+  if (rows.size === 1) return '横排 4 格';
+  return '2×2 方块';
+}
+
+/** 玩家是否已掌握某条事实 */
+export function knowsFact(knowledge: Knowledge, fact: { itemId: number; kind: ClueKind }): boolean {
+  const ik = knowledge[fact.itemId];
+  if (!ik) return false;
+  if (fact.kind === 'category') return ik.category !== undefined;
+  if (fact.kind === 'quality') return ik.quality !== undefined;
+  return ik.cells !== undefined && ik.size !== undefined;
+}
+
+/** 不可变地把一条线索写进知识（只新增该属性，不覆盖其他属性） */
+export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind): Knowledge {
+  const prev: ItemKnowledge = knowledge[item.id] ?? {};
+  const next: ItemKnowledge = { ...prev };
+  if (kind === 'category') next.category = item.category;
+  else if (kind === 'quality') next.quality = item.quality;
+  else {
+    next.cells = item.cells.slice();
+    next.size = item.size;
+  }
+  return { ...knowledge, [item.id]: next };
+}
+
+/** 某条线索对某件藏品的文案 */
+export function clueTextForItem(item: BoxItem, kind: ClueKind): string {
+  if (kind === 'category') return `${item.id} 号藏品是「${CATEGORY_NAME[item.category]}」`;
+  if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
+  const list = item.cells.map(cellLabel).join('、');
+  return `${item.id} 号藏品占据 ${list}（${shapeLabel(item.cells)}）`;
+}
+
+/** 由盲盒事实取文案 */
+export function clueTextForFact(box: BlindBox, fact: ClueFact): string {
+  const item = box.items.find((it) => it.id === fact.itemId);
+  if (!item) return '未知线索';
+  return clueTextForItem(item, fact.kind);
+}
+
+/** 把一条事实应用到玩家知识（需要盲盒真值，仅 store 层的「发牌」步骤调用） */
+export function applyFactToKnowledge(box: BlindBox, knowledge: Knowledge, factId: string): Knowledge {
+  const { itemId, kind } = parseFactId(factId);
+  const item = box.items.find((it) => it.id === itemId);
+  if (!item) return knowledge;
+  return learnFact(knowledge, item, kind);
+}
+
+/**
+ * 把一条事实包装成对外可见的线索报价单。
+ * 注意：报价单 ID 必须是「不透明」的（不能包含 factId / 藏品编号），
+ * 否则通过 UI key、AI 观察等公开渠道会泄露线索指向哪件藏品。
+ */
+export function offerFromFact(fact: ClueFact, opaqueId: string, venueId: VenueId): ClueOffer {
+  const grade = fact.grade ?? CLUE_GRADE_OF[fact.kind];
+  return { id: opaqueId, factId: fact.id, kind: fact.kind, grade, price: VENUES[venueId].cluePrices[grade] };
+}
+
+/** 个人线索候选：从线索池抽 3 条该玩家尚未掌握的事实 */
+export function drawPersonalOffers(
+  pool: ClueFact[],
+  knowledge: Knowledge,
+  venueId: VenueId,
+  rng: Rng,
+  count = 3,
+): ClueOffer[] {
+  const candidates = pool.filter((f) => !knowsFact(knowledge, f));
+  const picked = rng.shuffle(candidates).slice(0, count);
+  return picked.map((f, i) => offerFromFact(f, `personal-${i + 1}`, venueId));
+}
+
+/** 共享线索：优先公示「所有玩家都还不知道」的事实 */
+export function drawSharedClue(pool: ClueFact[], knowers: Knowledge[], rng: Rng): ClueFact | null {
+  if (pool.length === 0) return null;
+  const score = (f: ClueFact): number => knowers.reduce((s, k) => s + (knowsFact(k, f) ? 1 : 0), 0);
+  const minScore = Math.min(...pool.map(score));
+  const finalists = pool.filter((f) => score(f) === minScore);
+  return rng.pick(finalists);
+}
+
+/** 珍贵线索：每种类型优先各取 1 条「知情者最少」的事实 */
+export function drawPreciousLots(
+  pool: ClueFact[],
+  knowers: Knowledge[],
+  venueId: VenueId,
+  rng: Rng,
+  count = 3,
+): ClueOffer[] {
+  const score = (f: ClueFact): number => knowers.reduce((s, k) => s + (knowsFact(k, f) ? 1 : 0), 0);
+  const shuffled = rng.shuffle(pool);
+  const picked: ClueFact[] = [];
+
+  const kinds = rng.shuffle(CLUE_KINDS);
+  for (const kind of kinds) {
+    if (picked.length >= count) break;
+    const cands = shuffled.filter((f) => f.kind === kind && !picked.includes(f));
+    if (cands.length === 0) continue;
+    const minScore = Math.min(...cands.map(score));
+    picked.push(rng.pick(cands.filter((f) => score(f) === minScore)));
+  }
+  if (picked.length < count) {
+    const rest = shuffled.filter((f) => !picked.includes(f)).sort((a, b) => score(a) - score(b));
+    for (const f of rest) {
+      if (picked.length >= count) break;
+      picked.push(f);
+    }
+  }
+  return picked.map((f, i) => offerFromFact(f, `lot-${i + 1}`, venueId));
+}
+
+/* ------------------------------ 珍贵线索竞价 ------------------------------ */
+
+export function lotMinBid(venueId: VenueId, lot: Pick<ClueAuctionLot, 'currentBid' | 'price'>): Money {
+  const step = VENUES[venueId].clueStep;
+  return lot.currentBid === 0 ? lot.price : lot.currentBid + step;
+}
+
+/** 某玩家当前正在领先的线索（没有则 null） */
+export function playerLeadingLot(auction: ClueAuctionState, playerId: PlayerId): ClueAuctionLot | null {
+  const lot = auction.lots.find((l) => l.leaderId === playerId);
+  return lot ?? null;
+}
+
+export type BidCheck = { ok: true } | { ok: false; reason: string };
+
+export function validateClueBid(
+  auction: ClueAuctionState,
+  venueId: VenueId,
+  playerId: PlayerId,
+  lotId: string,
+  amount: Money,
+  coins: Money,
+): BidCheck {
+  if (auction.finished) return { ok: false, reason: '线索竞价已结束' };
+  const lot = auction.lots.find((l) => l.id === lotId);
+  if (!lot) return { ok: false, reason: '该线索不存在' };
+  if (lot.leaderId === playerId) return { ok: false, reason: '你正在该线索上领先，不能对自己加价' };
+  const leading = playerLeadingLot(auction, playerId);
+  if (leading && leading.id !== lotId) {
+    return { ok: false, reason: '你正在另一条线索上领先，领先期间不能切换' };
+  }
+  if (!Number.isInteger(amount)) return { ok: false, reason: '出价必须为整数金额' };
+  const min = lotMinBid(venueId, lot);
+  if (amount < min) return { ok: false, reason: `出价不得低于最低加价` };
+  if (amount > coins) return { ok: false, reason: '出价不能超过可用硬币余额' };
+  return { ok: true };
+}
+
+/**
+ * 应用一次线索出价：
+ * - 领先中的玩家不能切换到别的线索（校验已拦截）；
+ * - 若把原领先者顶掉，原领先者的 standing 清空，可重新选择（再次出价或换一条线索）；
+ * - 被顶掉的那条线索之前若有非领先的 standing，会在新报价写入时被覆盖。
+ */
+export function applyClueBid(
+  auction: ClueAuctionState,
+  venueId: VenueId,
+  playerId: PlayerId,
+  lotId: string,
+  amount: Money,
+): ClueAuctionState {
+  const check = validateClueBid(auction, venueId, playerId, lotId, amount, Number.POSITIVE_INFINITY);
+  if (!check.ok) return auction;
+
+  const standing: Record<PlayerId, StandingBid | null> = { ...auction.standing };
+  let displaced: PlayerId | null = null;
+  const lots = auction.lots.map((l) => {
+    if (l.id !== lotId) return l;
+    if (l.leaderId && l.leaderId !== playerId) {
+      displaced = l.leaderId;
+    }
+    return { ...l, currentBid: amount, leaderId: playerId };
+  });
+  if (displaced) {
+    const old: StandingBid | null = standing[displaced] ?? null;
+    if (old && old.lotId === lotId) standing[displaced] = null;
+  }
+  standing[playerId] = { lotId, amount };
+  return { ...auction, lots, standing, events: auction.events + 1 };
+}
+
+export interface ClueAuctionWin {
+  lot: ClueAuctionLot;
+  winnerId: PlayerId;
+  amount: Money;
+}
+
+/** 结束线索竞价：每条线索由当前领先者按其报价成交 */
+export function finalizeClueAuction(auction: ClueAuctionState): ClueAuctionWin[] {
+  const wins: ClueAuctionWin[] = [];
+  for (const lot of auction.lots) {
+    if (lot.leaderId && lot.currentBid > 0) {
+      wins.push({ lot, winnerId: lot.leaderId, amount: lot.currentBid });
+    }
+  }
+  return wins;
+}
+
+/** 线索池里剩余的事实 ID 列表（移除已消费的事实） */
+export function removeFactsFromPool(pool: ClueFact[], factIds: string[]): ClueFact[] {
+  if (factIds.length === 0) return pool;
+  const set = new Set(factIds);
+  return pool.filter((f) => !set.has(f.id));
+}
+
+export function gradeOf(kind: ClueKind): ClueGrade {
+  return CLUE_GRADE_OF[kind];
+}

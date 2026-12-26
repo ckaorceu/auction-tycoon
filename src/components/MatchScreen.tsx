@@ -1,0 +1,109 @@
+import { motion } from 'framer-motion';
+import { CATEGORY_NAME, MAX_ROUNDS, PERSONAS, VENUES } from '../engine/constants';
+import type { PersonaId } from '../engine/types';
+import { useGameStore } from '../store/gameStore';
+import { fmtMoney, fmtSeed } from '../utils/format';
+import { Avatar } from './Avatar';
+
+export function MatchScreen() {
+  const game = useGameStore((s) => s.game);
+  const startCluesFromMatch = useGameStore((s) => s.startCluesFromMatch);
+  if (!game) return null;
+
+  const venue = VENUES[game.venue];
+  const title = game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber} / ${game.totalGames} 局`;
+
+  return (
+    <motion.main
+      className="screen match-screen"
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -10 }}
+      transition={{ duration: 0.3, ease: 'easeOut' }}
+    >
+      <header className="match-head">
+        <p className="kicker">
+          {title} · 入场匹配完成 · 对局种子 #{fmtSeed(game.seed)}
+        </p>
+        <h1>
+          {venue.name}
+          <span className="match-venue-tag">{venue.tagline}</span>
+        </h1>
+        <p className="match-sub">
+          入场费 {fmtMoney(venue.entryFee)} 已由四人缴纳 · 盲盒参考区间 {fmtMoney(game.box.refRange.lo)} – {fmtMoney(game.box.refRange.hi)} · 最多 {MAX_ROUNDS} 回合线索收集 + 最终拍卖 · 每人 5 次出价机会
+        </p>
+      </header>
+
+      <section className="match-grid" aria-label="四人对局阵容">
+        {game.players.map((p, i) => {
+          const persona = p.persona;
+          const def = p.isHuman ? null : PERSONAS[persona as PersonaId];
+          return (
+            <motion.article
+              key={p.id}
+              className={`match-card${p.isHuman ? ' is-you' : ''}`}
+              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ delay: 0.12 + i * 0.14, duration: 0.4, ease: 'easeOut' }}
+            >
+              <div className="match-card-top">
+                <Avatar persona={persona} size={54} />
+                <div>
+                  <h2>
+                    {p.name}
+                    {p.isHuman ? <span className="tag tag-you">真人</span> : null}
+                  </h2>
+                  {def ? (
+                    <p className="match-persona" style={{ color: def.color }}>
+                      {def.typeLabel} · {def.style}
+                    </p>
+                  ) : (
+                    <p className="match-persona">真人玩家 · 信息不全才好玩</p>
+                  )}
+                </div>
+              </div>
+              <p className="match-desc">
+                {def
+                  ? def.desc
+                  : '你只看到自己的线索。AI 对手各自依据自己的线索、共享线索与公开估值区间行动，不会读取你的私有线索或盲盒真值。'}
+              </p>
+              <dl className="match-nums">
+                <div>
+                  <dt>本局可用硬币</dt>
+                  <dd>{fmtMoney(p.coins)}</dd>
+                </div>
+                <div>
+                  <dt>赛季累计</dt>
+                  <dd>{fmtMoney(p.cumulativeBefore)}</dd>
+                </div>
+                <div>
+                  <dt>入场费</dt>
+                  <dd>{fmtMoney(p.spend.entry)}</dd>
+                </div>
+              </dl>
+              {p.favoriteCategory && def ? (
+                <p className="match-favorite">
+                  心仪品类：{def.name} 对「{CATEGORY_NAME[p.favoriteCategory]}」情有独钟（已知时估值 +20%）
+                </p>
+              ) : null}
+              {p.isHuman ? (
+                <p className="match-favorite">
+                  可用余额 = 初始 300 万 + 赛季累计（保底 150 万）；入场费、线索费、提前竞拍费与成交价都在结算时一次性入账，竞价期间可用余额不受已花费用影响。AI 对手享有场次保底资金，保证竞争强度。
+                </p>
+              ) : null}
+            </motion.article>
+          );
+        })}
+      </section>
+
+      <div className="match-actions">
+        <p className="match-note">
+          盲盒内的全部藏品目前只显示为未揭晓的格子：<b>品类、品质、轮廓、占格与真实价值都是隐藏的</b>。接下来你将经历最多 {MAX_ROUNDS} 回合线索收集——个人线索选购、共享线索公示与珍贵线索拍卖。
+        </p>
+        <button type="button" className="btn btn-primary btn-lg" onClick={() => startCluesFromMatch()}>
+          开始鉴宝 →
+        </button>
+      </div>
+    </motion.main>
+  );
+}

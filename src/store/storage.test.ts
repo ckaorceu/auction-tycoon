@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { HUMAN_ID } from '../engine/constants';
+import { createSeason } from '../engine/season';
+import {
+  SAVE_KEY,
+  SAVE_VERSION,
+  clearSave,
+  createDefaultSave,
+  loadSave,
+  parseSaveString,
+  writeSave,
+  type StorageLike,
+} from './storage';
+import type { SaveData } from './types';
+
+const NOW = 1_800_000_000_000;
+
+class MemoryStorage implements StorageLike {
+  private map = new Map<string, string>();
+  failWrites = false;
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    if (this.failWrites) throw new Error('quota exceeded');
+    this.map.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+}
+
+describe('storage 存档读写与安全恢复', () => {
+  it('空存档 / 非法 JSON / 非对象 JSON 都能安全降级', () => {
+    expect(parseSaveString(null, NOW)).toEqual({ save: null, status: 'empty' });
+    expect(parseSaveString('', NOW)).toEqual({ save: null, status: 'empty' });
+    expect(parseSaveString('{oops', NOW)).toEqual({ save: null, status: 'corrupt' });
+    expect(parseSaveString('"just a string"', NOW)).toEqual({ save: null, status: 'corrupt' });
+    expect(parseSaveString('[1,2,3]', NOW)).toEqual({ save: null, status: 'corrupt' });
+    expect(loadSave(null, NOW)).toEqual({ save: null, status: 'empty' });
+  });
+
+  it('写入后读取：完整往返，赛季与设置保持不变', () => {
+    const storage = new MemoryStorage();
+    const save: SaveData = createDefaultSave(NOW);
+    save.season = createSeason(3, 123456);
+    save.season.players[HUMAN_ID]!.cumulative = 888_000;
+    save.season.players[HUMAN_ID]!.wins = 2;
+    save.settings = { muted: true, reduceMotion: true };
+    save.achievements = { big_win: 111, daily_done: 222 };
+    save.best = { cumulative: 2_000_000, seasonId: 2, achievedAt: 99 };
+    save.phase = 'MENU';
+
+    expect(writeSave(storage, save)).toBe(true);
+    expect(storage.getItem(SAVE_KEY)).not.toBeNull();
+    const loaded = loadSave(storage, NOW + 1);
+    expect(loaded.status).toBe('ok');
+    expect(loaded.save).toEqual(save);
+  });
+
+  it('存储写入抛错（如配额不足）时不崩溃并返回 false；清理存档安全', () => {
+    const storage = new MemoryStorage();
+    storage.failWrites = true;
+    expect(writeSave(storage, createDefaultSave(NOW))).toBe(false);
+    expect(() => clearSave(storage)).not.toThrow();
+    expect(writeSave(null, createDefaultSave(NOW))).toBe(false);
+    expect(() => clearSave(null)).not.toThrow();
+  });
+
+  it('版本不匹配：安全恢复为全新赛季，同时保留成就 / 最高纪录 / 设置 / 每日记录', () => {
+    const raw = {
+      version: SAVE_VERSION + 5,
+      phase: 'FINAL_AUCTION',
+      season: { gamesPlayed: 7, broken: true },
+      game: { box: 'garbage' },
+      achievements: { big_win: 123, clue_collector: 456, fake_id: 999 },
+      best: { cumulative: 9_000_000, seasonId: 4, achievedAt: 12 },
+      settings: { muted: true, reduceMotion: true },
+      daily: { lastDate: '2026-12-26', lastNet: 300_000, bestNet: 500_000, plays: 3 },
+    };
+    const norm = parseSaveString(JSON.stringify(raw), NOW);
+    expect(norm.status).toBe('recovered');
+    const save = norm.save!;
+    expect(save.version).toBe(SAVE_VERSION);
+    expect(save.phase).toBe('MENU');
+    expect(save.game).toBeNull();
+    expect(save.season.gamesPlayed).toBe(0);
+    expect(save.season.players[HUMAN_ID]!.cumulative).toBe(0);
+    expect(save.achievements).toEqual({ big_win: 123, clue_collector: 456 });
+    expect(save.best).toEqual({ cumulative: 9_000_000, seasonId: 4, achievedAt: 12 });
+    expect(save.settings).toEqual({ muted: true, reduceMotion: true });
+    expect(save.daily).toEqual({ lastDate: '2026-12-26', lastNet: 300_000, bestNet: 500_000, plays: 3 });
+  });
+
+  it('字段缺失：补齐默认值并标记为已恢复，不抛异常', () => {
+    const raw = { version: SAVE_VERSION, phase: 'NOT_A_PHASE', season: { players: { you: { cumulative: 420 } } } };
+    const norm = parseSaveString(JSON.stringify(raw), NOW);
+    expect(norm.status).toBe('recovered');
+    const save = norm.save!;
+    expect(save.phase).toBe('MENU');
+    expect(save.season.players[HUMAN_ID]!.cumulative).toBe(420);
+    expect(save.season.players['nangong']!.cumulative).toBe(0);
+    expect(save.season.totalGames).toBe(8);
+    expect(save.settings).toEqual({ muted: false, reduceMotion: false });
+    expect(save.achievements).toEqual({});
+    expect(save.best).toBeNull();
+    expect(save.daily).toEqual({ lastDate: null, lastNet: null, bestNet: null, plays: 0 });
+    expect(save.game).toBeNull();
+  });
+
+  it('阶段与对局不一致时安全回退：缺对局的 FINAL_AUCTION 回到大厅，坏盲盒丢弃对局', () => {
+    const base = createDefaultSave(NOW);
+    const noGame = parseSaveString(JSON.stringify({ ...base, phase: 'FINAL_AUCTION', game: null }), NOW);
+    expect(noGame.status).toBe('recovered');
+    expect(noGame.save!.phase).toBe('MENU');
+    expect(noGame.save!.game).toBeNull();
+
+    const badBox = parseSaveString(
+      JSON.stringify({
+        ...base,
+        phase: 'CLUE_PERSONAL',
+        game: { venue: 'nouveau', box: { items: [] }, players: [] },
+      }),
+      NOW,
+    );
+    expect(badBox.status).toBe('recovered');
+    expect(badBox.save!.phase).toBe('MENU');
+    expect(badBox.save!.game).toBeNull();
+
+    const badPhase = parseSaveString(JSON.stringify({ ...base, phase: 'CLUE_AUCTION', game: null }), NOW);
+    expect(badPhase.save!.phase).toBe('MENU');
+  });
+});

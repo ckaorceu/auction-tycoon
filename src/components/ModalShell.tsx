@@ -1,15 +1,16 @@
 import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
+import { PanelIcon, type PanelIconName } from './IndustrialBits';
 
 export interface ModalShellProps {
   title: string;
-  icon?: string;
+  icon?: PanelIconName;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
 }
 
-export function ModalShell({ title, icon, onClose, children, wide = false }: ModalShellProps) {
+export function ModalShell({ title, icon = 'list', onClose, children, wide = false }: ModalShellProps) {
   return (
     <motion.div
       className="modal-backdrop"
@@ -31,10 +32,8 @@ export function ModalShell({ title, icon, onClose, children, wide = false }: Mod
         transition={{ duration: 0.24, ease: 'easeOut' }}
       >
         <header className="modal-head">
-          <h2>
-            {icon ? <span className="modal-icon">{icon}</span> : null}
-            {title}
-          </h2>
+          <span className="modal-icon" aria-hidden="true"><PanelIcon name={icon} size={17} /></span>
+          <h2>{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭弹窗">
             ✕
           </button>

@@ -47,7 +47,7 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
     <div className="record-knowledge">
       {earlyOwn ? (
         <div className="record-row record-row-box">
-          <span className="record-id">⚡ 抢拍附赠私线索</span>
+          <span className="record-id">抢拍附赠私线索</span>
           <span className="record-text-full">{earlyOwn.text}</span>
         </div>
       ) : null}
@@ -101,7 +101,7 @@ function ClueRecordModal() {
   const timeline = game.log.filter((l) => l.kind === 'clue' || l.kind === 'early');
   const journal = game.clueJournal?.[myId] ?? [];
   return (
-    <ModalShell title="线索记录" icon="📜" onClose={close} wide>
+    <ModalShell title="线索记录" icon="clue" onClose={close} wide>
       <section className="record-section">
         <h3>我的线索档案</h3>
         <div className="record-est-summary">
@@ -163,15 +163,15 @@ function AchievementsModal() {
   const achievements = useGameStore((s) => s.achievements);
   const unlockedCount = ACHIEVEMENT_DEFS.filter((a) => achievements[a.id] !== undefined).length;
   return (
-    <ModalShell title={`成就陈列室 · ${unlockedCount} / ${ACHIEVEMENT_DEFS.length}`} icon="🏆" onClose={close} wide>
+    <ModalShell title={`成就陈列室 · ${unlockedCount} / ${ACHIEVEMENT_DEFS.length}`} icon="trophy" onClose={close} wide>
       <div className="achievement-grid">
-        {ACHIEVEMENT_DEFS.map((def) => {
+        {ACHIEVEMENT_DEFS.map((def, index) => {
           const ts = achievements[def.id];
           const unlocked = ts !== undefined;
           return (
             <div key={def.id} className={`achievement-card${unlocked ? ' is-unlocked' : ''}`}>
               <span className="achievement-medal" aria-hidden="true">
-                {def.icon}
+                {String(index + 1).padStart(2, '0')}
               </span>
               <div className="achievement-main">
                 <b>{def.name}</b>
@@ -194,7 +194,7 @@ function AchievementsModal() {
 
 function RulesModal() {
   return (
-    <ModalShell title="玩法说明" icon="📖" onClose={close} wide>
+    <ModalShell title="玩法说明" icon="book" onClose={close} wide>
       <details className="ic-quickstart">
         <summary>新手 3 步速览（第一次玩先看这里）</summary>
         <ol>
@@ -227,7 +227,7 @@ function RulesModal() {
             <li><b>交叉精算</b>：买前卡片展示官方线索名与星级、带 <code>?</code> 的预览说明（不泄露目标编号）；买下后写入「线索记录」并参与估值区间计算。若某品质件数为 1 且其品质总账已知，该唯一藏品的精确价值即被锁定。</li>
           </ul>
           <details className="clue-catalog-details">
-            <summary>📖 查阅完整官方线索名录（标题 · 星级 · 含义）</summary>
+            <summary>查阅完整官方线索名录（标题 · 星级 · 含义）</summary>
             <div className="clue-ref-groups">
               {CLUE_REFERENCE_GROUPS.map((g) => (
                 <div key={g.group} className="clue-ref-group">
@@ -308,7 +308,7 @@ function RulesModal() {
 function ConfirmResetModal() {
   const resetSave = useGameStore((s) => s.resetSave);
   return (
-    <ModalShell title="重置存档" icon="⚠️" onClose={close}>
+    <ModalShell title="重置存档" icon="alert" onClose={close}>
       <p className="confirm-text">
         重置后将清空：当前赛季的进度与累计硬币、历史最高累计硬币、已解锁成就、每日签到记录、每日挑战记录与进行中的对局。此操作不可撤销。
       </p>

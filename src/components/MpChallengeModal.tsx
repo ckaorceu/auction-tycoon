@@ -71,7 +71,7 @@ export function MpChallengeModal() {
   };
 
   return (
-    <ModalShell title="轻联机挑战榜 · 同盲盒比分赛" icon="🏆" onClose={close} wide>
+    <ModalShell title="轻联机挑战榜 · 同盲盒比分赛" icon="trophy" onClose={close} wide>
       <div className="mp-modal">
         <div className="mp-ch-head">
           <div>

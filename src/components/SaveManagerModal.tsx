@@ -102,7 +102,7 @@ export function SaveManagerModal() {
   }
 
   return (
-    <ModalShell title="存档保存与管理" icon="💾" onClose={closeModal} wide>
+    <ModalShell title="存档保存与管理" icon="save" onClose={closeModal} wide>
       <section className="save-auto-card" aria-label="当前进度与自动存档">
         <div className="save-auto-main">
           <div className="save-section-title">

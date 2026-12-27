@@ -21,7 +21,7 @@ export function MpMatchQueueModal() {
   const pct = Math.min(100, Math.round((elapsedMs / 8000) * 100));
 
   return (
-    <ModalShell title="正在匹配对手…" icon="📡" onClose={() => void mpController.cancelQuickMatch()}>
+    <ModalShell title="正在匹配对手…" icon="radar" onClose={() => void mpController.cancelQuickMatch()}>
       <div className="mp-queue-box">
         <div className="mp-radar" aria-hidden="true">
           <span className="mp-radar-core">{VENUES[queue.venue].name.slice(0, 1)}</span>

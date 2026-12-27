@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ClueGrade, ClueKind } from '../engine/types';
 
 /** 金币硬币图标（纯内联 SVG，零外链） */
@@ -9,6 +10,104 @@ export function CoinIcon({ size = 15 }: { size?: number }) {
       <text x="10" y="13.2" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#6b4100">
         ¥
       </text>
+    </svg>
+  );
+}
+
+
+/** 弹窗标题栏用的几何线框图标（绝区零工业风，替代彩色 emoji） */
+export type PanelIconName =
+  | 'calendar'
+  | 'settings'
+  | 'book'
+  | 'trophy'
+  | 'save'
+  | 'globe'
+  | 'bolt'
+  | 'radar'
+  | 'upload'
+  | 'clue'
+  | 'mask'
+  | 'search'
+  | 'list'
+  | 'chart'
+  | 'alert';
+
+const PANEL_ICON_BODY: Record<PanelIconName, ReactNode> = {
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" />
+      <path d="M3 10h18M8 3v4M16 3v4M7 14h3M14 14h3M7 18h3M14 18h3" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3.4" />
+      <path d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22M4.9 4.9l2.3 2.3M16.8 16.8l2.3 2.3M19.1 4.9l-2.3 2.3M7.2 16.8l-2.3 2.3" />
+    </>
+  ),
+  book: (
+    <>
+      <path d="M4 4h6.5A2.5 2.5 0 0 1 13 6.5V20a2 2 0 0 0-2-2H4zM20 4h-6.5A2.5 2.5 0 0 0 11 6.5V20a2 2 0 0 1 2-2h7z" />
+    </>
+  ),
+  trophy: (
+    <>
+      <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4a4 4 0 0 0 4 4M16 6h4a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6v4H9z" />
+    </>
+  ),
+  save: (
+    <>
+      <path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c3.2 3.4 3.2 14.6 0 18M12 3c-3.2 3.4-3.2 14.6 0 18" />
+    </>
+  ),
+  bolt: <path d="M13 2 5 14h6l-1 8 8-12h-6z" />,
+  radar: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.6" />
+      <path d="M12 12l6.4-6.4" />
+    </>
+  ),
+  upload: <path d="M12 17V4M7 9l5-5 5 5M4 19h16" />,
+  clue: <path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4" />,
+  mask: (
+    <>
+      <path d="M3 6h18v5.5a6.5 6.5 0 0 1-6.5 6.5h-5A6.5 6.5 0 0 1 3 11.5z" />
+      <path d="M7.8 11h.1M16.1 11h.1M9 15.2c2 1.3 4 1.3 6 0" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M16 16l5 5" />
+    </>
+  ),
+  list: <path d="M4 6h16M4 12h16M4 18h16M4 6h.1M4 12h.1M4 18h.1" />,
+  chart: <path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-7" />,
+  alert: <path d="M12 3 2 20h20zM12 9v5M12 17h.1" />,
+};
+
+export function PanelIcon({ name, size = 16 }: { name: PanelIconName; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+      aria-hidden="true"
+    >
+      {PANEL_ICON_BODY[name]}
     </svg>
   );
 }

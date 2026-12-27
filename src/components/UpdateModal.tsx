@@ -13,7 +13,7 @@ export function UpdateModal() {
   };
 
   return (
-    <ModalShell title="发现新版本" icon="⬆" onClose={close}>
+    <ModalShell title="发现新版本" icon="upload" onClose={close}>
       <div className="upd-card">
         <div className="upd-version-row">
           <span>当前 <b>v{current?.versionName ?? '—'}</b>（{current?.versionCode ?? '—'}）</span>

@@ -31,7 +31,7 @@ export function MpQuickMatchModal() {
   };
 
   return (
-    <ModalShell title="快速匹配 · 真人自动成团" icon="⚡" onClose={() => useMpUiStore.getState().setQuickMatchOpen(false)}>
+    <ModalShell title="快速匹配 · 真人自动成团" icon="bolt" onClose={() => useMpUiStore.getState().setQuickMatchOpen(false)}>
       <div className="mp-modal">
         <div className="mp-banner is-online">
           <b>无需房间码，自动寻找同时在线的对手</b>

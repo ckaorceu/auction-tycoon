@@ -74,7 +74,7 @@ export function ValuationPanel() {
 
       {compact ? (
         <button type="button" className="btn btn-sm val-detail-btn" onClick={() => openModal('valDetail')}>
-          🔍 {bkGroups > 0 ? `明细（${itemWithClues}件 · ${bkGroups}组账簿）` : `各藏品明细（${itemWithClues} 件有线索）`} →
+          {bkGroups > 0 ? `明细（${itemWithClues}件 · ${bkGroups}组账簿）` : `各藏品明细（${itemWithClues} 件有线索）`} →
         </button>
       ) : (
         <ValItemsList />

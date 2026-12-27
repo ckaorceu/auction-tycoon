@@ -8,7 +8,7 @@ import { ValItemsList } from './ValItemsList';
 /** 左侧头像轨「···」打开的竞拍席完整详情弹窗 */
 export function PlayersModal() {
   return (
-    <ModalShell title="竞拍席 · 各方资产与出价状态" icon="🎭" onClose={close} wide>
+    <ModalShell title="竞拍席 · 各方资产与出价状态" icon="mask" onClose={close} wide>
       <PlayersPanel forceFull />
     </ModalShell>
   );
@@ -21,7 +21,7 @@ function close(): void {
 /** 单品估值明细弹窗（横屏主界面只保留估值区间摘要，明细与全仓账簿情报收纳到这里） */
 export function ValDetailModal() {
   return (
-    <ModalShell title="各藏品估价与全仓账簿明细" icon="🔍" onClose={close} wide>
+    <ModalShell title="各藏品估价与全仓账簿明细" icon="search" onClose={close} wide>
       <ValItemsList />
     </ModalShell>
   );
@@ -32,7 +32,7 @@ export function LogDetailModal() {
   const game = useGameStore((s) => s.game);
   const log = game?.log ?? [];
   return (
-    <ModalShell title={`竞价日志（共 ${log.length} 条）`} icon="📋" onClose={close} wide>
+    <ModalShell title={`竞价日志（共 ${log.length} 条）`} icon="list" onClose={close} wide>
       <div className="log-list log-list-modal" role="log">
         {log.map((entry) => (
           <div key={entry.id} className={`log-line log-${entry.kind}`}>
@@ -52,7 +52,7 @@ export function SettleDetailModal() {
   const res = game.settlement;
   const myId = game.selfId ?? HUMAN_ID;
   return (
-    <ModalShell title="本局收支逐项明细" icon="📊" onClose={close} wide>
+    <ModalShell title="本局收支逐项明细" icon="chart" onClose={close} wide>
       <div className="table-wrap settle-full-wrap">
         <table className="settle-table settle-table-full">
           <thead>

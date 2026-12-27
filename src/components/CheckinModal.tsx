@@ -28,7 +28,7 @@ export function CheckinModal() {
   else if (!gate.ok) buttonLabel = checkedToday ? '今日已签到 ✓' : '暂不可签到';
 
   return (
-    <ModalShell title="每日签到" icon="📅" onClose={closeModal} wide>
+    <ModalShell title="每日签到" icon="calendar" onClose={closeModal} wide>
       <div className="checkin-summary">
         <div className="checkin-stat">
           <span>连续签到</span>
@@ -53,7 +53,7 @@ export function CheckinModal() {
           <div key={c.day} className={`checkin-day is-${c.status}${c.day === 7 ? ' is-big' : ''}`}>
             <span className="checkin-day-label">第 {c.day} 天</span>
             <span className="checkin-coin" aria-hidden="true">
-              {c.status === 'claimed' ? '✓' : c.day === 7 ? '👑' : '🪙'}
+              {c.status === 'claimed' ? '✓' : c.day === 7 ? '★' : '¥'}
             </span>
             <b className="checkin-reward">{fmtMoney(c.reward)}</b>
             <small className="checkin-status">

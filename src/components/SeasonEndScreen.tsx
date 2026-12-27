@@ -7,7 +7,7 @@ import { fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 import { UnlockBanner } from './UnlockBanner';
 
-const MEDALS = ['🥇', '🥈', '🥉', '4'];
+const MEDALS = ['1', '2', '3', '4'];
 
 /** 赛季结算（8 局后按累计硬币排名）/ 每日挑战结算 */
 export function SeasonEndScreen() {
@@ -70,13 +70,13 @@ export function SeasonEndScreen() {
             <b>{game.settlement?.winnerId === HUMAN_ID ? '是' : '否'}</b>
           </div>
         </section>
-        {isBestToday && daily.plays > 1 ? <p className="season-best-note">🎉 刷新了今日最佳净收益！</p> : null}
+        {isBestToday && daily.plays > 1 ? <p className="season-best-note">刷新了今日最佳净收益！</p> : null}
 
         <UnlockBanner ids={pendingUnlocks} />
 
         <div className="season-actions">
           <button type="button" className="btn btn-ghost" onClick={() => openModal('achievements')}>
-            🏆 成就 {unlockedCount} / {ACHIEVEMENT_DEFS.length}
+            成就 {unlockedCount} / {ACHIEVEMENT_DEFS.length}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => backToMenu()}>
             返回大厅
@@ -121,7 +121,7 @@ export function SeasonEndScreen() {
           SEASON {season.seasonId} · 8 局赛季结算 · 对局种子 #{fmtSeed(season.seasonSeed)}
         </p>
         <h1>
-          {humanRank === 1 ? '🏆 你夺得了赛季冠军' : `${championName} 夺得赛季冠军`}
+          {humanRank === 1 ? '你夺得了赛季冠军' : `${championName} 夺得赛季冠军`}
           <span className={`season-net ${human.cumulative > 0 ? 'pos' : human.cumulative < 0 ? 'neg' : ''}`}>
             {fmtSigned(human.cumulative)}
           </span>
@@ -228,7 +228,7 @@ export function SeasonEndScreen() {
 
       <div className="season-actions">
         <button type="button" className="btn btn-ghost" onClick={() => openModal('achievements')}>
-          🏆 查看成就
+          查看成就
         </button>
         <button type="button" className="btn btn-primary btn-lg" onClick={() => startNewSeason()}>
           开启第 {season.seasonId + 1} 赛季 →

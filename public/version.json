@@ -1,11 +1,11 @@
 {
-  "versionName": "1.7.4",
-  "versionCode": 12,
+  "versionName": "1.8.0",
+  "versionCode": 13,
   "minSdk": 24,
   "apkUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "0e88cf3e9a1e7e8e8ac4ceeae1f23806bdc8a2420375a8a1e8c971c972a54fea",
-  "size": 7065697,
-  "notes": "v1.7.4 安卓应用内更新可靠性修复：\n- 修复 Android 7/8 设备点击「检查更新」一直停在「检查中…」的问题（原生读取安装版本号改用兼容 API）\n- 检查更新加入读取当前版本与拉取清单超时保护，网络挂起或异常时不再无限等待\n- 设置页直接提示具体失败原因，下载中不会重复检查，避免更新弹窗进度被重置\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "8c0d9af5f3887d57b28a7e6b14c0539ce5deb909ff01c57cb016863fdab16cea",
+  "size": 7070728,
+  "notes": "v1.8.0 绝区零风格界面统一：\n- 全局底色与所有页面切换为冷黑金属色，移除旧暖棕金渐变\n- 全部弹窗换装：浅银金属斜纹标题栏 + 荧光黄绿斜切块 + 深黑内屏，方角硬边控件\n- 15 种自绘几何线框图标替换彩色 emoji，成就奖章与赛季奖牌改为编号\n- 大厅场次卡、匹配阵容卡、赛季/每日结算卡与底部 Dock 统一金属冷灰 + 黄绿高亮\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2026-12-27"
 }

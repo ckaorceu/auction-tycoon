@@ -36,7 +36,7 @@ export function OnlineAuthModal() {
   };
 
   return (
-    <ModalShell title="联机房间 · 真人 4 人同场竞拍" icon="🌐" onClose={close} wide>
+    <ModalShell title="联机房间 · 真人 4 人同场竞拍" icon="globe" onClose={close} wide>
       <div className="mp-modal">
         {serverMode === 'supabase' ? (
           <div className="mp-banner is-online">

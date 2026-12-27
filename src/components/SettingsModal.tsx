@@ -30,7 +30,7 @@ export function SettingsModal() {
   };
 
   return (
-    <ModalShell title="设置与辅助功能" icon="⚙" onClose={closeModal}>
+    <ModalShell title="设置与辅助功能" icon="settings" onClose={closeModal}>
       <div className="settings-list">
         <div className="setting-row">
           <div>

@@ -80,7 +80,7 @@ export function CluePersonalPanel() {
 
       {!hintDismissed && game.round === 1 && !boughtId ? (
         <div className="ic-first-hint" role="note">
-          <span>💡 未定位编号在箱下停靠，买到轮廓线索后展开进网格</span>
+          <span><b className="hint-tag">TIP</b> 未定位编号在箱下停靠，买到轮廓线索后展开进网格</span>
           <button type="button" aria-label="关闭新手提示" title="不再显示" onClick={dismissHint}>×</button>
         </div>
       ) : null}

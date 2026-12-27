@@ -54,6 +54,17 @@ import {
   VENUES,
 } from '../engine/constants';
 import { performCheckin } from '../engine/checkin';
+import { AGENTS, normalizeAgentSkill, skillForMode, type AgentSkillId } from '../engine/agents';
+import { dexCount, normalizeDex, recordDex, type DexState } from '../engine/dex';
+import {
+  applyGameToTasks,
+  claimTaskReward,
+  claimableCount,
+  normalizeTaskState,
+  rollTasks,
+  type TaskId,
+  type TaskState,
+} from '../engine/tasks';
 import type { CheckinState } from '../engine/checkin';
 import { dailySeed, dateKey, deriveRng, deriveSeed, freshSeed } from '../engine/rng';
 import {
@@ -150,6 +161,15 @@ export { exportFileName };
  *  状态与接口
  * ============================================================ */
 
+/** 对局内快捷表情气泡（仅本地 UI 展示，不写入存档、不联机广播） */
+export interface ActiveEmote {
+  seq: number;
+  playerId: PlayerId;
+  name: string;
+  text: string;
+  isHuman: boolean;
+}
+
 export interface GameStoreState {
   hydrated: boolean;
   phase: Phase;
@@ -163,6 +183,15 @@ export interface GameStoreState {
   checkin: CheckinState;
   /** 手动槽位外部存储修订号：用于通知存档弹窗重新读取槽位摘要 */
   slotRevision: number;
+  /** 藏品图鉴收录（跨赛季保留） */
+  dex: DexState;
+  /** 每日拍卖任务进度与领取状态 */
+  tasks: TaskState;
+  /** 常驻代理人授权（仅下局单机赛季生效） */
+  agentSkill: AgentSkillId;
+  /** 最近一条对局表情气泡（本地展示） */
+  emote: ActiveEmote | null;
+  emoteSeq: number;
   /** 最近结算 / 赛季结算新解锁、尚未展示给玩家的成就 */
   pendingUnlocks: string[];
   modal: ModalKind;
@@ -221,6 +250,12 @@ export interface GameStoreActions {
   backToMenu(): void;
   /** 每日签到：仅在 MENU 阶段发放奖励到赛季累计，todayStr 可注入用于测试 */
   checkInNow(todayStr?: string): boolean;
+  /** 领取已完成每日任务奖励（计入赛季累计硬币） */
+  claimTask(id: TaskId): boolean;
+  /** 切换常驻代理人授权（仅下局单机赛季生效） */
+  setAgentSkill(id: AgentSkillId): void;
+  /** 发送对局快捷表情气泡（本地展示） */
+  sendEmote(text: string): void;
   /** 把当前进度写入指定手动存档位 */
   saveToSlot(slot: ManualSlot, storage?: StorageLike | null): boolean;
   /** 读取指定手动存档位并完整恢复（关闭弹窗并立即写入自动存档） */
@@ -396,8 +431,10 @@ function createGameState(params: {
   gameNumber: number;
   totalGames: number;
   seasonPlayers: Record<PlayerId, SeasonPlayer>;
+  agentSkill?: AgentSkillId;
 }): BuiltGame {
   const { mode, venue, seed, gameNumber, totalGames, seasonPlayers } = params;
+  const resolvedSkill = skillForMode(mode, params.agentSkill ?? 'none');
   const venueDef = VENUES[venue];
   const box: BlindBox = generateBlindBox(venue, seed);
   const lineup: PersonaId[] = pickAiLineup(seed);
@@ -406,12 +443,19 @@ function createGameState(params: {
   for (const p of players) {
     p.spend = { ...p.spend, entry: venueDef.entryFee };
     p.coins = Math.max(0, p.coins - venueDef.entryFee);
+    if (p.isHuman && resolvedSkill === 'pelois') p.freeClueCredits = 3;
   }
   const knowledge: Record<PlayerId, Knowledge> = {};
   const boxKnowledge: Record<PlayerId, BoxKnowledge> = {};
   for (const p of players) {
     knowledge[p.id] = {};
     boxKnowledge[p.id] = {};
+  }
+  let kafkaZCount: number | null = null;
+  if (resolvedSkill === 'kafka') {
+    kafkaZCount = box.items.filter((it) => it.quality === 'Z').length;
+    const me = players.find((p) => p.isHuman);
+    if (me) boxKnowledge[me.id] = { qualityStats: { Z: { count: kafkaZCount } } };
   }
 
   let game: PersistedGame = {
@@ -439,6 +483,7 @@ function createGameState(params: {
     settlement: null,
     startedAt: Date.now(),
     recorded: false,
+    agentSkill: resolvedSkill,
   };
 
   const title = mode === 'daily' ? '每日挑战' : `第 ${gameNumber}/${totalGames} 局`;
@@ -457,7 +502,14 @@ function createGameState(params: {
     'system',
     `本局对手：${lineup.map((id) => `${PERSONAS[id].typeLabel}·${PERSONAS[id].name}`).join('、')}；对局种子 #${fmtSeed(seed)}`,
   );
-  return { game: refreshEstRange(game, HUMAN_ID, true), phase: 'MATCH' };
+  if (resolvedSkill === 'wanzhou') {
+    game = pushLog(game, 'system', '【挽昼 · 高阶线索】个人线索选购只会刷新 4★ 及以上线索');
+  } else if (resolvedSkill === 'kafka') {
+    game = pushLog(game, 'system', `【卡芙卡 · Z级检测】本局 Z 级藏品共 ${kafkaZCount ?? 0} 件，已写入全仓账簿`);
+  } else if (resolvedSkill === 'pelois') {
+    game = pushLog(game, 'system', '【佩洛伊斯 · 免费线索】本局前 3 次个人线索购买不扣硬币');
+  }
+  return { game: refreshEstRange(game, players.find((p) => p.isHuman)?.id ?? HUMAN_ID, true), phase: 'MATCH' };
 }
 
 /** 进入某回合的「个人线索选购」：AI 先买，再为玩家抽取 3 条候选 */
@@ -521,6 +573,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
   const offers: ClueOffer[] = human
     ? drawPersonalOffers(g.pool, g.knowledge[human.id] ?? {}, g.venue, deriveRng(g.seed, 'human-offers', round), 3, {
         boxKnowledge: g.boxKnowledge?.[human.id],
+        minStars: g.agentSkill === 'wanzhou' ? 4 : 0,
       })
     : [];
   g = { ...g, round, personal: { offers, boughtOfferId: null }, shared: null, clueAuction: null };
@@ -728,6 +781,18 @@ function afterFinalAction(input: PersistedGame): BuiltGame {
  *  Store
  * ============================================================ */
 
+const AI_EMOTE_REPLIES = ['好眼力。', '再加一口？', '稳住，别急。', '这价有点高了。', '有意思。', '我可不一定跟。'];
+let emoteClearTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleEmoteClear(seq: number, ms: number): void {
+  if (typeof window === 'undefined') return;
+  if (emoteClearTimer !== null) clearTimeout(emoteClearTimer);
+  emoteClearTimer = setTimeout(() => {
+    emoteClearTimer = null;
+    const st = useGameStore.getState();
+    if (st.emote?.seq === seq) useGameStore.setState({ emote: null });
+  }, ms);
+}
+
 function buildInitialState(): GameStoreState {
   const now = Date.now();
   const fresh = createDefaultSave(now);
@@ -741,6 +806,11 @@ function buildInitialState(): GameStoreState {
     best: null,
     settings: fresh.settings,
     checkin: fresh.checkin,
+    dex: fresh.dex,
+    tasks: fresh.tasks,
+    agentSkill: fresh.agentSkill,
+    emote: null,
+    emoteSeq: 0,
     slotRevision: 0,
     pendingUnlocks: [],
     modal: null,
@@ -801,6 +871,11 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       best: src.best,
       settings: src.settings,
       checkin: src.checkin,
+      dex: normalizeDex(src.dex),
+      tasks: rollTasks(normalizeTaskState(src.tasks, dateKey(new Date(now))), dateKey(new Date(now))),
+      agentSkill: normalizeAgentSkill(src.agentSkill),
+      emote: null,
+      emoteSeq: 0,
       pendingUnlocks: [],
       modal: null,
       clueTimerPausedLeft: null,
@@ -813,6 +888,11 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   openModal(kind) {
     const s = get();
     const now = Date.now();
+    if (kind === 'tasks') {
+      const today = dateKey(new Date(now));
+      const rolled = rollTasks(normalizeTaskState(s.tasks, today), today);
+      if (rolled !== s.tasks) set({ tasks: rolled, today });
+    }
     if (!s.onlineActive && !s.challengeActive && s.game) {
       let g = s.game;
       const nextPatch: Partial<Pick<GameStoreState, 'clueTimerPausedLeft' | 'turnTimerPausedLeft'>> = {};
@@ -894,6 +974,40 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     set((s) => ({ settings: { ...s.settings, reduceMotion: reduce } }));
   },
 
+  setAgentSkill(id) {
+    const next = normalizeAgentSkill(id);
+    set({ agentSkill: next });
+    const def = AGENTS[next];
+    get().toast(
+      next === 'none' ? '已切回标准竞拍规则' : `已启用代理人授权：${def.name} · ${def.skillName}（下局单机赛季生效）`,
+      'gold',
+    );
+    playSound('click');
+  },
+
+  sendEmote(text) {
+    const clean = text.trim().slice(0, 20);
+    const s = get();
+    const g = s.game;
+    if (!clean || !g) return;
+    const human = g.players.find((p) => p.isHuman);
+    if (!human) return;
+    const seq = s.emoteSeq + 1;
+    set({ emote: { seq, playerId: human.id, name: '你', text: clean, isHuman: true }, emoteSeq: seq });
+    scheduleEmoteClear(seq, 2200);
+    const ais = g.players.filter((p) => !p.isHuman);
+    if (ais.length === 0 || Math.random() > 0.45) return;
+    const ai = ais[Math.floor(Math.random() * ais.length)]!;
+    const reply = AI_EMOTE_REPLIES[Math.floor(Math.random() * AI_EMOTE_REPLIES.length)]!;
+    setTimeout(() => {
+      const cur = get();
+      if (!cur.game || cur.game.startedAt !== g.startedAt) return;
+      const nseq = cur.emoteSeq + 1;
+      set({ emote: { seq: nseq, playerId: ai.id, name: ai.name, text: reply, isHuman: false }, emoteSeq: nseq });
+      scheduleEmoteClear(nseq, 2400);
+    }, 700);
+  },
+
   resetSave() {
     const now = Date.now();
     clearSave(getBrowserStorage());
@@ -906,13 +1020,17 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       achievements: {},
       best: null,
       checkin: fresh.checkin,
+      dex: fresh.dex,
+      tasks: fresh.tasks,
+      agentSkill: 'none',
+      emote: null,
       pendingUnlocks: [],
       modal: null,
       toasts: [],
       today: dateKey(new Date(now)),
       settings: s.settings,
     }));
-    get().toast('存档已重置：赛季、成就与最高纪录已清空', 'info');
+    get().toast('存档已重置：赛季、成就、图鉴、任务与最高纪录已清空', 'info');
   },
 
   /* ------------------------------ 入场 ------------------------------ */
@@ -952,6 +1070,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       gameNumber,
       totalGames: season.totalGames,
       seasonPlayers: season.players,
+      agentSkill: s.agentSkill,
     });
     set({ ...built, season, pendingUnlocks: [], modal: null, toastSeq: s.toastSeq });
     playSound('click');
@@ -998,7 +1117,9 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (!offer) return;
     const human = g.players.find((p) => p.isHuman);
     if (!human) return;
-    if (human.coins < offer.price) {
+    const freeLeftBefore = g.agentSkill === 'pelois' ? Math.max(0, human.freeClueCredits ?? 0) : 0;
+    const isFree = freeLeftBefore > 0;
+    if (!isFree && human.coins < offer.price) {
       s.toast('余额不足，无法购买该线索', 'danger');
       playSound('lose');
       return;
@@ -1011,18 +1132,24 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         x.id === human.id
           ? {
               ...x,
-              coins: Math.max(0, x.coins - offer.price),
-              spend: { ...x.spend, personalClue: x.spend.personalClue + offer.price },
+              coins: isFree ? x.coins : Math.max(0, x.coins - offer.price),
+              spend: isFree ? x.spend : { ...x.spend, personalClue: x.spend.personalClue + offer.price },
               cluesAcquired: x.cluesAcquired + 1,
+              ...(x.freeClueCredits !== undefined
+                ? { freeClueCredits: isFree ? Math.max(0, x.freeClueCredits - 1) : x.freeClueCredits }
+                : {}),
             }
           : x,
       ),
     );
     g = { ...applyLearning(g, human.id, fact.id), personal: { ...g.personal, boughtOfferId: offer.id } };
+    const buyNote = isFree
+      ? `佩洛伊斯 · 免费线索，剩余 ${freeLeftBefore - 1} 次`
+      : `花费 ${fmtMoney(offer.price)}`;
     g = pushLog(
       g,
       'clue',
-      `你 购入${logClueOfferLine(offer)}线索（花费 ${fmtMoney(offer.price)}）：${clueTextForFact(g.box, fact)}`,
+      `你 购入${logClueOfferLine(offer)}线索（${buyNote}）：${clueTextForFact(g.box, fact)}`,
     );
     set({ game: refreshEstRange(g, HUMAN_ID) });
     playSound('clueFlip');
@@ -1551,6 +1678,17 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     });
     const merged = mergeAchievements(s.achievements, candidateIds, now);
 
+    // 藏品图鉴收录（揭晓全箱首次计入）+ 每日拍卖任务进度
+    const todayKey = dateKey(new Date(now));
+    const dexRes = recordDex(normalizeDex(s.dex), g.box.items, now);
+    const tasksBefore = rollTasks(normalizeTaskState(s.tasks, todayKey), todayKey);
+    const tasksNext = applyGameToTasks(tasksBefore, {
+      today: todayKey,
+      cluesAcquired: Math.max(0, human.cluesAcquired),
+      bidsUsed: fa?.bidsUsed[human.id] ?? 0,
+      won: winnerId === human.id,
+    });
+
     let season: SeasonState = s.season;
     let daily = s.daily;
     let best = s.best;
@@ -1585,9 +1723,18 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       best,
       achievements: merged.next,
       pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
+      dex: dexRes.dex,
+      tasks: tasksNext,
+      today: todayKey,
       modal: null,
     });
 
+    if (dexRes.added > 0) {
+      s.toast(`图鉴新收录 ${dexRes.added} 件藏品（累计已收录 ${dexCount(dexRes.dex)} 件）`, 'gold');
+    }
+    if (claimableCount(tasksNext) > claimableCount(tasksBefore)) {
+      s.toast('每日拍卖任务有奖励可领取（大厅 → 任务）', 'info');
+    }
     if (humanRow.net > 0) playSound('coin');
     else if (humanRow.net < 0) playSound('lose');
     else playSound('click');
@@ -1688,6 +1835,34 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     return true;
   },
 
+  /* ------------------------------ 每日拍卖任务 ------------------------------ */
+
+  claimTask(id) {
+    const s = get();
+    if (s.onlineActive || s.challengeActive) return false;
+    if (s.phase !== 'MENU' && s.phase !== 'SETTLEMENT' && s.phase !== 'SEASON_END') {
+      s.toast('对局进行中暂不可领取任务奖励，请在结算或回到大厅后领取', 'info');
+      return false;
+    }
+    const today = dateKey(new Date());
+    const rolled = rollTasks(normalizeTaskState(s.tasks, today), today);
+    const res = claimTaskReward(rolled, id);
+    if (!res) return false;
+    const players = { ...s.season.players };
+    const human = players[HUMAN_ID];
+    if (human) players[HUMAN_ID] = { ...human, cumulative: human.cumulative + res.def.reward };
+    const season = { ...s.season, players };
+    const cum = players[HUMAN_ID]?.cumulative ?? 0;
+    let best = s.best;
+    if (cum > 0 && (!best || cum > best.cumulative)) {
+      best = { cumulative: cum, seasonId: season.seasonId, achievedAt: Date.now() };
+    }
+    set({ tasks: res.state, season, best, today });
+    playSound('coin');
+    s.toast(`任务完成：${res.def.title}，${fmtMoney(res.def.reward)} 已计入赛季累计`, 'gold');
+    return true;
+  },
+
   /* ------------------------------ 多槽位存档与导入导出 ------------------------------ */
 
   saveToSlot(slot, storage = getBrowserStorage()) {
@@ -1780,6 +1955,9 @@ export function buildSave(state: GameStoreState, now: number): SaveData {
     best: state.best,
     settings: state.settings,
     checkin: state.checkin,
+    dex: state.dex,
+    tasks: state.tasks,
+    agentSkill: state.agentSkill,
   };
 }
 
@@ -1824,7 +2002,10 @@ useGameStore.subscribe((state, prev) => {
     state.achievements !== prev.achievements ||
     state.best !== prev.best ||
     state.settings !== prev.settings ||
-    state.checkin !== prev.checkin
+    state.checkin !== prev.checkin ||
+    state.dex !== prev.dex ||
+    state.tasks !== prev.tasks ||
+    state.agentSkill !== prev.agentSkill
   ) {
     scheduleSave();
   }

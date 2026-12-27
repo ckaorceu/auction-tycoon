@@ -12,6 +12,18 @@ import { PlayerRail } from './PlayerRail';
 import { RevealPanel } from './RevealPanel';
 import { SettlementPanel } from './SettlementPanel';
 
+/** 对局内快捷表情气泡（本地展示 2 秒左右，不改变布局、不联机广播） */
+function EmoteOverlay() {
+  const emote = useGameStore((s) => s.emote);
+  if (!emote) return null;
+  return (
+    <div key={emote.seq} className={`ic-emote-bubble${emote.isHuman ? ' is-me' : ''}`} role="status" aria-live="polite">
+      <b>{emote.name}</b>
+      <span>{emote.text}</span>
+    </div>
+  );
+}
+
 /** 对局主界面（工业卡匣风）：顶栏 + 左侧席位轨 + 中央金属盲盒舱 + 右侧阶段操作舱 */
 export function GameScreen() {
   const phase = useGameStore((s) => s.phase);
@@ -27,6 +39,7 @@ export function GameScreen() {
       transition={{ duration: 0.2 }}
     >
       <GameTopBar />
+      <EmoteOverlay />
       <div className="ic-game-body">
         <PlayerRail />
         <GridChassis />

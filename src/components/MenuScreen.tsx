@@ -18,8 +18,11 @@ import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { useMpUiStore } from '../online/mpController';
 import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
+import { AGENTS } from '../engine/agents';
+import { DEX_TOTAL, dexCount } from '../engine/dex';
+import { claimableCount } from '../engine/tasks';
 import { Avatar } from './Avatar';
-import { CoinIcon, GavelIcon } from './IndustrialBits';
+import { CoinIcon, GavelIcon, PanelIcon } from './IndustrialBits';
 
 const MEDALLION_RING: Record<VenueId, string> = {
   mass: '#d29a86',
@@ -40,6 +43,9 @@ export function MenuScreen() {
   const achievements = useGameStore((s) => s.achievements);
   const best = useGameStore((s) => s.best);
   const today = useGameStore((s) => s.today);
+  const dex = useGameStore((s) => s.dex);
+  const tasks = useGameStore((s) => s.tasks);
+  const agentSkill = useGameStore((s) => s.agentSkill);
   const startDaily = useGameStore((s) => s.startDaily);
   const selectVenue = useGameStore((s) => s.selectVenue);
   const openModal = useGameStore((s) => s.openModal);
@@ -90,6 +96,34 @@ export function MenuScreen() {
             <b>{fmtCompact(coins)}</b>
             <CoinIcon size={14} />
           </div>
+          <button
+            type="button"
+            className="ic-top-icon-btn"
+            onClick={() => openModal('catalog')}
+            aria-label="藏品图鉴"
+            title={`藏品图鉴 · 已收录 ${dexCount(dex)} / ${DEX_TOTAL}`}
+          >
+            <PanelIcon name="grid" size={15} />
+          </button>
+          <button
+            type="button"
+            className="ic-top-icon-btn"
+            onClick={() => openModal('tasks')}
+            aria-label="每日拍卖任务"
+            title={claimableCount(tasks) > 0 ? `每日拍卖任务 · ${claimableCount(tasks)} 项可领` : '每日拍卖任务'}
+          >
+            <PanelIcon name="check" size={15} />
+            {claimableCount(tasks) > 0 ? <span className="ic-top-dot" aria-hidden="true" /> : null}
+          </button>
+          <button
+            type="button"
+            className={`ic-top-icon-btn${agentSkill !== 'none' ? ' is-active' : ''}`}
+            onClick={() => openModal('agents')}
+            aria-label="代理人授权"
+            title={`代理人授权 · ${AGENTS[agentSkill].name}`}
+          >
+            <PanelIcon name="users" size={15} />
+          </button>
           <button type="button" className="ic-help-btn" onClick={() => openModal('rules')} aria-label="玩法说明" title="玩法说明">?</button>
         </div>
       </header>

@@ -20,6 +20,9 @@ import { CheckinModal } from './CheckinModal';
 import { SaveManagerModal } from './SaveManagerModal';
 import { SettingsModal } from './SettingsModal';
 import { LogDetailModal, PlayersModal, SettleDetailModal, ValDetailModal } from './DetailModals';
+import { CatalogModal } from './CatalogModal';
+import { TasksModal } from './TasksModal';
+import { AgentSelectModal } from './AgentSelectModal';
 
 
 function close(): void {
@@ -292,6 +295,15 @@ function RulesModal() {
           </ul>
         </section>
         <section>
+          <h3>藏品图鉴 · 拍卖任务 · 代理人授权</h3>
+          <ul>
+            <li><b>藏品图鉴</b>：单机赛季与每日挑战的盲盒在「揭晓」时自动收录全箱藏品（首次收录计入收集率，重复出现只累加次数；联机房间与轻联机挑战不计入单机图鉴）。大厅顶栏「图鉴」可查阅全部官方藏品，按品质（C/B/A/S/Z）、品类、收录状态筛选与搜索名称，并展示图鉴平均价值与各品质收录进度；图鉴跨赛季保留，仅重置存档时清空。</li>
+            <li><b>每日拍卖任务</b>：每日 0 点刷新 4 项任务——完成 1 局（2 万）、单局购入 2 条线索（1.5 万）、最终拍卖出价 2 次（1.5 万）、拍得 1 个盲盒（3 万）。每局结算时自动写入进度，完成后在大厅顶栏「任务」领取，奖励直接计入赛季累计硬币；对局进行中需等结算后领取。</li>
+            <li><b>代理人授权</b>：在大厅顶栏「代理」选择一位代理人，仅下一局起在<b>单机赛季</b>生效，可随时更换：<b>挽昼 · 高阶线索</b>（个人线索候选均为 4★ 及以上）、<b>卡芙卡 · Z 级检测</b>（回合 1 开局获知本盒 Z 级藏品总数，含 0 件，写入全仓账簿）、<b>佩洛伊斯 · 免费线索</b>（每局前 3 次个人线索购买不扣硬币）。每日挑战、联机房间与轻联机挑战统一使用标准规则。</li>
+            <li><b>快捷表情</b>：对局顶栏笑脸按钮可发送 6 条快捷喊话，气泡约 2 秒自动消失；AI 对手偶尔会回应，仅本地界面显示、不影响规则与倒计时。</li>
+          </ul>
+        </section>
+        <section>
           <h3>快捷键</h3>
           <p>
             <kbd>空格</kbd> 最低加价 · <kbd>Enter</kbd> 确认出价 · <kbd>P</kbd> 本轮不出价 · <kbd>C</kbd> 线索记录 · <kbd>Esc</kbd> 关闭弹窗。
@@ -346,6 +358,9 @@ export function Modals() {
       {modal === 'logDetail' && <LogDetailModal key="logDetail" />}
       {modal === 'settleDetail' && <SettleDetailModal key="settleDetail" />}
       {modal === 'players' && <PlayersModal key="players" />}
+      {modal === 'catalog' && <CatalogModal key="catalog" />}
+      {modal === 'tasks' && <TasksModal key="tasks" />}
+      {modal === 'agents' && <AgentSelectModal key="agents" />}
     </AnimatePresence>
   );
 }

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BID_CHANCES, CLUE_AUCTION_DURATION_MS, HUMAN_ID, HUMAN_TURN_MS, MAX_ROUNDS, PERSONAL_CLUE_DURATION_MS, PHASE_LABEL, SHARED_CLUE_DURATION_MS, VENUES } from '../engine/constants';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { fmtCompact, fmtMoney } from '../utils/format';
-import { BackArrowIcon, CoinIcon, GavelIcon } from './IndustrialBits';
+import { BackArrowIcon, CoinIcon, GavelIcon, PanelIcon } from './IndustrialBits';
+
+const EMOTE_TEXTS = ['好眼力！', '再加一口？', '稳住，别急', '这价有点高了', '漂亮！', '我可不一定跟'];
 
 const COMPACT_PHASE_LABEL: Record<string, string> = {
   CLUE_PERSONAL: '线索购买',
@@ -27,7 +29,10 @@ export function GameTopBar() {
   const onlineActive = useGameStore((s) => s.onlineActive);
   const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
   const onlineDeadline = useGameStore((s) => s.onlineMeta?.deadline ?? null);
+  const sendEmote = useGameStore((s) => s.sendEmote);
   const [confirmBack, setConfirmBack] = useState(false);
+  const [emoteOpen, setEmoteOpen] = useState(false);
+  const emoteRef = useRef<HTMLDivElement | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const isCluePhase = phase === 'CLUE_PERSONAL' || phase === 'CLUE_SHARED' || phase === 'CLUE_AUCTION';
@@ -47,6 +52,15 @@ export function GameTopBar() {
     const t = setTimeout(() => setConfirmBack(false), 3500);
     return () => clearTimeout(t);
   }, [confirmBack]);
+
+  useEffect(() => {
+    if (!emoteOpen) return;
+    const onDown = (e: PointerEvent): void => {
+      if (emoteRef.current && !emoteRef.current.contains(e.target as Node)) setEmoteOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [emoteOpen]);
 
   if (!game) return null;
   const venue = VENUES[game.venue];
@@ -122,6 +136,36 @@ export function GameTopBar() {
       </div>
 
       <div className="ic-tb-right">
+        <div className="ic-emote-wrap" ref={emoteRef}>
+          <button
+            type="button"
+            className={`ic-tb-icon-btn${emoteOpen ? ' is-on' : ''}`}
+            onClick={() => setEmoteOpen((v) => !v)}
+            aria-label="快捷表情"
+            aria-expanded={emoteOpen}
+            title="发送表情 / 喊话"
+          >
+            <PanelIcon name="smile" size={15} />
+          </button>
+          {emoteOpen ? (
+            <div className="ic-emote-pop" role="menu" aria-label="选择快捷表情">
+              {EMOTE_TEXTS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="menuitem"
+                  className="ic-emote-item"
+                  onClick={() => {
+                    sendEmote(t);
+                    setEmoteOpen(false);
+                  }}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
         <div className="ic-balance-pill" title={`可用硬币 ${fmtMoney(human.coins)} · 本局已扣费用 ${fmtMoney(human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid)} · 剩余出价 ${game.finalAuction ? Math.max(0, (game.finalAuction.bidChances) - (game.finalAuction.bidsUsed[human.id] ?? 0)) : BID_CHANCES} 次`}>
           <span className="ic-balance-lbl">{compact ? '可用' : '可用硬币'}</span>
           <b>{compact ? fmtCompact(human.coins) : fmtMoney(human.coins)}</b>

@@ -31,7 +31,11 @@ export type PanelIconName =
   | 'search'
   | 'list'
   | 'chart'
-  | 'alert';
+  | 'alert'
+  | 'grid'
+  | 'check'
+  | 'users'
+  | 'smile';
 
 const PANEL_ICON_BODY: Record<PanelIconName, ReactNode> = {
   calendar: (
@@ -92,6 +96,29 @@ const PANEL_ICON_BODY: Record<PanelIconName, ReactNode> = {
   list: <path d="M4 6h16M4 12h16M4 18h16M4 6h.1M4 12h.1M4 18h.1" />,
   chart: <path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-7" />,
   alert: <path d="M12 3 2 20h20zM12 9v5M12 17h.1" />,
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" />
+      <rect x="14" y="3" width="7" height="7" />
+      <rect x="3" y="14" width="7" height="7" />
+      <rect x="14" y="14" width="7" height="7" />
+    </>
+  ),
+  check: <path d="M4 12.5l5 5L20 6M4 20h16" />,
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <circle cx="17.5" cy="9" r="2.4" />
+      <path d="M17 14.2a4.8 4.8 0 0 1 4.5 5.8" />
+    </>
+  ),
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 14c1.2 1.5 2.5 2.2 4 2.2s2.8-.7 4-2.2M8.5 9h.1M15.5 9h.1" />
+    </>
+  ),
 };
 
 export function PanelIcon({ name, size = 16 }: { name: PanelIconName; size?: number }) {

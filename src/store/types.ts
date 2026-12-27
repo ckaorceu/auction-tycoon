@@ -1,4 +1,7 @@
 import type { CheckinState } from '../engine/checkin';
+import type { AgentSkillId } from '../engine/agents';
+import type { DexState } from '../engine/dex';
+import type { TaskState } from '../engine/tasks';
 import type {
   BestRecord,
   BoxKnowledge,
@@ -69,6 +72,8 @@ export interface PersistedGame {
   selfId?: PlayerId;
   /** 联机模式：已购入个人线索的预计算展示文本（服务端投影专用，避免下发完整线索事实） */
   onlineBoughtText?: string;
+  /** 本局生效的代理人授权（仅单机赛季；缺省为标准规则） */
+  agentSkill?: AgentSkillId;
 }
 
 export interface SaveData {
@@ -83,6 +88,12 @@ export interface SaveData {
   settings: Settings;
   /** 每日签到状态（跨赛季保留，仅完整重置存档时清空） */
   checkin: CheckinState;
+  /** 藏品图鉴收录（跨赛季保留，仅完整重置存档时清空） */
+  dex: DexState;
+  /** 每日拍卖任务进度（本地日期变更自动重置） */
+  tasks: TaskState;
+  /** 常驻代理人授权（仅下局单机赛季生效） */
+  agentSkill: AgentSkillId;
 }
 
 export type ToastTone = 'info' | 'gold' | 'danger';
@@ -105,6 +116,9 @@ export type ModalKind =
   | 'valDetail'
   | 'logDetail'
   | 'settleDetail'
-  | 'players';
+  | 'players'
+  | 'catalog'
+  | 'tasks'
+  | 'agents';
 
 export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false };

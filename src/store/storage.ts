@@ -1,8 +1,11 @@
 import { sanitizeAchievements } from '../engine/achievements';
 import { defaultCheckin, normalizeCheckin } from '../engine/checkin';
 import { buildFacts } from '../engine/blindbox';
+import { normalizeAgentSkill } from '../engine/agents';
+import { defaultDex, normalizeDex } from '../engine/dex';
+import { defaultTasks, normalizeTaskState } from '../engine/tasks';
 import { CATEGORY_IDS, HUMAN_ID, PERSONA_IDS, QUALITY_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
-import { freshSeed } from '../engine/rng';
+import { dateKey, freshSeed } from '../engine/rng';
 import { createSeason } from '../engine/season';
 import type {
   BestRecord,
@@ -84,6 +87,9 @@ export function createDefaultSave(now: number): SaveData {
     best: null,
     settings: { ...DEFAULT_SETTINGS },
     checkin: defaultCheckin(),
+    dex: defaultDex(),
+    tasks: defaultTasks(dateKey(new Date(now))),
+    agentSkill: 'none',
   };
 }
 
@@ -274,12 +280,18 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
       preciousClue: numOr(spendRaw.preciousClue, 0),
       earlyBid: numOr(spendRaw.earlyBid, 0),
     };
+    const rawCredits = p.freeClueCredits;
+    const freeClueCredits =
+      typeof rawCredits === 'number' && Number.isFinite(rawCredits)
+        ? Math.max(0, Math.min(3, Math.floor(rawCredits)))
+        : undefined;
     return {
       ...(p as unknown as PersistedGame['players'][number]),
       coins: p.coins as number,
       spend,
       hostility: numOr(p.hostility, 0),
       cluesAcquired: intOr(p.cluesAcquired, 0),
+      ...(freeClueCredits !== undefined ? { freeClueCredits } : {}),
     };
   });
 
@@ -467,6 +479,7 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
     settlement,
     startedAt: numOr(raw.startedAt, 0),
     recorded: boolOr(raw.recorded, false),
+    agentSkill: normalizeAgentSkill(raw.agentSkill),
   };
 }
 
@@ -483,6 +496,9 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
     base.settings = normalizeSettings(raw.settings);
     base.daily = normalizeDaily(raw.daily);
     base.checkin = normalizeCheckin(raw.checkin);
+    base.dex = normalizeDex(raw.dex);
+    base.tasks = normalizeTaskState(raw.tasks, dateKey(new Date(now)));
+    base.agentSkill = normalizeAgentSkill(raw.agentSkill);
     return { save: base, recovered: true };
   }
 
@@ -548,6 +564,9 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
     best: normalizeBest(raw.best),
     settings: normalizeSettings(raw.settings),
     checkin: normalizeCheckin(raw.checkin),
+    dex: normalizeDex(raw.dex),
+    tasks: normalizeTaskState(raw.tasks, dateKey(new Date(now))),
+    agentSkill: normalizeAgentSkill(raw.agentSkill),
   };
   return { save, recovered };
 }

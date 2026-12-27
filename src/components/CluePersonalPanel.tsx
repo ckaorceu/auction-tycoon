@@ -53,6 +53,8 @@ export function CluePersonalPanel() {
   const boughtFact = boughtOffer ? game.box.facts.find((f) => f.id === boughtOffer.factId) : null;
   const boughtText = game.mode === 'online' ? (game.onlineBoughtText ?? null) : boughtOffer && boughtFact ? clueTextForFact(game.box, boughtFact) : null;
   const spent = human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid;
+  const freeLeft = game.agentSkill === 'pelois' ? Math.max(0, human.freeClueCredits ?? 0) : 0;
+  const canFreeBuy = freeLeft > 0 && !boughtId;
   const myK = game.knowledge[myId] ?? {};
   const itemKnown = Object.values(myK).filter((k) => attrCount(k) > 0 || k.exactPrice !== undefined).length;
   const bkGroups = boxKnowledgeGroupCount(game.boxKnowledge?.[myId]);
@@ -92,7 +94,8 @@ export function CluePersonalPanel() {
           {offers.map((offer) => {
             const isBought = boughtId === offer.id;
             const otherBought = boughtId !== null && !isBought;
-            const tooPoor = human.coins < offer.price;
+            const useFree = canFreeBuy && !otherBought;
+            const tooPoor = !useFree && human.coins < offer.price;
             const disabled = boughtId !== null || tooPoor;
             return (
               <div
@@ -122,19 +125,33 @@ export function CluePersonalPanel() {
                       <div className="ic-offer-sub">{offer.preview ?? clueKindDesc(offer.kind)}</div>
                     </div>
                     <div className="ic-offer-act">
-                      <span className="ic-price-pill" title={fmtMoney(offer.price)}>
-                        <CoinIcon size={13} />
-                        {fmtCompact(offer.price)}
+                      {useFree ? (
+                        <span className="ic-price-pill is-free" title={`原价 ${fmtMoney(offer.price)} · 佩洛伊斯免费线索剩余 ${freeLeft} 次`}>
+                          免费
+                        </span>
+                      ) : (
+                        <span className="ic-price-pill" title={fmtMoney(offer.price)}>
+                          <CoinIcon size={13} />
+                          {fmtCompact(offer.price)}
+                        </span>
+                      )}
+                      <span className="ic-offer-inline-note">
+                        {useFree ? `免费剩${freeLeft}` : CLUE_GRADE_LABEL[offer.grade]}
                       </span>
-                      <span className="ic-offer-inline-note">{CLUE_GRADE_LABEL[offer.grade]}</span>
                       <button
                         type="button"
                         className={`ic-pill-btn ic-buy-btn${!disabled ? ' lime' : ''}`}
                         disabled={disabled}
-                        title={tooPoor ? `余额不足（需 ${fmtMoney(offer.price)}）` : `购买该线索，立即扣费 ${fmtMoney(offer.price)}`}
+                        title={
+                          tooPoor
+                            ? `余额不足（需 ${fmtMoney(offer.price)}）`
+                            : useFree
+                              ? `使用佩洛伊斯免费线索（剩余 ${freeLeft} 次，不扣硬币）`
+                              : `购买该线索，立即扣费 ${fmtMoney(offer.price)}`
+                        }
                         onClick={() => buyPersonalClue(offer.id)}
                       >
-                        {otherBought ? '未选择' : tooPoor ? '余额不足' : '购买'}
+                        {otherBought ? '未选择' : tooPoor ? '余额不足' : useFree ? '免费购买' : '购买'}
                       </button>
                     </div>
                   </div>
@@ -150,7 +167,9 @@ export function CluePersonalPanel() {
           ? '已购线索已写入估值，点「继续 »」进入公共线索'
           : onlineActive && onlineMeta
             ? `本轮已购 ${boughtId ? 1 : 0} / 1 · 已继续 ${onlineMeta.readyCount}/${onlineMeta.humanCount}`
-            : `本轮已购 ${boughtId ? 1 : 0} / 1 · 已购买或公示的线索不再出现`}
+            : freeLeft > 0
+              ? `本轮已购 ${boughtId ? 1 : 0} / 1 · 佩洛伊斯免费线索剩余 ${freeLeft} / 3 次`
+              : `本轮已购 ${boughtId ? 1 : 0} / 1 · 已购买或公示的线索不再出现`}
       </div>
       <div className="ic-bottom-actions">
         <button

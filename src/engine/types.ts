@@ -273,6 +273,8 @@ export interface GamePlayer {
   cluesAcquired: number;
   /** 收藏家型专爱心仪品类 */
   favoriteCategory?: CategoryId;
+  /** 代理人「佩洛伊斯·免费线索」剩余免扣费次数（仅赛季单人玩家，其他玩家/模式缺省） */
+  freeClueCredits?: number;
 }
 
 export interface LogEntry {

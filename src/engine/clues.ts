@@ -538,11 +538,15 @@ export function drawPersonalOffers(
   venueId: VenueId,
   rng: Rng,
   count = 3,
-  opts?: { excludeIds?: ReadonlySet<string>; makeId?: (index: number) => string; boxKnowledge?: BoxKnowledge },
+  opts?: { excludeIds?: ReadonlySet<string>; makeId?: (index: number) => string; boxKnowledge?: BoxKnowledge; minStars?: number },
 ): ClueOffer[] {
-  const candidates = pool.filter(
+  const baseCandidates = pool.filter(
     (f) => !knowsFact(knowledge, f, opts?.boxKnowledge) && !(opts?.excludeIds?.has(f.id) ?? false),
   );
+  const minStars = opts?.minStars ?? 0;
+  const highGrade = minStars > 0 ? baseCandidates.filter((f) => (f.stars ?? 0) >= minStars) : [];
+  // 挽昼·高阶线索：只保留 >= 指定星级的候选；线索池见底时用剩余候选补齐，避免无牌可买
+  const candidates = highGrade.length > 0 ? highGrade : baseCandidates;
   const shuffled = rng.shuffle(candidates);
   const picked: ClueFact[] = [];
   const usedItems = new Set<number>();

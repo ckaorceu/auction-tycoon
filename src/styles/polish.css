@@ -1,0 +1,422 @@
+/* ============================================================
+ * 全局显示完整性与沉浸安全区收口样式（在 index.css 中最后导入，优先级最高）
+ * 原则：安卓触屏无 hover，所有线索标题、预览模板、已购正文、当前出价必须完整直接可读；
+ *       空间不足时允许「列表/卡片内部滚动」，绝不通过固定矮框裁字或单行省略号截断关键信息。
+ * ============================================================ */
+
+/* 弹窗：主体可收缩并独立滚动，杜绝被 .modal-card 的 overflow:hidden 裁掉底部 */
+.modal-card,
+.modal-backdrop {
+  box-sizing: border-box;
+}
+.modal-head {
+  flex: none;
+}
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 账簿情报视图与官方线索名录 */
+.box-knowledge-view {
+  display: grid;
+  gap: 6px;
+}
+.val-items-wrap {
+  display: grid;
+  gap: 7px;
+}
+.val-box-section {
+  display: grid;
+  gap: 5px;
+}
+.val-subhead {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold-2);
+  letter-spacing: 0.4px;
+}
+.clue-catalog-details {
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.clue-catalog-details > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--gold-2);
+  font-size: 12.5px;
+}
+.clue-ref-groups {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.clue-ref-group h4 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.clue-ref-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 6px;
+}
+.clue-ref-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.42;
+}
+.clue-ref-item b {
+  color: var(--gold-2);
+  font-size: 11.5px;
+}
+.clue-ref-item span:last-child {
+  color: var(--text-2);
+}
+
+/* 纹章方块水印与已定位卡片角标 */
+.ic-clue-wm {
+  bottom: 1px;
+  font-size: 9px;
+  line-height: 1.1;
+}
+.ic-grid-chassis .box-cell.is-located-card {
+  padding: 11px 2px 2px;
+}
+.ic-grid-chassis .box-cell.is-located-card .cell-glyph {
+  font-size: 12px;
+  line-height: 1.1;
+}
+.ic-grid-chassis .box-cell.is-located-card.is-tiny .cell-meta {
+  display: none;
+}
+
+/* 共享公示卡标题行与正文 */
+.ic-shared-card {
+  flex: 0 0 auto;
+}
+.ic-shared-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.ic-shared-title-row em {
+  font-style: normal;
+  font-weight: 900;
+  color: var(--ic-amber);
+}
+.ic-shared-text {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.32;
+}
+
+/* 拍卖卡新增的小元素 */
+.ic-grade-mini {
+  font-size: 9px;
+  color: #c4bfb0;
+  border: 1px solid #4a473f;
+  border-radius: 4px;
+  padding: 0 4px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.ic-lot-status-line {
+  font-size: 10px;
+  font-weight: 700;
+  color: #e2ded0;
+  line-height: 1.25;
+  white-space: normal;
+}
+.ic-wait-note {
+  font-size: 11px;
+  color: var(--muted);
+  align-self: center;
+  text-align: center;
+}
+.ic-bought-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ic-bought-meta em {
+  font-style: normal;
+  font-weight: 900;
+  color: var(--ic-amber);
+  font-size: 11px;
+}
+.ic-bought-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #d7f34f;
+  background: rgba(215, 243, 79, 0.12);
+  border: 1px solid rgba(215, 243, 79, 0.35);
+  border-radius: 8px;
+  padding: 0 6px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.clue-bought-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.36;
+  color: #f6f4ee;
+  white-space: normal;
+  word-break: break-word;
+}
+.ic-bought-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: auto;
+}
+
+/* 提前竞拍附赠线索：内容完整可读，超长时卡片内部滚动 */
+.early-panel .ic-early-lock-card {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ic-early-clue span {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* ==================== 原生沉浸模式：刘海 / 挖孔安全区（支持原生注入变量兜底） ==================== */
+@media (orientation: landscape) {
+  .app {
+    box-sizing: border-box;
+    padding-left: var(--native-safe-left, env(safe-area-inset-left, 0px));
+    padding-right: var(--native-safe-right, env(safe-area-inset-right, 0px));
+  }
+  .modal-backdrop {
+    padding-left: max(5px, calc(var(--native-safe-left, env(safe-area-inset-left, 0px)) + 4px));
+    padding-right: max(5px, calc(var(--native-safe-right, env(safe-area-inset-right, 0px)) + 4px));
+    padding-top: max(4px, var(--native-safe-top, env(safe-area-inset-top, 0px)));
+    padding-bottom: max(4px, var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+  .modal-card,
+  .modal-card.is-wide {
+    max-width: 100%;
+  }
+}
+
+/* ==================== 紧凑横屏（高度 ≤ 560px）：报价卡自然撑高 + 列表内滚动 ==================== */
+@media (orientation: landscape) and (max-height: 560px) {
+  .phase-panel .ic-offer-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    justify-content: flex-start;
+    scrollbar-width: thin;
+    gap: 5px;
+  }
+  .phase-panel .ic-offer-row {
+    flex: 0 0 auto;
+    min-height: 0;
+    align-items: center;
+    overflow: visible;
+    padding: 5px 6px;
+  }
+  .phase-panel .ic-offer-row.is-dim {
+    opacity: 0.58;
+  }
+  .phase-panel .ic-offer-row .ic-clue-tile {
+    width: 42px;
+    min-height: 44px;
+    height: 46px;
+    max-height: 46px;
+    align-self: flex-start;
+  }
+  .phase-panel .ic-offer-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 6px;
+    align-items: center;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .phase-panel .ic-offer-text-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .phase-panel .ic-offer-body .ic-offer-q {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 5px;
+    row-gap: 2px;
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .phase-panel .ic-offer-body .ic-offer-sub {
+    display: block;
+    -webkit-line-clamp: unset;
+    white-space: normal;
+    overflow: visible;
+    font-size: 10px;
+    line-height: 1.25;
+    color: #d5d1c5;
+  }
+  /* 右侧操作区纵向紧凑排列：价格胶囊 + 购买/出价按钮，给左侧文案让出最大宽度 */
+  .phase-panel .ic-offer-body .ic-offer-act {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex: none;
+  }
+  .phase-panel .ic-offer-act .ic-price-pill {
+    white-space: nowrap;
+  }
+  .phase-panel .ic-offer-act .ic-offer-inline-note {
+    display: none;
+  }
+  .phase-panel .ic-offer-body .ic-bought-body,
+  .phase-panel .ic-offer-row.is-bought .ic-bought-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+    overflow: visible;
+  }
+  .phase-panel .clue-bought-text {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .phase-panel .ic-lot-status-line {
+    font-size: 9.5px;
+  }
+
+  /* 箱内已定位卡：紧凑高度内角标/图标/格数互不挤压 */
+  .ic-grid-chassis .box-cell.box-cell-span {
+    padding: 11px 2px 2px;
+  }
+  .ic-grid-chassis .box-cell .cell-id-badge {
+    font-size: 9.5px;
+    line-height: 11px;
+    font-weight: 800;
+  }
+  .ic-grid-chassis .box-cell.is-located-card .cell-meta {
+    display: none;
+  }
+  .ic-grid-chassis .box-cell.is-located-card .cell-glyph {
+    font-size: 12px;
+    line-height: 1.1;
+  }
+
+  /* 共享公示卡：避免过长文字挤压下方提前竞拍区，正文区内部滚动 */
+  .ic-shared-card {
+    max-height: 132px;
+  }
+  .ic-shared-body {
+    min-height: 0;
+  }
+  .ic-shared-text {
+    max-height: 62px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* 已获线索原文档案 */
+.clue-journal-list {
+  display: grid;
+  gap: 8px;
+}
+.clue-journal-item {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 10px;
+  padding: 8px 11px;
+  background: rgba(255, 255, 255, 0.025);
+}
+.clue-journal-item.is-shared {
+  border-left-color: #7be08c;
+}
+.clue-journal-item.is-precious {
+  border-left-color: #ffd45c;
+}
+.clue-journal-item.is-early {
+  border-left-color: #d7f34f;
+}
+.clue-journal-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+.clue-journal-head b {
+  color: var(--gold-2);
+}
+.source-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+}
+.src-personal { color: #ffe2a0; border-color: rgba(243, 207, 125, 0.5); }
+.src-shared { color: #b8f2c4; border-color: rgba(123, 224, 140, 0.5); }
+.src-precious { color: #ffe59e; border-color: rgba(255, 212, 92, 0.5); }
+.src-early { color: #e4fb8c; border-color: rgba(215, 243, 79, 0.5); }
+.journal-round {
+  font-size: 10px;
+  color: var(--muted);
+}
+.clue-journal-text {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: normal;
+  word-break: break-word;
+}
+
+@media (orientation: landscape) {
+  .app {
+    padding-top: var(--native-safe-top, 0px);
+  }
+}
+
+/* 新手提示气泡不截字 */
+.ic-first-hint span {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+.phase-panel .ic-offer-list {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .ic-first-hint {
+    flex: none;
+    height: auto;
+    min-height: 20px;
+    padding: 2px 8px;
+  }
+}

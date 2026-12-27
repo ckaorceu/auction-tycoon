@@ -9,7 +9,10 @@ import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -25,6 +28,7 @@ public class MainActivity extends BridgeActivity {
         }
     };
     private final int[] immersiveDelaysMs = new int[] { 250, 800, 1800, 3500 };
+    private String lastSafeInsetsKey = "";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -32,6 +36,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         applyImmersiveMode();
         scheduleImmersiveReapply();
+        attachNativeSafeAreaInsets();
     }
 
     @Override
@@ -64,6 +69,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        lastSafeInsetsKey = "";
         applyImmersiveMode();
         scheduleImmersiveReapply();
     }
@@ -71,6 +77,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         immersiveHandler.removeCallbacksAndMessages(null);
+        View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(decor, null);
+        }
         super.onDestroy();
     }
 
@@ -82,8 +92,61 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * 直接把系统刘海 / 挖孔安全距离注入 CSS 自定义变量（--native-safe-*），
+     * 避免部分国产 ROM 在隐藏状态栏后 CSS env(safe-area-inset-*) 返回 0 导致按钮/文字伸进挖孔被遮挡。
+     */
+    private void attachNativeSafeAreaInsets() {
+        final Window window = getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
+        ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
+            pushSafeAreaCssVars(insets);
+            return ViewCompat.onApplyWindowInsets(v, insets);
+        });
+        ViewCompat.requestApplyInsets(decor);
+    }
+
+    private void pushSafeAreaCssVars(WindowInsetsCompat insets) {
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0f) density = 1f;
+        Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+        // 系统栏可见（如用户边缘滑动临时唤出）时叠加其占位，避免底部按钮被临时导航栏盖住
+        boolean barsVisible = insets.isVisible(WindowInsetsCompat.Type.systemBars());
+        int leftPx = Math.max(cutout.left, barsVisible ? bars.left : 0);
+        int topPx = Math.max(cutout.top, 0);
+        int rightPx = Math.max(cutout.right, barsVisible ? bars.right : 0);
+        int bottomPx = Math.max(cutout.bottom, barsVisible ? bars.bottom : 0);
+
+        final int l = Math.round(leftPx / density);
+        final int t = Math.round(topPx / density);
+        final int r = Math.round(rightPx / density);
+        final int b = Math.round(bottomPx / density);
+        String key = l + "," + t + "," + r + "," + b;
+        if (key.equals(lastSafeInsetsKey)) return;
+        lastSafeInsetsKey = key;
+
+        final String js = "(function(){var s=document.documentElement.style;"
+            + "s.setProperty('--native-safe-left','" + l + "px');"
+            + "s.setProperty('--native-safe-top','" + t + "px');"
+            + "s.setProperty('--native-safe-right','" + r + "px');"
+            + "s.setProperty('--native-safe-bottom','" + b + "px');})();";
+        final WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView != null) {
+            webView.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (bridge != null && bridge.getWebView() != null) {
+                        bridge.getWebView().evaluateJavascript(js, null);
+                    }
+                }
+            });
+        }
+    }
+
+    /**
      * 沉浸式全屏：隐藏系统状态栏与导航栏，允许用户从边缘短暂滑出（自动收回），
-     * 并让内容延伸到刘海/挖孔区域，由前端 safe-area-inset 做避让。
+     * 并让内容延伸到刘海/挖孔区域，由前端 --native-safe-* / env(safe-area-inset-*) 做避让。
      */
     private void applyImmersiveMode() {
         Window window = getWindow();

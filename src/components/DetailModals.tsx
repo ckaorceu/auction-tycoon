@@ -18,10 +18,10 @@ function close(): void {
   useGameStore.getState().closeModal();
 }
 
-/** 单品估值明细弹窗（横屏主界面只保留估值区间摘要，明细收纳到这里） */
+/** 单品估值明细弹窗（横屏主界面只保留估值区间摘要，明细与全仓账簿情报收纳到这里） */
 export function ValDetailModal() {
   return (
-    <ModalShell title="各藏品单品估价明细" icon="🔍" onClose={close} wide>
+    <ModalShell title="各藏品估价与全仓账簿明细" icon="🔍" onClose={close} wide>
       <ValItemsList />
     </ModalShell>
   );

@@ -312,6 +312,28 @@ export interface SharedClueState {
   factId: string;
   kind: ClueKind;
   text: string;
+  /** 官方线索名（公开，如「翠光显形」「红色总账」） */
+  title?: string;
+  /** 官方预览说明模板（带 ?，公开） */
+  preview?: string;
+  /** 官方线索品级（公开） */
+  grade?: ClueGrade;
+  /** 官方星级展示（公开） */
+  stars?: number;
+}
+
+/** 线索来源（用于「线索原文档案」标注） */
+export type OwnedClueSource = 'personal' | 'shared' | 'precious' | 'early';
+
+/** 玩家已获得的一条线索原文记录（按玩家严格隔离，联机只下发本人那份） */
+export interface OwnedClueEntry {
+  factId: string;
+  kind: ClueKind;
+  title?: string;
+  stars?: number;
+  text: string;
+  source: OwnedClueSource;
+  round: number;
 }
 
 export interface SettlementRow {

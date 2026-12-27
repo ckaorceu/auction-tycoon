@@ -109,9 +109,79 @@ export function itemRange(venueId: VenueId, k: ItemKnowledge | undefined): Money
   return { lo, hi: Math.max(lo, hi) };
 }
 
-export function itemMoments(venueId: VenueId, k: ItemKnowledge | undefined): Moments {
+/** 账簿/件数/最高品质线索推导出的候选排除与剩余名额约束（全部为真信息，绝不误排真值） */
+export interface CandidateFilter {
+  excludedQ: Set<QualityId>;
+  excludedCat: Set<CategoryId>;
+  unknownForbidQ: Set<QualityId>;
+  unknownForbidCat: Set<CategoryId>;
+  requiredQ?: QualityId;
+  requiredCat?: CategoryId;
+}
+
+export function buildCandidateFilter(itemCount: number, knowledge: Knowledge, bk?: BoxKnowledge): CandidateFilter {
+  const excludedQ = new Set<QualityId>();
+  const excludedCat = new Set<CategoryId>();
+  const maxRank = bk?.maxQuality ? QUALITY_IDS.indexOf(bk.maxQuality) : -1;
+  for (const q of QUALITY_IDS) {
+    if (bk?.qualityStats?.[q]?.count === 0 || (maxRank >= 0 && QUALITY_IDS.indexOf(q) > maxRank)) excludedQ.add(q);
+  }
+  for (const cat of CATEGORY_IDS as CategoryId[]) {
+    if (bk?.categoryStats?.[cat]?.count === 0) excludedCat.add(cat);
+  }
+
+  let unknownQCount = 0;
+  for (let i = 1; i <= itemCount; i++) if (knowledge[i]?.quality === undefined) unknownQCount++;
+  const unknownForbidQ = new Set<QualityId>();
+  let requiredQ: QualityId | undefined;
+  for (const q of QUALITY_IDS) {
+    const stCount = bk?.qualityStats?.[q]?.count;
+    if (stCount === undefined || excludedQ.has(q)) continue;
+    let knownQ = 0;
+    for (let i = 1; i <= itemCount; i++) if (knowledge[i]?.quality === q) knownQ++;
+    const remQ = stCount - knownQ;
+    if (remQ <= 0) unknownForbidQ.add(q);
+    else if (remQ === unknownQCount && unknownQCount > 0) requiredQ = q;
+  }
+
+  let unknownCatCount = 0;
+  for (let i = 1; i <= itemCount; i++) if (knowledge[i]?.category === undefined) unknownCatCount++;
+  const unknownForbidCat = new Set<CategoryId>();
+  let requiredCat: CategoryId | undefined;
+  for (const cat of CATEGORY_IDS as CategoryId[]) {
+    const stCount = bk?.categoryStats?.[cat]?.count;
+    if (stCount === undefined || excludedCat.has(cat)) continue;
+    let knownCat = 0;
+    for (let i = 1; i <= itemCount; i++) if (knowledge[i]?.category === cat) knownCat++;
+    const remCat = stCount - knownCat;
+    if (remCat <= 0) unknownForbidCat.add(cat);
+    else if (remCat === unknownCatCount && unknownCatCount > 0) requiredCat = cat;
+  }
+
+  return { excludedQ, excludedCat, unknownForbidQ, unknownForbidCat, requiredQ, requiredCat };
+}
+
+function candsFor(venueId: VenueId, k: ItemKnowledge | undefined, filter?: CandidateFilter): CatalogItem[] {
+  const base = candidateCatalogForKnowledge(venueId, k);
+  if (!filter) return base;
+  const out = base.filter((c) => {
+    if (filter.excludedQ.has(c.quality) || filter.excludedCat.has(c.category)) return false;
+    if (k?.quality === undefined) {
+      if (filter.unknownForbidQ.has(c.quality)) return false;
+      if (filter.requiredQ && c.quality !== filter.requiredQ) return false;
+    }
+    if (k?.category === undefined) {
+      if (filter.unknownForbidCat.has(c.category)) return false;
+      if (filter.requiredCat && c.category !== filter.requiredCat) return false;
+    }
+    return true;
+  });
+  return out.length > 0 ? out : base;
+}
+
+export function itemMoments(venueId: VenueId, k: ItemKnowledge | undefined, filter?: CandidateFilter): Moments {
   if (k?.exactPrice !== undefined) return { mean: k.exactPrice, variance: 0 };
-  const cands = candidateCatalogForKnowledge(venueId, k);
+  const cands = candsFor(venueId, k, filter);
   let wSum = 0;
   let m1 = 0;
   let m2 = 0;
@@ -164,10 +234,15 @@ function groupAvgAnchors(k: ItemKnowledge | undefined, bk?: BoxKnowledge): { val
 }
 
 /** 单件截尾矩（按品质先验权重求候选 q92 加权分位，把高于它的价格按该分位计权），硬边界 min/max 仍用真实值 */
-function itemWinsorMoments(venueId: VenueId, k: ItemKnowledge | undefined, boxKnowledge?: BoxKnowledge): Moments {
+function itemWinsorMoments(
+  venueId: VenueId,
+  k: ItemKnowledge | undefined,
+  boxKnowledge?: BoxKnowledge,
+  filter?: CandidateFilter,
+): Moments {
   if (k?.exactPrice !== undefined) return { mean: k.exactPrice, variance: 0 };
   const cands = applyMaxQualityCap(
-    candidateCatalogForKnowledge(venueId, k),
+    candsFor(venueId, k, filter),
     k?.quality === undefined ? boxKnowledge?.maxQuality : undefined,
   );
   const list = cands.map((c) => ({ p: c.price, w: candidateWeight(venueId, c, Boolean(k?.quality)) })).sort((a, b) => a.p - b.p);
@@ -240,19 +315,20 @@ export function boxMoments(
   boxKnowledge?: BoxKnowledge,
 ): BoxMoments {
   const eff = deriveEffectiveKnowledge(itemCount, knowledge, boxKnowledge);
+  const filter = buildCandidateFilter(itemCount, knowledge, boxKnowledge);
   let mean = 0;
   let variance = 0;
   let hardLo = 0;
   let hardHi = 0;
   for (let i = 1; i <= itemCount; i++) {
     const k = eff[i];
-    const m = itemWinsorMoments(venueId, k, boxKnowledge);
+    const m = itemWinsorMoments(venueId, k, boxKnowledge, filter);
     mean += m.mean;
     variance += m.variance;
     const cands =
       k?.exactPrice !== undefined
         ? null
-        : applyMaxQualityCap(candidateCatalogForKnowledge(venueId, k), k?.quality === undefined ? boxKnowledge?.maxQuality : undefined);
+        : applyMaxQualityCap(candsFor(venueId, k, filter), k?.quality === undefined ? boxKnowledge?.maxQuality : undefined);
     if (cands) {
       let lo = Number.POSITIVE_INFINITY;
       let hi = 0;
@@ -270,6 +346,22 @@ export function boxMoments(
   return { mean, sd: Math.sqrt(variance), hardLo, hardHi };
 }
 
+/** 玩家是否已掌握任意盒级账簿/均价/最高品质知识 */
+export function hasBoxKnowledge(bk?: BoxKnowledge): boolean {
+  return hasBoxClueKnowledge(bk);
+}
+
+/** 统计盒级账簿情报的分组数（用于按钮计数展示：1 组全仓概况 + 各品质/品类/占格档） */
+export function boxKnowledgeGroupCount(bk?: BoxKnowledge): number {
+  if (!bk) return 0;
+  let n = 0;
+  if (bk.totalCells !== undefined || bk.avgCellPrice !== undefined || bk.avgItemPrice !== undefined || bk.maxQuality !== undefined) n++;
+  n += Object.keys(bk.qualityStats ?? {}).length;
+  n += Object.keys(bk.categoryStats ?? {}).length;
+  n += Object.keys(bk.sizeAvgPrice ?? {}).length;
+  return n;
+}
+
 export function hasAnyKnowledge(itemCount: number, knowledge: Knowledge): boolean {
   for (let i = 1; i <= itemCount; i++) {
     if (attrCount(knowledge[i]) > 0) return true;
@@ -278,8 +370,8 @@ export function hasAnyKnowledge(itemCount: number, knowledge: Knowledge): boolea
 }
 
 /** 单件候选占格数的概率分布（键为格数） */
-function itemSizePmf(venueId: VenueId, k: ItemKnowledge | undefined): Map<number, number> {
-  const cands = candidateCatalogForKnowledge(venueId, k);
+function itemSizePmf(venueId: VenueId, k: ItemKnowledge | undefined, filter?: CandidateFilter): Map<number, number> {
+  const cands = candsFor(venueId, k, filter);
   const m = new Map<number, number>();
   let wSum = 0;
   for (const c of cands) {
@@ -293,10 +385,10 @@ function itemSizePmf(venueId: VenueId, k: ItemKnowledge | undefined): Map<number
 }
 
 /** 全盒总占格数的精确一维分布（0..42 格卷积） */
-function totalCellsPrior(itemCount: number, venueId: VenueId, knowledge: Knowledge): { mean: number; variance: number } {
+function totalCellsPrior(itemCount: number, venueId: VenueId, knowledge: Knowledge, filter?: CandidateFilter): { mean: number; variance: number } {
   let dist = new Map<number, number>([[0, 1]]);
   for (let i = 1; i <= itemCount; i++) {
-    const sp = itemSizePmf(venueId, knowledge[i]);
+    const sp = itemSizePmf(venueId, knowledge[i], filter);
     const next = new Map<number, number>();
     for (const [s1, p1] of dist) {
       for (const [s2, p2] of sp) next.set(s1 + s2, (next.get(s1 + s2) ?? 0) + p1 * p2);
@@ -335,17 +427,14 @@ function groupPriorStats(
   itemCount: number,
   knowledge: Knowledge,
   match: (c: CatalogItem) => boolean,
-  priorCountWeight: number,
+  filter?: CandidateFilter,
 ): { expectedCount: number; expectedValue: number } {
   let expectedCount = 0;
   let expectedValue = 0;
   for (let i = 1; i <= itemCount; i++) {
     const k = knowledge[i];
-    if (k?.exactPrice !== undefined) {
-      // 精确价已知但归属分组未知时按 0 保守处理（不计入该组期望，避免把未知真值假设进区间）
-      continue;
-    }
-    const cands = candidateCatalogForKnowledge(venueId, k);
+    // 精确价已知的藏品同样按候选图鉴的概率归属计入分组期望，避免「分组总账 − 分组期望」把已知件价值重复算作增量
+    const cands = candsFor(venueId, k, filter);
     let wSum = 0;
     let mW = 0;
     let hitW = 0;
@@ -361,7 +450,6 @@ function groupPriorStats(
       expectedValue += (mW / wSum) * p;
     }
   }
-  void priorCountWeight;
   return { expectedCount, expectedValue };
 }
 
@@ -373,8 +461,9 @@ export function applyMonotoneEnvelope(next: MoneyRange, prev: MoneyRange | undef
   const prevWU = Math.max(1, Math.round((prev.hi - prev.lo) / WAN));
   const nextWU = Math.max(1, Math.round((next.hi - next.lo) / WAN));
   const wU = Math.min(refHiU - refLoU, prevWU, nextWU);
-  // 右偏价格分布下区间收窄时给下沿保留轻微保护偏移，避免中心上移把真值挤出区间
-  const midU = (next.lo + next.hi) / 2 / WAN - (prevWU - wU) * 0.1;
+  // 右偏价格分布下给下沿保留轻微保护偏移（上限为新宽度 20%，避免精算/单点区间被偏移推离真值）
+  const shiftU = Math.min((prevWU - wU) * 0.06, wU * 0.2);
+  const midU = (next.lo + next.hi) / 2 / WAN - shiftU;
   let loU = Math.round(midU - wU / 2);
   let hiU = loU + wU;
   if (loU < refLoU) {
@@ -456,8 +545,9 @@ export function estimateRange(
   // 已知分组总价值 T 与当前模型对该组的期望 E[G] 之差反映整盒的盈亏方向；软融合避免把候选偏差误当硬边界。
   let deltaSum = 0;
   let widthMult = 1;
-  const applyGroupStat = (st: { totalValue?: Money; avgPrice?: Money; count?: number }, match: (c: CatalogItem) => boolean): void => {
-    const ps = groupPriorStats(venueId, itemCount, knowledge, match, 0);
+  const filter = buildCandidateFilter(itemCount, effKnowledge, boxKnowledge);
+  const applyGroupStat = (st: { totalValue?: Money; avgPrice?: Money; count?: number; totalCells?: number }, match: (c: CatalogItem) => boolean): void => {
+    const ps = groupPriorStats(venueId, itemCount, effKnowledge, match, filter);
     if (st.totalValue !== undefined) {
       const diff = st.totalValue - ps.expectedValue;
       deltaSum += 0.55 * diff;
@@ -468,12 +558,18 @@ export function estimateRange(
       const diff = impliedTotal - ps.expectedValue;
       deltaSum += (st.count !== undefined ? 0.6 : 0.45) * diff;
       widthMult *= st.count !== undefined ? 0.9 : 0.95;
+    } else if (st.totalCells !== undefined) {
+      // 品质测绘（某品质总占格数）：提供该组占格规模约束，进一步收窄总价分布方差（不强行偏移价格中心）
+      widthMult *= 0.93;
+    } else if (st.count !== undefined) {
+      // 件数清点本身也减少组合不确定度（count=0 的候选排除已在上游 candsFor 中硬生效）
+      widthMult *= st.count === 0 ? 0.95 : 0.97;
     }
   };
   if (boxKnowledge?.qualityStats) {
     for (const q of QUALITY_IDS) {
       const st = boxKnowledge.qualityStats[q];
-      if (st && (st.totalValue !== undefined || st.avgPrice !== undefined)) {
+      if (st && (st.totalValue !== undefined || st.avgPrice !== undefined || st.totalCells !== undefined || st.count !== undefined)) {
         applyGroupStat(st, (c) => c.quality === q);
       }
     }
@@ -481,7 +577,7 @@ export function estimateRange(
   if (boxKnowledge?.categoryStats) {
     for (const cat of CATEGORY_IDS as CategoryId[]) {
       const st = boxKnowledge.categoryStats[cat];
-      if (st && (st.totalValue !== undefined || st.avgPrice !== undefined)) {
+      if (st && (st.totalValue !== undefined || st.avgPrice !== undefined || st.count !== undefined)) {
         applyGroupStat(st, (c) => c.category === cat);
       }
     }
@@ -498,7 +594,7 @@ export function estimateRange(
   }
 
   if (boxKnowledge?.avgCellPrice !== undefined) {
-    const { mean: muC, variance: varC } = totalCellsPrior(itemCount, venueId, knowledge);
+    const { mean: muC, variance: varC } = totalCellsPrior(itemCount, venueId, effKnowledge, filter);
     const sdC = Math.sqrt(varC);
     const avg = boxKnowledge.avgCellPrice;
     loRaw = Math.max(loRaw, avg * (muC - AVG_CELL_Z * sdC));
@@ -556,8 +652,9 @@ export function itemMidValue(
   favoriteCategory?: string,
   favoriteBonus = 0,
   boxKnowledge?: BoxKnowledge,
+  filter?: CandidateFilter,
 ): Money {
-  const base = k?.exactPrice !== undefined ? k.exactPrice : itemMoments(venueId, k).mean;
+  const base = k?.exactPrice !== undefined ? k.exactPrice : itemMoments(venueId, k, filter).mean;
   const anchors = groupAvgAnchors(k, boxKnowledge);
   let m = base;
   if (anchors.length > 0) {
@@ -575,9 +672,10 @@ export function itemMidValue(
 
 export function valuationMid(venueId: VenueId, itemCount: number, knowledge: Knowledge, favoriteCategory?: string, favoriteBonus = 0, boxKnowledge?: BoxKnowledge): Money {
   const eff = deriveEffectiveKnowledge(itemCount, knowledge, boxKnowledge);
+  const filter = buildCandidateFilter(itemCount, knowledge, boxKnowledge);
   let sum = 0;
   for (let i = 1; i <= itemCount; i++) {
-    sum += itemMidValue(venueId, eff[i], favoriteCategory, favoriteBonus, boxKnowledge);
+    sum += itemMidValue(venueId, eff[i], favoriteCategory, favoriteBonus, boxKnowledge, filter);
   }
   const raw = Math.round(sum / WAN) * WAN;
   if (!hasAnyKnowledge(itemCount, knowledge) && !hasBoxClueKnowledge(boxKnowledge)) {

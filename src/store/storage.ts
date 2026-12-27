@@ -11,6 +11,8 @@ import type {
   GameResultSummary,
   BoxKnowledge,
   GroupStatKnowledge,
+  OwnedClueEntry,
+  OwnedClueSource,
   Knowledge,
   LogEntry,
   Phase,
@@ -309,6 +311,12 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
           factId: sharedRaw.factId,
           kind: sharedRaw.kind as NonNullable<PersistedGame['shared']>['kind'],
           text: strOr(sharedRaw.text, ''),
+          ...(typeof sharedRaw.title === 'string' ? { title: sharedRaw.title } : {}),
+          ...(typeof sharedRaw.preview === 'string' ? { preview: sharedRaw.preview } : {}),
+          ...(sharedRaw.grade === 'common' || sharedRaw.grade === 'rare' || sharedRaw.grade === 'epic'
+            ? { grade: sharedRaw.grade as NonNullable<PersistedGame['shared']>['grade'] }
+            : {}),
+          ...(typeof sharedRaw.stars === 'number' && Number.isFinite(sharedRaw.stars) ? { stars: sharedRaw.stars } : {}),
         }
       : null;
 
@@ -388,6 +396,28 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
     }
   }
 
+  const clueJournalRaw: Record<string, OwnedClueEntry[]> = {};
+  if (isObj(raw.clueJournal)) {
+    const validSources: OwnedClueSource[] = ['personal', 'shared', 'precious', 'early'];
+    for (const [pid, arr] of Object.entries(raw.clueJournal)) {
+      if (!Array.isArray(arr)) continue;
+      const list: OwnedClueEntry[] = [];
+      for (const item of arr) {
+        if (!isObj(item) || typeof item.factId !== 'string' || typeof item.kind !== 'string' || typeof item.text !== 'string') continue;
+        list.push({
+          factId: item.factId,
+          kind: item.kind as ClueKind,
+          ...(typeof item.title === 'string' ? { title: item.title } : {}),
+          ...(typeof item.stars === 'number' ? { stars: item.stars } : {}),
+          text: item.text,
+          source: validSources.includes(item.source as OwnedClueSource) ? (item.source as OwnedClueSource) : 'personal',
+          round: intOr(item.round, 1),
+        });
+      }
+      if (list.length > 0) clueJournalRaw[pid] = list.slice(-80);
+    }
+  }
+
   const settlement = isObj(raw.settlement) && Array.isArray((raw.settlement as Record<string, unknown>).rows)
     ? (raw.settlement as unknown as PersistedGame['settlement'])
     : null;
@@ -420,6 +450,7 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
     players,
     knowledge: raw.knowledge as Record<PersistedGame['players'][number]['id'], Knowledge>,
     boxKnowledge: boxKnowledgeRaw,
+    clueJournal: clueJournalRaw,
     estRange: isObj(raw.estRange) && typeof raw.estRange.lo === 'number' && typeof raw.estRange.hi === 'number'
       ? { lo: raw.estRange.lo, hi: raw.estRange.hi }
       : undefined,

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CLUE_GRADE_LABEL, CLUE_KIND_LABEL, MAX_ROUNDS, PERSONAL_CLUE_DURATION_MS } from '../engine/constants';
 import { clueTextForFact } from '../engine/clues';
+import { attrCount, boxKnowledgeGroupCount } from '../engine/valuation';
 import { useCluePhaseClock } from '../hooks/useCluePhaseClock';
 import { useGameStore } from '../store/gameStore';
 import { fmtCompact, fmtMoney } from '../utils/format';
@@ -33,9 +34,16 @@ export function CluePersonalPanel() {
     }
   };
   const boughtId = game?.personal.boughtOfferId ?? null;
+  const boughtRowRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (boughtId && !hintDismissed) dismissHint();
   }, [boughtId, hintDismissed]);
+  useEffect(() => {
+    if (boughtId && boughtRowRef.current) {
+      // 让已购卡片完整进入报价列表可视区（安卓触屏无 hover，正文必须直接可读）
+      boughtRowRef.current.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
+  }, [boughtId]);
   if (!game) return null;
 
   const myId = game.selfId ?? 'you';
@@ -45,7 +53,9 @@ export function CluePersonalPanel() {
   const boughtFact = boughtOffer ? game.box.facts.find((f) => f.id === boughtOffer.factId) : null;
   const boughtText = game.mode === 'online' ? (game.onlineBoughtText ?? null) : boughtOffer && boughtFact ? clueTextForFact(game.box, boughtFact) : null;
   const spent = human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid;
-  const knownCount = Object.keys(game.knowledge[myId] ?? {}).length;
+  const myK = game.knowledge[myId] ?? {};
+  const itemKnown = Object.values(myK).filter((k) => attrCount(k) > 0 || k.exactPrice !== undefined).length;
+  const bkGroups = boxKnowledgeGroupCount(game.boxKnowledge?.[myId]);
 
   return (
     <section className="panel phase-panel personal-panel ic-phase" aria-label="个人线索选购">
@@ -70,7 +80,7 @@ export function CluePersonalPanel() {
 
       {!hintDismissed && game.round === 1 && !boughtId ? (
         <div className="ic-first-hint" role="note">
-          <span>💡 编号牌在箱下「待定位」栏，买到轮廓线索才进箱；点「?」查看新手速览</span>
+          <span>💡 未定位编号在箱下停靠，买到轮廓线索后展开进网格</span>
           <button type="button" aria-label="关闭新手提示" title="不再显示" onClick={dismissHint}>×</button>
         </div>
       ) : null}
@@ -87,42 +97,48 @@ export function CluePersonalPanel() {
             return (
               <div
                 key={offer.id}
+                ref={isBought ? boughtRowRef : undefined}
                 className={`ic-offer-row${isBought ? ' is-bought' : ''}${otherBought ? ' is-dim' : ''}`}
                 data-kind={offer.kind}
                 data-grade={offer.grade}
               >
                 <ClueEmblemTile kind={offer.kind} grade={offer.grade} hint={isBought ? 'OWN' : 'BUY'} />
-                <div className="ic-offer-body">
-                  <div className="ic-offer-q">
-                    {isBought && boughtText ? (
-                      <em className="clue-bought-reveal">{boughtText}</em>
-                    ) : (
-                      <>
+                {isBought ? (
+                  <div className="ic-offer-body ic-bought-body">
+                    <div className="ic-bought-meta">
+                      <em>{offer.title ?? CLUE_KIND_LABEL[offer.kind]}</em>
+                      <span className="ic-bought-tag">已购入 · 仅你可见</span>
+                    </div>
+                    <div className="clue-bought-text">{boughtText ?? '线索已写入知识库，可点下方「已有线索」查看完整详情。'}</div>
+                  </div>
+                ) : (
+                  <div className="ic-offer-body">
+                    <div className="ic-offer-text-col">
+                      <div className="ic-offer-q">
                         <em>{offer.title ?? CLUE_KIND_LABEL[offer.kind]}</em>
                         {offer.stars ? <span className="clue-stars">★{offer.stars}</span> : null}
-                      </>
-                    )}
+                        <span className="ic-grade-mini">{CLUE_GRADE_LABEL[offer.grade]}</span>
+                      </div>
+                      <div className="ic-offer-sub">{offer.preview ?? clueKindDesc(offer.kind)}</div>
+                    </div>
+                    <div className="ic-offer-act">
+                      <span className="ic-price-pill" title={fmtMoney(offer.price)}>
+                        <CoinIcon size={13} />
+                        {fmtCompact(offer.price)}
+                      </span>
+                      <span className="ic-offer-inline-note">{CLUE_GRADE_LABEL[offer.grade]}</span>
+                      <button
+                        type="button"
+                        className={`ic-pill-btn ic-buy-btn${!disabled ? ' lime' : ''}`}
+                        disabled={disabled}
+                        title={tooPoor ? `余额不足（需 ${fmtMoney(offer.price)}）` : `购买该线索，立即扣费 ${fmtMoney(offer.price)}`}
+                        onClick={() => buyPersonalClue(offer.id)}
+                      >
+                        {otherBought ? '未选择' : tooPoor ? '余额不足' : '购买'}
+                      </button>
+                    </div>
                   </div>
-                  {!isBought || !boughtText ? (
-                    <div className="ic-offer-sub" title={offer.preview ?? clueKindDesc(offer.kind)}>{offer.preview ?? clueKindDesc(offer.kind)}</div>
-                  ) : null}
-                  <div className="ic-offer-act">
-                    <span className="ic-price-pill" title={fmtMoney(offer.price)}>
-                      <CoinIcon size={13} />
-                      {fmtCompact(offer.price)}
-                    </span>
-                    <span className="ic-offer-inline-note">{isBought ? '仅你可见' : CLUE_GRADE_LABEL[offer.grade]}</span>
-                    <button
-                      type="button"
-                      className={`ic-pill-btn ic-buy-btn${!disabled ? ' lime' : ''}`}
-                      disabled={disabled}
-                      title={tooPoor && !boughtId ? `余额不足（需 ${fmtMoney(offer.price)}）` : `购买该线索，立即扣费 ${fmtMoney(offer.price)}`}
-                      onClick={() => buyPersonalClue(offer.id)}
-                    >
-                      {isBought ? '已购入' : otherBought ? '未选择' : tooPoor ? '余额不足' : '购买'}
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -133,12 +149,17 @@ export function CluePersonalPanel() {
         {boughtId
           ? '已购线索已写入估值，点「继续 »」进入公共线索'
           : onlineActive && onlineMeta
-            ? `本轮已购 0 / 1 · 已继续 ${onlineMeta.readyCount}/${onlineMeta.humanCount}`
-            : `本轮已购 0 / 1 · 已购买或公示的线索不再出现在候选中`}
+            ? `本轮已购 ${boughtId ? 1 : 0} / 1 · 已继续 ${onlineMeta.readyCount}/${onlineMeta.humanCount}`
+            : `本轮已购 ${boughtId ? 1 : 0} / 1 · 已购买或公示的线索不再出现`}
       </div>
       <div className="ic-bottom-actions">
-        <button type="button" className="ic-pill-btn" onClick={() => openModal('clues')}>
-          已有线索{knownCount > 0 ? ` (${knownCount})` : ''}
+        <button
+          type="button"
+          className="ic-pill-btn"
+          onClick={() => openModal('clues')}
+          title="查看已掌握的单品属性与全仓账簿明细"
+        >
+          已有线索{itemKnown + bkGroups > 0 ? ` (${itemKnown + bkGroups})` : ''}
         </button>
         <button
           type="button"

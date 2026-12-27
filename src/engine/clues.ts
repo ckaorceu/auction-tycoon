@@ -22,6 +22,7 @@ import type {
   ClueGrade,
   ClueKind,
   ClueOffer,
+  OwnedClueSource,
   GroupStatKnowledge,
   ItemKnowledge,
   Knowledge,
@@ -283,6 +284,14 @@ export function clueTextForItem(item: BoxItem, kind: ClueKind, fact?: FactLike):
   const attrs = fact ? attrsOfFact(fact) : defaultAttrsForKind(kind);
   if (attrs.includes('identity')) return `${item.id} 号是「${item.name}」（${QUALITY_NAME[item.quality]}·价值 ¥${fmtNum(item.value)}）`;
   if (attrs.length > 1) return `${item.id} 号：${attrs.map((a) => attrTextForItem(item, a)).join(' · ')}`;
+  if (attrs.length === 1) {
+    const a = attrs[0]!;
+    if (a === 'footprint') return `${item.id} 号位于${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
+    if (a === 'itemValue') return `${item.id} 号藏品的价值为 ¥${fmtNum(item.value)}`;
+    if (a === 'category') return `${item.id} 号藏品属于「${CATEGORY_NAME[item.category]}」`;
+    if (a === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
+    if (a === 'itemSize') return `${item.id} 号藏品的占格数为 ${item.size} 格`;
+  }
   if (kind === 'itemValue') return `${item.id} 号藏品的价值为 ¥${fmtNum(item.value)}`;
   if (kind === 'category') return `${item.id} 号藏品属于「${CATEGORY_NAME[item.category]}」`;
   if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
@@ -333,6 +342,7 @@ export function clueTextForFact(box: BlindBox, fact: ClueFact): string {
     case 'sizeAvgPrice': {
       const sz = fact.paramSize!;
       const g = groupStatsOf(items.filter((it) => (it.size || it.cells.length) === sz));
+      if (g.count === 0) return `本场没有占格恰好为${sz}格的藏品。`;
       return `所有占格恰好为${sz}格的藏品，其平均单件价值为 ¥${fmtNum(g.avgPrice)}。`;
     }
     default:
@@ -470,6 +480,32 @@ export function applyFactForPlayer(
     knowledge: applyFactToKnowledge(box, knowledge, factId),
     boxKnowledge: applyFactToBoxKnowledge(box, boxKnowledge ?? {}, factId),
   };
+}
+
+/** 把一条已学到的线索原文追加到该玩家的私有原文档案（按 factId 去重，上限 80 条防存档膨胀） */
+export function appendClueJournal(
+  journal: Record<PlayerId, import('./types').OwnedClueEntry[]> | undefined,
+  playerId: PlayerId,
+  box: BlindBox,
+  factId: string,
+  source: OwnedClueSource,
+  round: number,
+): Record<PlayerId, import('./types').OwnedClueEntry[]> {
+  const prev = journal ?? {};
+  const list = prev[playerId] ?? [];
+  if (list.some((e) => e.factId === factId)) return prev;
+  const fact = box.facts.find((f) => f.id === factId);
+  if (!fact) return prev;
+  const entry = {
+    factId,
+    kind: fact.kind,
+    ...(fact.title ? { title: fact.title } : {}),
+    ...(fact.stars !== undefined ? { stars: fact.stars } : {}),
+    text: clueTextForFact(box, fact),
+    source,
+    round,
+  };
+  return { ...prev, [playerId]: [...list, entry].slice(-80) };
 }
 
 /**

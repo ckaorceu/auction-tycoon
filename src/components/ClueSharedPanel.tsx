@@ -46,12 +46,16 @@ export function ClueSharedPanel() {
 
       {shared ? (
         <div className="ic-shared-card">
-          <ClueEmblemTile kind={shared.kind} grade={sharedFact?.grade ?? 'common'} hint="FREE" />
+          <ClueEmblemTile kind={shared.kind} grade={shared.grade ?? sharedFact?.grade ?? 'common'} hint="FREE" />
           <div className="ic-shared-body">
+            <div className="ic-shared-title-row">
+              <em>{shared.title ?? sharedFact?.title ?? '公共线索'}</em>
+              {shared.stars ?? sharedFact?.stars ? <span className="clue-stars">★{shared.stars ?? sharedFact?.stars}</span> : null}
+            </div>
             <div className="ic-shared-text">{shared.text}</div>
             <div className="ic-shared-meta">
-              <GradeChip grade={sharedFact?.grade ?? 'common'} small />
-              <span>已同步全场 4 人</span>
+              <GradeChip grade={shared.grade ?? sharedFact?.grade ?? 'common'} small />
+              <span>全场免费公示 · 已写入你的估值</span>
             </div>
           </div>
         </div>

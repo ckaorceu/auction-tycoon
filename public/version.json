@@ -1,11 +1,11 @@
 {
-  "versionName": "1.7.1",
-  "versionCode": 9,
+  "versionName": "1.7.2",
+  "versionCode": 10,
   "minSdk": 24,
   "apkUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "70f7d5ac40dc00259ac464f26289f09e97538ad0380a37d4fd1b4ce5f8fcf9b2",
-  "size": 7056685,
-  "notes": "v1.7.1 沉浸式全屏与官方线索扩充：\n- 安卓原生沉浸模式：自动隐藏系统状态栏与导航栏，滑动边缘可临时唤出并自动收回，适配刘海/挖孔安全区\n- 线索扩充至 27 类官方线索族：新增鉴影/探光/测绘/清点/总账/均价/定格估价/顶阶/巨物/头筹/稀类现身等\n- 卡片展示官方线索名与 3~6 星标识及 ? 预览说明，估值与 AI 同步支持新线索\n- 沿用同一签名，覆盖安装直接保留进度",
+  "sha256": "1f4951dd2fac193692c4667bb446bae414f78ac093a11d224e72c58bdbbad91e",
+  "size": 7064000,
+  "notes": "v1.7.2 显示完整性与账簿/档案补全：\n- 线索卡片不再用省略号或矮框裁字，完整显示标题、预览与买下后全部正文，自动滚入视野\n- 新增原生刘海/挖孔安全距离注入兜底，避免部分机型隐藏状态栏后按钮伸入挖孔\n- 估值明细与线索记录补齐全仓/品质/品类账簿情报，新增按玩家隔离的「已获线索原文」完整回看\n- 品质清点0件排除、已学满品质排除等账簿推理真正接入估值；玩法说明新增完整线索名录\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2026-12-27"
 }

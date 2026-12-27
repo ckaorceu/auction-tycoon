@@ -2,6 +2,7 @@ import type { CheckinState } from '../engine/checkin';
 import type {
   BestRecord,
   BoxKnowledge,
+  OwnedClueEntry,
   DailyState,
   GameMode,
   Knowledge,
@@ -43,6 +44,8 @@ export interface PersistedGame {
   knowledge: Record<PlayerId, Knowledge>;
   /** 各玩家已掌握的盒级聚合线索（均价 / 总占格数），键为玩家 ID */
   boxKnowledge?: Record<PlayerId, BoxKnowledge>;
+  /** 各玩家已获得的线索原文档案（私有；联机投影仅下发本人键） */
+  clueJournal?: Record<PlayerId, OwnedClueEntry[]>;
   /** 当前展示者的估值区间（带单调包络，只缩不扩；仅本人视图有效） */
   estRange?: MoneyRange;
   earlyBid: EarlyBidState;

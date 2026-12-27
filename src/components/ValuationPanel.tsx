@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { HUMAN_ID, VENUES } from '../engine/constants';
 import type { Knowledge } from '../engine/types';
-import { attrCount, estimateRange, midOf, shrinkRatio, widthOf } from '../engine/valuation';
+import { attrCount, boxKnowledgeGroupCount, estimateRange, midOf, shrinkRatio, widthOf } from '../engine/valuation';
 import { useGameStore } from '../store/gameStore';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { fmtMoney } from '../utils/format';
@@ -28,6 +28,7 @@ export function ValuationPanel() {
   const midPct = Math.max(0, Math.min(100, (((range.lo + range.hi) / 2 - ref.lo) / total) * 100));
 
   const itemWithClues = game.box.items.filter((item) => attrCount(knowledge[item.id]) > 0).length;
+  const bkGroups = boxKnowledgeGroupCount(game.boxKnowledge?.[myId]);
 
   return (
     <section className="panel val-panel" aria-label="估值罗盘">
@@ -73,7 +74,7 @@ export function ValuationPanel() {
 
       {compact ? (
         <button type="button" className="btn btn-sm val-detail-btn" onClick={() => openModal('valDetail')}>
-          🔍 各藏品明细（{itemWithClues} 件有线索）→
+          🔍 {bkGroups > 0 ? `明细（${itemWithClues}件 · ${bkGroups}组账簿）` : `各藏品明细（${itemWithClues} 件有线索）`} →
         </button>
       ) : (
         <ValItemsList />

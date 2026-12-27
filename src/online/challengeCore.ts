@@ -21,6 +21,7 @@ import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
   applyFactForPlayer,
+  appendClueJournal,
   canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
@@ -50,7 +51,7 @@ import {
 import { deriveRng } from '../engine/rng';
 import { pickAiLineup } from '../engine/season';
 import { computeSettlement } from '../engine/settlement';
-import type { BoxKnowledge } from '../engine/types';
+import type { BoxKnowledge, OwnedClueSource } from '../engine/types';
 import type {
   BlindBox,
   ClueAuctionLot,
@@ -138,12 +139,13 @@ function pushLog(g: PersistedGame, kind: LogKind, text: string, round?: number):
   return { ...g, log: [...g.log, { id, kind, text, round: round ?? (g.round > 0 ? g.round : undefined) }], logSeq: id };
 }
 
-function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string): PersistedGame {
+function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string, source: OwnedClueSource = 'personal'): PersistedGame {
   const applied = applyFactForPlayer(g.box, g.knowledge[playerId] ?? {}, g.boxKnowledge?.[playerId], factId);
   return {
     ...g,
     knowledge: { ...g.knowledge, [playerId]: applied.knowledge },
     boxKnowledge: { ...(g.boxKnowledge ?? {}), [playerId]: applied.boxKnowledge },
+    clueJournal: appendClueJournal(g.clueJournal, playerId, g.box, factId, source, g.round),
     pool: removeFactsFromPool(g.pool, [factId]),
   };
 }
@@ -303,8 +305,8 @@ function enterSharedPhase(input: PersistedGame): { game: PersistedGame; phase: P
   g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 共享线索公示 ——`);
   if (fact) {
     const text = clueTextForFact(g.box, fact);
-    for (const p of g.players) g = applyLearning(g, p.id, fact.id);
-    g = { ...g, shared: { factId: fact.id, kind: fact.kind, text } };
+    for (const p of g.players) g = applyLearning(g, p.id, fact.id, 'shared');
+    g = { ...g, shared: { factId: fact.id, kind: fact.kind, text, title: fact.title, preview: fact.preview, grade: fact.grade, stars: fact.stars } };
     g = pushLog(g, 'clue', `共享线索${offerLine({ grade: fact.grade, kind: fact.kind })}：${text}`);
   } else {
     g = { ...g, shared: null };
@@ -327,7 +329,7 @@ function executeEarly(input: PersistedGame, playerId: PlayerId): { game: Persist
     const fact = deriveRng(g.seed, 'ch-early-extra', g.round, playerId).pick(poolForPick);
     const text = clueTextForFact(g.box, fact);
     extraClue = { factId: fact.id, kind: fact.kind, text };
-    g = applyLearning(g, playerId, fact.id);
+    g = applyLearning(g, playerId, fact.id, 'early');
   }
   g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
   g = pushLog(g, 'early', `⚡ ${personaLabel(findPlayer(g, playerId)!)} 发起提前竞拍！支付 ${moneyText(fee)}，获得 1 条私人线索`);
@@ -413,7 +415,7 @@ function finishClueAuction(g: PersistedGame): { game: PersistedGame; phase: Phas
           : x,
       ),
     );
-    g = applyLearning(g, winner.id, fact.id);
+    g = applyLearning(g, winner.id, fact.id, 'precious');
     sold.add(fact.id);
     g = pushLog(g, 'clue', `${personaLabel(winner)} 以 ${moneyText(win.amount)} 竞得${offerLine(lot)}线索${winner.isHuman ? `：${clueTextForFact(g.box, fact)}` : '（内容保密）'}`);
   }

@@ -47,9 +47,9 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
   const sharedFact = full.shared ? full.box.facts.find((f) => f.id === full.shared!.factId) : undefined;
   const projectedFacts = revealAll
     ? clone(full.box.facts)
-    : sharedFact && full.shared
-      ? [{ id: 'public-shared', kind: sharedFact.kind, grade: sharedFact.grade, itemId: -1 }]
-      : [];
+      : sharedFact && full.shared
+        ? [{ id: 'public-shared', kind: sharedFact.kind, grade: sharedFact.grade, itemId: -1, title: sharedFact.title, preview: sharedFact.preview, stars: sharedFact.stars }]
+        : [];
 
   // 4) 提前竞拍附赠私线索：只发本人，其他人连 text 都拿不到
   const extra = full.earlyBid.extraClue;
@@ -75,6 +75,7 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
     players: full.players.map((p) => ({ ...clone(p), hostility: 0 })),
     knowledge: { [viewerPlayerId]: clone(ownKnowledge) }, // 只发自己的私线索知识库
     boxKnowledge: { [viewerPlayerId]: clone(full.boxKnowledge?.[viewerPlayerId] ?? {}) }, // 盒级均价/占格知识也只发本人
+    clueJournal: { [viewerPlayerId]: clone(full.clueJournal?.[viewerPlayerId] ?? []) }, // 已购线索原文档案只发本人
     earlyBid: {
       used: full.earlyBid.used,
       by: full.earlyBid.by,
@@ -99,7 +100,17 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
           boughtOfferId: entry.boughtOfferId,
         }
       : { offers: [], boughtOfferId: null },
-    shared: full.shared ? { factId: 'public-shared', kind: full.shared.kind, text: full.shared.text } : null,
+    shared: full.shared
+      ? {
+          factId: 'public-shared',
+          kind: full.shared.kind,
+          text: full.shared.text,
+          title: full.shared.title,
+          preview: full.shared.preview,
+          grade: full.shared.grade,
+          stars: full.shared.stars,
+        }
+      : null,
     clueAuction: full.clueAuction
       ? {
           ...clone(full.clueAuction),

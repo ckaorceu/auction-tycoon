@@ -5,17 +5,17 @@ import {
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
   HUMAN_ID,
-  QUALITY_COLOR_NAME,
-  QUALITY_IDS,
   VENUES,
 } from '../engine/constants';
-import { estimateItemRange, estimateRange, shrinkRatio } from '../engine/valuation';
+import { attrCount, deriveEffectiveKnowledge, estimateItemRange, estimateRange, hasBoxKnowledge, shrinkRatio } from '../engine/valuation';
 import { footprintRangeLabel } from '../engine/clues';
 import { catalogById } from '../data/catalogItems';
 import type { Knowledge } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { fmtMoney } from '../utils/format';
 import { ModalShell } from './ModalShell';
+import { BoxKnowledgeView } from './BoxKnowledgeView';
+import { CLUE_REFERENCE_GROUPS } from './IndustrialBits';
 import { CheckinModal } from './CheckinModal';
 import { SaveManagerModal } from './SaveManagerModal';
 import { SettingsModal } from './SettingsModal';
@@ -34,16 +34,12 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
   const myId = game.selfId ?? HUMAN_ID;
   const bk = game.boxKnowledge?.[myId];
   const earlyOwn = game.earlyBid.by === myId ? game.earlyBid.extraClue : null;
-  const rows = game.box.items.filter((item) => knowledge[item.id] !== undefined);
-  const hasBk =
-    bk &&
-    (bk.totalCells !== undefined ||
-      bk.avgCellPrice !== undefined ||
-      bk.avgItemPrice !== undefined ||
-      bk.maxQuality !== undefined ||
-      Object.keys(bk.qualityStats ?? {}).length > 0 ||
-      Object.keys(bk.categoryStats ?? {}).length > 0 ||
-      Object.keys(bk.sizeAvgPrice ?? {}).length > 0);
+  const eff = deriveEffectiveKnowledge(game.box.items.length, knowledge, bk);
+  const rows = game.box.items.filter((item) => {
+    const k = eff[item.id];
+    return k !== undefined && (attrCount(k) > 0 || k.exactPrice !== undefined);
+  });
+  const hasBk = hasBoxKnowledge(bk);
   if (rows.length === 0 && !hasBk && !earlyOwn) {
     return <p className="empty-note">你还没有掌握任何藏品线索。</p>;
   }
@@ -55,77 +51,10 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
           <span className="record-text-full">{earlyOwn.text}</span>
         </div>
       ) : null}
-      {hasBk && bk ? (
-        <>
-          <div className="record-row record-row-box">
-            <span className="record-id">全仓聚合情报</span>
-            <span className="record-attrs">
-              {bk.totalCells !== undefined ? <span className="attr-chip q-B">全仓总占格 {bk.totalCells}</span> : null}
-              {bk.avgCellPrice !== undefined ? <span className="attr-chip q-S">每格均价 {fmtMoney(bk.avgCellPrice)}</span> : null}
-              {bk.avgItemPrice !== undefined ? <span className="attr-chip q-S">全仓平均单价 {fmtMoney(bk.avgItemPrice)}</span> : null}
-              {bk.maxQuality !== undefined ? <span className={`attr-chip q-${bk.maxQuality}`}>最高品质 {bk.maxQuality}</span> : null}
-              {bk.totalCells !== undefined && bk.avgCellPrice !== undefined ? (
-                <span className="attr-chip q-Z">精算总价≈{fmtMoney(bk.avgCellPrice * bk.totalCells)}</span>
-              ) : null}
-            </span>
-          </div>
-          {Object.keys(bk.qualityStats ?? {}).length > 0 ? (
-            <div className="record-row record-row-box">
-              <span className="record-id">品质账簿</span>
-              <span className="record-attrs">
-                {QUALITY_IDS.map((q) => {
-                  const st = bk.qualityStats?.[q];
-                  if (!st) return null;
-                  const parts: string[] = [];
-                  if (st.count !== undefined) parts.push(`${st.count}件`);
-                  if (st.totalCells !== undefined) parts.push(`${st.totalCells}格`);
-                  if (st.totalValue !== undefined) parts.push(`总账${fmtMoney(st.totalValue)}`);
-                  if (st.avgPrice !== undefined) parts.push(`均价${fmtMoney(st.avgPrice)}`);
-                  return parts.length > 0 ? (
-                    <span key={q} className={`attr-chip q-${q}`}>
-                      {QUALITY_COLOR_NAME[q]}({q})：{parts.join(' · ')}
-                    </span>
-                  ) : null;
-                })}
-              </span>
-            </div>
-          ) : null}
-          {Object.keys(bk.categoryStats ?? {}).length > 0 ? (
-            <div className="record-row record-row-box">
-              <span className="record-id">品类账簿</span>
-              <span className="record-attrs">
-                {(Object.keys(bk.categoryStats ?? {}) as (keyof typeof CATEGORY_NAME)[]).map((cat) => {
-                  const st = bk.categoryStats?.[cat];
-                  if (!st) return null;
-                  const parts: string[] = [];
-                  if (st.count !== undefined) parts.push(`${st.count}件`);
-                  if (st.totalValue !== undefined) parts.push(`总账${fmtMoney(st.totalValue)}`);
-                  if (st.avgPrice !== undefined) parts.push(`均价${fmtMoney(st.avgPrice)}`);
-                  return parts.length > 0 ? (
-                    <span key={cat} className="attr-chip">
-                      {CATEGORY_NAME[cat]}：{parts.join(' · ')}
-                    </span>
-                  ) : null;
-                })}
-              </span>
-            </div>
-          ) : null}
-          {bk.sizeAvgPrice && Object.keys(bk.sizeAvgPrice).length > 0 ? (
-            <div className="record-row record-row-box">
-              <span className="record-id">定格估价</span>
-              <span className="record-attrs">
-                {Object.entries(bk.sizeAvgPrice).map(([sz, p]) => (
-                  <span key={sz} className="attr-chip q-B">
-                    {sz}格档均价 {fmtMoney(p)}
-                  </span>
-                ))}
-              </span>
-            </div>
-          ) : null}
-        </>
-      ) : null}
+      <BoxKnowledgeView />
+      {rows.length > 0 ? <div className="val-subhead">单品已知属性（{rows.length} 件）</div> : null}
       {rows.map((item) => {
-        const k = knowledge[item.id]!;
+        const k = eff[item.id]!;
         const est = estimateItemRange(game.venue, k);
         const cat = k.catalogId !== undefined ? catalogById(k.catalogId) : undefined;
         const nameText = cat ? cat.name : k.catalogId !== undefined ? item.name : null;
@@ -139,7 +68,7 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
               {k.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
               {k.cells ? <span className="attr-chip">{footprintRangeLabel(k.cells)}（{k.w ?? item.w}×{k.h ?? item.h}）</span> : null}
               {!k.cells && k.size !== undefined ? <span className="attr-chip">占格 {k.size} 格</span> : null}
-              {k.exactPrice !== undefined ? <span className="attr-chip q-S">{fmtMoney(k.exactPrice)}</span> : null}
+              {k.exactPrice !== undefined ? <span className="attr-chip q-S">精确价 {fmtMoney(k.exactPrice)}</span> : null}
             </span>
             {est ? (
               <span className="record-est">
@@ -155,6 +84,13 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
   );
 }
 
+const SOURCE_LABEL: Record<string, string> = {
+  personal: '个人购买',
+  shared: '公共公示',
+  precious: '珍贵竞得',
+  early: '抢拍附赠',
+};
+
 function ClueRecordModal() {
   const game = useGameStore((s) => s.game);
   if (!game) return null;
@@ -163,6 +99,7 @@ function ClueRecordModal() {
   const est = game.estRange ?? estimateRange(game.venue, game.box.items.length, knowledge, game.boxKnowledge?.[myId]);
   const shrink = shrinkRatio(est, VENUES[game.venue].refRange);
   const timeline = game.log.filter((l) => l.kind === 'clue' || l.kind === 'early');
+  const journal = game.clueJournal?.[myId] ?? [];
   return (
     <ModalShell title="线索记录" icon="📜" onClose={close} wide>
       <section className="record-section">
@@ -177,8 +114,29 @@ function ClueRecordModal() {
         <KnowledgeRows knowledge={knowledge} />
       </section>
       <section className="record-section">
+        <h3>我已获得的线索原文（共 {journal.length} 条）</h3>
+        <p className="record-note">按获得顺序完整保留每条线索的原始结论文本；只在你自己的设备/会话可见，联机不会下发给其他玩家。</p>
+        {journal.length === 0 ? (
+          <p className="empty-note">还没有获得过线索。</p>
+        ) : (
+          <div className="clue-journal-list">
+            {[...journal].reverse().map((entry) => (
+              <article key={entry.factId} className={`clue-journal-item is-${entry.source}`}>
+                <div className="clue-journal-head">
+                  <span className={`source-tag src-${entry.source}`}>{SOURCE_LABEL[entry.source]}</span>
+                  <span className="journal-round">R{entry.round}</span>
+                  <b>{entry.title ?? CLUE_KIND_LABEL[entry.kind] ?? '线索'}</b>
+                  {entry.stars ? <span className="clue-stars">★{entry.stars}</span> : null}
+                </div>
+                <p className="clue-journal-text">{entry.text}</p>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="record-section">
         <h3>线索大事记</h3>
-        <p className="record-note">上半部分为你掌握的完整线索详情；下方记录你的个人购买结果与全场公开的线索动态。</p>
+        <p className="record-note">下方为对局内公开与本人线索动态日志（完整已购正文以上方「我已获得的线索原文」与「我的线索档案」为准）。</p>
         <div className="record-timeline">
           {timeline.length === 0 ? (
             <p className="empty-note">尚无线索动态。</p>
@@ -268,6 +226,24 @@ function RulesModal() {
             <li><b>账簿与统计</b>：顶阶探测（本场最高品质）、品质测绘（某颜色总占格）、品质清点（某颜色件数，可能是 0）、专类清点、品质总账（某颜色总价值）、专类总账、品质均价、专类均价、定格估价（恰好 1/2/4/6 格藏品的平均单件价值）。</li>
             <li><b>交叉精算</b>：买前卡片展示官方线索名与星级、带 <code>?</code> 的预览说明（不泄露目标编号）；买下后写入「线索记录」并参与估值区间计算。若某品质件数为 1 且其品质总账已知，该唯一藏品的精确价值即被锁定。</li>
           </ul>
+          <details className="clue-catalog-details">
+            <summary>📖 查阅完整官方线索名录（标题 · 星级 · 含义）</summary>
+            <div className="clue-ref-groups">
+              {CLUE_REFERENCE_GROUPS.map((g) => (
+                <div key={g.group} className="clue-ref-group">
+                  <h4>{g.group}</h4>
+                  <div className="clue-ref-list">
+                    {g.items.map((it) => (
+                      <div key={it.title} className="clue-ref-item">
+                        <b>{it.title}<span className="clue-stars"> ★{it.stars}</span></b>
+                        <span>{it.desc}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </details>
           <p>物资名称、图鉴价值与图标参考绝区零「拍卖大亨」公开资料整理，图像与文本版权归游戏权利方（© HoYoverse）；本作为非官方粉丝向参考实现，未获官方授权。</p>
         </section>
         <section>

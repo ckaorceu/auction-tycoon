@@ -27,6 +27,7 @@ import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
   applyFactForPlayer,
+  appendClueJournal,
   canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
@@ -91,8 +92,7 @@ import type {
   SeasonState,
   SettlementResult,
   StandingBid,
-  VenueId,
-} from '../engine/types';
+  VenueId, OwnedClueSource } from '../engine/types';
 import { playSound, setSoundMuted } from '../audio/sound';
 import { fmtMoney, fmtSeed } from '../utils/format';
 import { catalogById } from '../data/catalogItems';
@@ -255,7 +255,7 @@ function withPlayers(game: PersistedGame, fn: (players: GamePlayer[]) => GamePla
 }
 
 /** 把事实写入某玩家的单品+盒级知识并从线索池移除，同时刷新展示者的单调估值区间 */
-function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string): PersistedGame {
+function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string, source: OwnedClueSource = 'personal'): PersistedGame {
   const applied = applyFactForPlayer(g.box, g.knowledge[playerId] ?? {}, g.boxKnowledge?.[playerId], factId);
   const knowledge = { ...g.knowledge, [playerId]: applied.knowledge };
   const boxKnowledge = { ...(g.boxKnowledge ?? {}), [playerId]: applied.boxKnowledge };
@@ -263,6 +263,7 @@ function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string): Pe
     ...g,
     knowledge,
     boxKnowledge,
+    clueJournal: appendClueJournal(g.clueJournal, playerId, g.box, factId, source, g.round),
     pool: removeFactsFromPool(g.pool, [factId]),
   };
   return next;
@@ -291,8 +292,8 @@ function summarizeKnowledgeGain(
       const newly: string[] = [];
       if (ps?.count === undefined && st?.count !== undefined) newly.push(`${st.count}件`);
       if (ps?.totalCells === undefined && st?.totalCells !== undefined) newly.push(`${st.totalCells}格`);
-      if (ps?.totalValue === undefined && st?.totalValue !== undefined) newly.push(`总账¥${Math.round(st.totalValue / 10_000)}万`);
-      if (ps?.avgPrice === undefined && st?.avgPrice !== undefined) newly.push(`均价¥${Math.round(st.avgPrice / 10_000)}万`);
+      if (ps?.totalValue === undefined && st?.totalValue !== undefined) newly.push(`总账¥${st.totalValue.toLocaleString('zh-CN')}`);
+      if (ps?.avgPrice === undefined && st?.avgPrice !== undefined) newly.push(`均价¥${st.avgPrice.toLocaleString('zh-CN')}`);
       if (newly.length > 0) parts.push(`${q}级${newly.join('/')}`);
     }
   }
@@ -302,8 +303,8 @@ function summarizeKnowledgeGain(
       const ps = prevBK.categoryStats?.[cat];
       const newly: string[] = [];
       if (ps?.count === undefined && st?.count !== undefined) newly.push(`${st.count}件`);
-      if (ps?.totalValue === undefined && st?.totalValue !== undefined) newly.push(`总账¥${Math.round(st.totalValue / 10_000)}万`);
-      if (ps?.avgPrice === undefined && st?.avgPrice !== undefined) newly.push(`均价¥${Math.round(st.avgPrice / 10_000)}万`);
+      if (ps?.totalValue === undefined && st?.totalValue !== undefined) newly.push(`总账¥${st.totalValue.toLocaleString('zh-CN')}`);
+      if (ps?.avgPrice === undefined && st?.avgPrice !== undefined) newly.push(`均价¥${st.avgPrice.toLocaleString('zh-CN')}`);
       if (newly.length > 0) {
         const name = CATEGORY_NAME[cat as keyof typeof CATEGORY_NAME] ?? cat;
         parts.push(`${name}${newly.join('/')}`);
@@ -312,23 +313,24 @@ function summarizeKnowledgeGain(
   }
   if (nextBK.sizeAvgPrice) {
     for (const [sz, price] of Object.entries(nextBK.sizeAvgPrice)) {
-      if (prevBK.sizeAvgPrice?.[Number(sz)] === undefined && price !== undefined) parts.push(`${sz}格均价¥${Math.round(price / 10_000)}万`);
+      if (prevBK.sizeAvgPrice?.[Number(sz)] === undefined && price !== undefined) parts.push(`${sz}格均价¥${price.toLocaleString('zh-CN')}`);
     }
   }
   for (const [rawId, nk] of Object.entries(nextK)) {
     const id = Number(rawId);
     const pk = prevK[id] ?? {};
     const diff: string[] = [];
-    if (pk.catalogId === undefined && nk.catalogId !== undefined) {
-      const cat = catalogById(nk.catalogId);
+    const identityNew = pk.catalogId === undefined && nk.catalogId !== undefined;
+    if (identityNew) {
+      const cat = catalogById(nk.catalogId!);
       diff.push(`是「${cat?.name ?? '已识别物资'}」`);
     }
-    if (pk.quality === undefined && nk.quality !== undefined) diff.push(`品质 ${QUALITY_NAME[nk.quality]}`);
-    if (pk.category === undefined && nk.category !== undefined) diff.push(`品类「${CATEGORY_NAME[nk.category]}」`);
+    if (!identityNew && pk.quality === undefined && nk.quality !== undefined) diff.push(`品质 ${QUALITY_NAME[nk.quality]}`);
+    if (!identityNew && pk.category === undefined && nk.category !== undefined) diff.push(`品类「${CATEGORY_NAME[nk.category]}」`);
     if (!pk.cells && nk.cells && nk.cells.length > 0) diff.push(`位于${footprintRangeLabel(nk.cells)}`);
     else if (pk.size === undefined && nk.size !== undefined) diff.push(`占格${nk.size}格`);
     if (pk.exactPrice === undefined && nk.exactPrice !== undefined) diff.push(`价值 ¥${nk.exactPrice.toLocaleString('zh-CN')}`);
-    if (diff.length > 0) parts.push(`${id}号${diff.slice(0, 3).join('·')}`);
+    if (diff.length > 0) parts.push(`${id}号${diff.join('·')}`);
   }
   return parts;
 }
@@ -535,11 +537,11 @@ function enterSharedPhase(input: PersistedGame): BuiltGame {
   if (fact) {
     const text = clueTextForFact(g.box, fact);
     for (const p of g.players) {
-      g = applyLearning(g, p.id, fact.id);
+      g = applyLearning(g, p.id, fact.id, 'shared');
     }
     g = {
       ...g,
-      shared: { factId: fact.id, kind: fact.kind, text },
+      shared: { factId: fact.id, kind: fact.kind, text, title: fact.title, preview: fact.preview, grade: fact.grade, stars: fact.stars },
     };
     g = pushLog(
       g,
@@ -577,7 +579,7 @@ function executeEarlyBid(input: PersistedGame, playerId: PlayerId): BuiltGame {
     const fact = deriveRng(g.seed, 'early-extra', g.round, playerId).pick(poolForPick);
     const text = clueTextForFact(g.box, fact);
     extraClue = { factId: fact.id, kind: fact.kind, text };
-    g = applyLearning(g, playerId, fact.id);
+    g = applyLearning(g, playerId, fact.id, 'early');
   }
 
   g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
@@ -1267,7 +1269,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
             : x,
         ),
       );
-      g = applyLearning(g, winner.id, fact.id);
+      g = applyLearning(g, winner.id, fact.id, 'precious');
       sold.add(fact.id);
       const content = winner.isHuman ? `：${clueTextForFact(g.box, fact)}` : '（内容保密）';
       g = pushLog(

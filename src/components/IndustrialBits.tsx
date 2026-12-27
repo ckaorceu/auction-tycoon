@@ -43,13 +43,19 @@ export const CLUE_KIND_COLOR: Record<ClueKind, string> = {
   quality: '#9fd0f5',
   footprint: '#7be08c',
   category: '#d58bff',
+  itemValue: '#ffd45c',
+  totalCells: '#8be0c9',
+  avgCell: '#ff9f6e',
 };
 
 const KIND_DESC: Record<ClueKind, string> = {
-  identity: '直接揭示 1 件藏品完整名称与真值',
+  identity: '1 件藏品完整名称与真值',
+  itemValue: '1 件高价藏品的精确价值',
   quality: '1 件藏品的品质等级',
   category: '1 件藏品所属品类',
   footprint: '1 件藏品位置与宽×高轮廓',
+  totalCells: '全盒藏品合计占格数',
+  avgCell: '全盒每格平均价值（配占格线索可精算总价）',
 };
 
 export function clueKindDesc(kind: ClueKind): string {
@@ -73,6 +79,18 @@ export function ClueEmblemTile({ kind, grade, hint }: { kind: ClueKind; grade: C
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
             <path d="M12 2.5 21 12l-9 9.5L3 12z" />
             <path d="M12 7.5 16.5 12 12 16.5 7.5 12z" fill="currentColor" />
+          </svg>
+        ) : kind === 'itemValue' || kind === 'avgCell' ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <circle cx="12" cy="12" r="8.5" />
+            <text x="12" y="16" textAnchor="middle" fontSize="11" fontWeight="900" fill="currentColor" stroke="none">{kind === 'avgCell' ? '均' : '¥'}</text>
+          </svg>
+        ) : kind === 'totalCells' ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+            <rect x="3.5" y="3.5" width="7" height="7" />
+            <rect x="13.5" y="3.5" width="7" height="7" />
+            <rect x="3.5" y="13.5" width="7" height="7" />
+            <rect x="13.5" y="13.5" width="7" height="7" />
           </svg>
         ) : kind === 'footprint' ? (
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">

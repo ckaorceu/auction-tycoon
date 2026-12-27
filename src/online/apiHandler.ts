@@ -77,7 +77,7 @@ export async function handleMpRequest(service: RoomService, uid: string, raw: un
       case 'matchPoll': {
         const venue: VenueId = (req.venue as VenueId) ?? 'mass';
         if (!VENUES[venue]) return { ok: false, error: '场次不存在' };
-        const r = await service.matchPoll(uid, venue, String(req.nickname ?? '').slice(0, 24));
+        const r = await service.matchPoll(uid, venue, String(req.nickname ?? '').slice(0, 24), { forceNew: op === 'matchStart' });
         return { ...r } as MpApiResponse;
       }
       case 'matchCancel': {

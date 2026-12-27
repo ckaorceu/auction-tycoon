@@ -61,9 +61,9 @@ export class MemoryMpRepository implements MpRepository {
     return q ? clone(q) : null;
   }
 
-  async queueCancel(uid: string): Promise<void> {
+  async queueCancel(uid: string, includeMatched = false): Promise<void> {
     const q = this.queues.get(uid);
-    if (q && q.status !== 'matched') this.queues.delete(uid);
+    if (q && (includeMatched || q.status !== 'matched')) this.queues.delete(uid);
   }
 
   async queueCount(venue: VenueId): Promise<number> {

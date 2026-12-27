@@ -138,8 +138,9 @@ export class SupabaseRestRepo implements MpRepository {
     return json.length > 0 ? this.rowToEntry(json[0]!) : null;
   }
 
-  async queueCancel(uid: string): Promise<void> {
-    await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?uid=eq.${encodeURIComponent(uid)}&status=neq.matched`, {
+  async queueCancel(uid: string, includeMatched = false): Promise<void> {
+    const statusQuery = includeMatched ? '' : '&status=neq.matched';
+    await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?uid=eq.${encodeURIComponent(uid)}${statusQuery}`, {
       method: 'DELETE',
       headers: this.headers(),
     });

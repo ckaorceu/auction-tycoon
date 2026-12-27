@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BID_CHANCES, HUMAN_TURN_MS, MAX_ROUNDS, PHASE_LABEL, VENUES } from '../engine/constants';
+import { BID_CHANCES, CLUE_AUCTION_DURATION_MS, HUMAN_ID, HUMAN_TURN_MS, MAX_ROUNDS, PERSONAL_CLUE_DURATION_MS, PHASE_LABEL, SHARED_CLUE_DURATION_MS, VENUES } from '../engine/constants';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
@@ -26,10 +26,15 @@ export function GameTopBar() {
   const compact = useCompactLandscape();
   const onlineActive = useGameStore((s) => s.onlineActive);
   const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
+  const onlineDeadline = useGameStore((s) => s.onlineMeta?.deadline ?? null);
   const [confirmBack, setConfirmBack] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  const timed = Boolean(game && phase === 'FINAL_AUCTION' && game.turnDeadline !== null);
+  const isCluePhase = phase === 'CLUE_PERSONAL' || phase === 'CLUE_SHARED' || phase === 'CLUE_AUCTION';
+  const clueTotalMs =
+    phase === 'CLUE_PERSONAL' ? PERSONAL_CLUE_DURATION_MS : phase === 'CLUE_SHARED' ? SHARED_CLUE_DURATION_MS : CLUE_AUCTION_DURATION_MS;
+  const clueDeadline = onlineActive ? onlineDeadline : (game?.phaseDeadline ?? null);
+  const timed = Boolean(game && ((phase === 'FINAL_AUCTION' && game.turnDeadline !== null) || (isCluePhase && clueDeadline !== null)));
   useEffect(() => {
     if (!timed) return;
     setNow(Date.now());
@@ -45,12 +50,14 @@ export function GameTopBar() {
 
   if (!game) return null;
   const venue = VENUES[game.venue];
-  const human = game.players.find((p) => p.isHuman)!;
+  const myId = game.selfId ?? HUMAN_ID;
+  const human = game.players.find((p) => p.id === myId) ?? game.players[0]!;
+  const effDeadline = phase === 'FINAL_AUCTION' ? game.turnDeadline : clueDeadline;
 
-  const remainMs = timed && game.turnDeadline !== null ? Math.max(0, game.turnDeadline - (onlineActive ? now + onlineClockOffset : now)) : HUMAN_TURN_MS;
+  const remainMs = effDeadline !== null ? Math.max(0, effDeadline - (onlineActive ? now + onlineClockOffset : now)) : HUMAN_TURN_MS;
   const ringNum = timed ? Math.ceil(remainMs / 1000) : game.round > 0 ? game.round : 1;
   const ringPct = timed
-    ? Math.max(0, Math.min(100, (remainMs / HUMAN_TURN_MS) * 100))
+    ? Math.max(0, Math.min(100, (remainMs / (isCluePhase ? clueTotalMs : HUMAN_TURN_MS)) * 100))
     : phase === 'FINAL_AUCTION' || phase === 'REVEAL' || phase === 'SETTLEMENT'
       ? 100
       : Math.max(12, ((game.round || 1) / MAX_ROUNDS) * 100);
@@ -90,7 +97,7 @@ export function GameTopBar() {
 
       <div className="ic-phase-capsule" aria-label="当前回合与阶段">
         <span className="ic-pc-round">{roundText}</span>
-        <div className={`ic-pc-ring${timed && remainMs < 6000 ? ' is-low' : ''}`} title={timed ? `剩余思考时间 ${Math.ceil(remainMs / 1000)} 秒` : `第 ${game.round || 1} 回合`}>
+        <div className={`ic-pc-ring${timed && remainMs < 6000 ? ' is-low' : ''}`} title={timed ? `阶段倒计时剩余 ${Math.ceil(remainMs / 1000)} 秒` : `第 ${game.round || 1} 回合`}>
           <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
             <circle cx="19" cy="19" r="14" fill="none" stroke="#34332f" strokeWidth="3" />
             <circle

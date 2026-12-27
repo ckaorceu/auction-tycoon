@@ -19,7 +19,7 @@ import {
 import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
-  applyFactToKnowledge,
+  applyFactForPlayer,
   canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
@@ -50,6 +50,7 @@ import { computeSettlement } from '../engine/settlement';
 import { pickAiLineup } from '../engine/season';
 import type {
   BlindBox,
+  BoxKnowledge,
   ClueAuctionState,
   ClueFact,
   ClueOffer,
@@ -150,6 +151,16 @@ function labelOf(g: PersistedGame, playerId: PlayerId): string {
   return `【${persona.typeLabel}】${p.name}`;
 }
 
+function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string): PersistedGame {
+  const applied = applyFactForPlayer(g.box, g.knowledge[playerId] ?? {}, g.boxKnowledge?.[playerId], factId);
+  return {
+    ...g,
+    knowledge: { ...g.knowledge, [playerId]: applied.knowledge },
+    boxKnowledge: { ...(g.boxKnowledge ?? {}), [playerId]: applied.boxKnowledge },
+    pool: removeFactsFromPool(g.pool, [factId]),
+  };
+}
+
 function findFact(g: PersistedGame, factId: string): ClueFact | undefined {
   return g.box.facts.find((f) => f.id === factId);
 }
@@ -172,6 +183,7 @@ function aiObs(
     itemCount: g.box.items.length,
     players: safePlayers,
     ownKnowledge: g.knowledge[aiId] ?? {},
+    ownBoxKnowledge: g.boxKnowledge?.[aiId],
     earlyBid: g.earlyBid,
     clueAuction: extra?.clueAuction ?? null,
     finalAuction: extra?.finalAuction ?? null,
@@ -326,7 +338,11 @@ function buildMatchGame(doc: MpDoc, now: number): { game: PersistedGame; phase: 
   const { players, lineup } = buildPlayersForRound(doc.seats, venue, gameSeed, cumBeforeMap, prevCoinsMap);
   const box: BlindBox = generateBlindBox(venue, gameSeed);
   const knowledge: Record<PlayerId, Knowledge> = {};
-  for (const p of players) knowledge[p.id] = {};
+  const boxKnowledge: Record<PlayerId, BoxKnowledge> = {};
+  for (const p of players) {
+    knowledge[p.id] = {};
+    boxKnowledge[p.id] = {};
+  }
 
   let g: PersistedGame = {
     mode: 'online',
@@ -340,6 +356,7 @@ function buildMatchGame(doc: MpDoc, now: number): { game: PersistedGame; phase: 
     round: 0,
     players,
     knowledge,
+    boxKnowledge,
     earlyBid: { used: false, by: null, round: 0, fee: 0, extraClue: null },
     personal: { offers: [], boughtOfferId: null },
     shared: null,
@@ -415,7 +432,7 @@ function startPersonalPhase(doc: MpDoc, round: number, now: number): void {
   // 1) AI 补位席位各自独立决定并购买（绝不消耗真人席位钱包）
   for (const seat of doc.seats) {
     if (seat.isHuman) continue;
-    const candidates = drawPersonalOffers(g.pool, g.knowledge[seat.playerId] ?? {}, g.venue, deriveRng(g.seed, 'mp-ai-offers', round, seat.playerId), 3);
+    const candidates = drawPersonalOffers(g.pool, g.knowledge[seat.playerId] ?? {}, g.venue, deriveRng(g.seed, 'mp-ai-offers', round, seat.playerId), 3, { boxKnowledge: g.boxKnowledge?.[seat.playerId] });
     if (candidates.length === 0) continue;
     const idx = decidePersonalClue(aiObs(g, seat.playerId, { personalOffers: candidates }), deriveRng(g.seed, 'mp-ai-personal', round, seat.playerId));
     if (idx === null || idx < 0 || idx >= candidates.length) continue;
@@ -430,11 +447,7 @@ function startPersonalPhase(doc: MpDoc, round: number, now: number): void {
           : x,
       ),
     );
-    g = {
-      ...g,
-      knowledge: { ...g.knowledge, [p.id]: applyFactToKnowledge(g.box, g.knowledge[p.id] ?? {}, fact.id) },
-      pool: removeFactsFromPool(g.pool, [fact.id]),
-    };
+    g = applyLearning(g, p.id, fact.id);
     // 官方规则：其他竞拍者只能看到个人线索的品级（绝不写线索类型 kind）
     g = pushLog(g, 'clue', `${labelOf(g, p.id)} 购入 1 条【${CLUE_GRADE_LABEL[offer.grade]}】线索（花费 ${moneyText(offer.price)}，内容仅本人可见）`, round);
   }
@@ -449,7 +462,7 @@ function startPersonalPhase(doc: MpDoc, round: number, now: number): void {
       g.venue,
       deriveRng(g.seed, 'mp-human-offers', round, seat.playerId),
       3,
-      { makeId: () => `personal-${++seq}` },
+      { makeId: () => `personal-${++seq}`, boxKnowledge: g.boxKnowledge?.[seat.playerId] },
     );
     doc.onlinePersonal[seat.playerId] = { offers, boughtOfferId: null, offerSeq: seq };
   }
@@ -469,13 +482,12 @@ function enterSharedPhase(doc: MpDoc, now: number): void {
   let g = doc.game!;
   doc.onlinePersonal = {};
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
-  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'mp-shared', g.round));
+  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'mp-shared', g.round), g.players.map((p) => g.boxKnowledge?.[p.id]));
   g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 共享线索公示（全场可见，免费）——`);
   if (fact) {
     const text = clueTextForFact(g.box, fact);
-    const knowledge: Record<PlayerId, Knowledge> = { ...g.knowledge };
-    for (const p of g.players) knowledge[p.id] = applyFactToKnowledge(g.box, knowledge[p.id] ?? {}, fact.id);
-    g = { ...g, knowledge, pool: removeFactsFromPool(g.pool, [fact.id]), shared: { factId: fact.id, kind: fact.kind, text } };
+    for (const p of g.players) g = applyLearning(g, p.id, fact.id);
+    g = { ...g, knowledge: g.knowledge, shared: { factId: fact.id, kind: fact.kind, text } };
     g = pushLog(g, 'clue', `共享线索${offerLogLine({ grade: fact.grade, kind: fact.kind })}：${text}（全场可见）`);
   } else {
     g = { ...g, shared: null };
@@ -508,19 +520,20 @@ function refillOnlinePersonalOffers(doc: MpDoc): void {
     const kept = entry.offers.filter((o) => {
       if (!poolSet.has(o.factId)) return false;
       const f = factMap.get(o.factId);
-      return f ? !knowsFact(known, f) : false;
+      return f ? !knowsFact(known, f, g.boxKnowledge?.[seat.playerId]) : false;
     });
     let seq = entry.offerSeq ?? kept.length;
     const missing = 3 - kept.length;
     if (missing > 0) {
       const excludeIds = new Set(kept.map((o) => o.factId));
+      const knownBk = g.boxKnowledge?.[seat.playerId];
       const fresh = drawPersonalOffers(
         g.pool,
         known,
         g.venue,
         deriveRng(g.seed, 'mp-offer-refill', g.round, seat.playerId, seq, g.stepCount),
         missing,
-        { excludeIds, makeId: () => `personal-${++seq}` },
+        { excludeIds, makeId: () => `personal-${++seq}`, boxKnowledge: knownBk },
       );
       entry.offers = [...kept, ...fresh];
     } else {
@@ -537,18 +550,14 @@ function doEarlyBid(doc: MpDoc, playerId: PlayerId, now: number): void {
     ps.map((x) => (x.id === playerId ? { ...x, coins: Math.max(0, x.coins - fee), spend: { ...x.spend, earlyBid: x.spend.earlyBid + fee } } : x)),
   );
   const known = g.knowledge[playerId] ?? {};
-  const unknown = g.pool.filter((f) => !knowsFact(known, f));
+  const unknown = g.pool.filter((f) => !knowsFact(known, f, g.boxKnowledge?.[playerId]));
   const poolForPick = unknown.length > 0 ? unknown : g.pool;
   let extraClue: EarlyBidState['extraClue'] = null;
   if (poolForPick.length > 0) {
     const fact = deriveRng(g.seed, 'mp-early-extra', g.round, playerId).pick(poolForPick);
     const text = clueTextForFact(g.box, fact);
     extraClue = { factId: fact.id, kind: fact.kind, text };
-    g = {
-      ...g,
-      knowledge: { ...g.knowledge, [playerId]: applyFactToKnowledge(g.box, known, fact.id) },
-      pool: removeFactsFromPool(g.pool, [fact.id]),
-    };
+    g = applyLearning(g, playerId, fact.id);
   }
   g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
   g = pushLog(g, 'early', `⚡ ${labelOf(g, playerId)} 发起提前竞拍！支付 ${moneyText(fee)}，获得 1 条私人线索（内容仅本人可见）；本局提前竞拍已锁定`);
@@ -575,7 +584,7 @@ function advanceSharedPhase(doc: MpDoc, now: number): void {
 function enterClueAuctionPhase(doc: MpDoc, now: number): void {
   let g = doc.game!;
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
-  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'mp-lots', g.round), 3);
+  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'mp-lots', g.round), 3, g.players.map((p) => g.boxKnowledge?.[p.id]));
   let auction: ClueAuctionState = {
     lots: offers.map((o) => ({ ...o, currentBid: 0, leaderId: null })),
     standing: Object.fromEntries(orderOf(g).map((id) => [id, null])) as Record<PlayerId, StandingBid | null>,
@@ -636,11 +645,7 @@ function finishClueAuction(doc: MpDoc, now: number): void {
           : x,
       ),
     );
-    g = {
-      ...g,
-      knowledge: { ...g.knowledge, [winner.id]: applyFactToKnowledge(g.box, g.knowledge[winner.id] ?? {}, fact.id) },
-      pool: removeFactsFromPool(g.pool, [fact.id]),
-    };
+    g = applyLearning(g, winner.id, fact.id);
     sold.add(fact.id);
     // 注意：绝不把线索正文写进公共日志！
     g = pushLog(g, 'clue', `${labelOf(g, winner.id)} 以 ${moneyText(win.amount)} 竞得${offerLogLine(lot)}线索（内容仅拍得者可见）`);
@@ -821,11 +826,7 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
             : x,
         ),
       );
-      g = {
-        ...g,
-        knowledge: { ...g.knowledge, [playerId]: applyFactToKnowledge(g.box, g.knowledge[playerId] ?? {}, fact.id) },
-        pool: removeFactsFromPool(g.pool, [fact.id]),
-      };
+      g = applyLearning(g, playerId, fact.id);
       entry.boughtOfferId = offer.id;
       // 官方规则：公共日志只暴露个人线索品级，不暴露类型与正文
       g = pushLog(g, 'clue', `${me.name} 购入 1 条【${CLUE_GRADE_LABEL[offer.grade]}】线索（花费 ${moneyText(offer.price)}，内容仅本人可见）`);
@@ -836,9 +837,11 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
     }
     case 'skipPersonal': {
       if (next.phase !== 'CLUE_PERSONAL' || !g) return fail('当前不是个人线索选购阶段');
-      if (!next.phaseReady.includes(playerId)) next.phaseReady.push(playerId);
-      g = pushLog(g, 'system', `${seat.nickname} 本轮个人线索选购已就绪`);
-      next.game = g;
+      if (!next.phaseReady.includes(playerId)) {
+        next.phaseReady.push(playerId);
+        g = pushLog(g, 'system', `${seat.nickname} 本轮个人线索选购已就绪`);
+        next.game = g;
+      }
       tryAdvancePersonal(next, now, false);
       return { ok: true, doc: next };
     }

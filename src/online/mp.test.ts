@@ -79,15 +79,15 @@ describe('联机服务端：防作弊白名单投影', () => {
     expect(Object.keys(gB.knowledge)).toEqual(['p2']);
     // factId 全部脱敏为占位，不能通过 factId 反推藏品编号
     for (const o of gB.personal.offers) expect(o.factId).toBe('redacted');
-    // 未定位的藏品价值全部归零、只下发 1 格公开锚点用于编号牌对位（不泄露 w×h）
+    // 未定位的藏品价值与位置全部归零/清空（编号牌在箱下停靠栏展示，不在网格泄露真实锚点）
     for (const it of gB.box.items) {
       const k = gB.knowledge['p2']?.[it.id];
       const located = Boolean(k?.cells && k.cells.length > 0);
       if (!located) {
         expect(it.value).toBe(0);
-        expect(it.cells).toHaveLength(1);
-        expect(it.w).toBe(1);
-        expect(it.h).toBe(1);
+        expect(it.cells).toHaveLength(0);
+        expect(it.w).toBe(0);
+        expect(it.h).toBe(0);
         expect(it.catalogId).toBe(0);
       }
     }

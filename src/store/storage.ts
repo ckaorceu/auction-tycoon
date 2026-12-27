@@ -9,6 +9,7 @@ import type {
   ClueKind,
   DailyState,
   GameResultSummary,
+  BoxKnowledge,
   Knowledge,
   LogEntry,
   Phase,
@@ -20,7 +21,7 @@ import type {
 import { DEFAULT_SETTINGS, type PersistedGame, type SaveData } from './types';
 
 export const SAVE_KEY = 'auction-tycoon-save-v1';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -224,7 +225,7 @@ function isBoxLike(raw: unknown): raw is Record<string, unknown> {
   return true;
 }
 
-function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): PersistedGame | null {
+function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date.now(), savedAt = now): PersistedGame | null {
   if (!isObj(raw)) return null;
   const venue = raw.venue;
   if (typeof venue !== 'string' || !VENUE_IDS.includes(venue as VenueId)) return null;
@@ -347,6 +348,17 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): Persisted
         };
       })()
     : null;
+  const boxKnowledgeRaw: Record<string, BoxKnowledge> = {};
+  if (isObj(raw.boxKnowledge)) {
+    for (const [pid, bk] of Object.entries(raw.boxKnowledge)) {
+      if (!isObj(bk)) continue;
+      const entry: BoxKnowledge = {};
+      if (typeof bk.totalCells === 'number' && Number.isFinite(bk.totalCells)) entry.totalCells = bk.totalCells;
+      if (typeof bk.avgCellPrice === 'number' && Number.isFinite(bk.avgCellPrice)) entry.avgCellPrice = bk.avgCellPrice;
+      boxKnowledgeRaw[pid] = entry;
+    }
+  }
+
   const settlement = isObj(raw.settlement) && Array.isArray((raw.settlement as Record<string, unknown>).rows)
     ? (raw.settlement as unknown as PersistedGame['settlement'])
     : null;
@@ -378,13 +390,17 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): Persisted
     round: clampInt(numOr(raw.round, 0), 0, 4),
     players,
     knowledge: raw.knowledge as Record<PersistedGame['players'][number]['id'], Knowledge>,
+    boxKnowledge: boxKnowledgeRaw,
+    estRange: isObj(raw.estRange) && typeof raw.estRange.lo === 'number' && typeof raw.estRange.hi === 'number'
+      ? { lo: raw.estRange.lo, hi: raw.estRange.hi }
+      : undefined,
     earlyBid,
     personal,
     shared,
     clueAuction,
     finalAuction,
-    turnDeadline: null,
-    phaseDeadline: null,
+    turnDeadline: typeof raw.turnDeadline === 'number' ? now + Math.max(0, raw.turnDeadline - savedAt) : null,
+    phaseDeadline: typeof raw.phaseDeadline === 'number' ? now + Math.max(0, raw.phaseDeadline - savedAt) : null,
     stepCount: Math.max(0, intOr(raw.stepCount, 0)),
     log,
     logSeq: Math.max(0, intOr(raw.logSeq, log.length)),
@@ -419,7 +435,8 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
   let phase: Phase = VALID_PHASES.includes(raw.phase as Phase) ? (raw.phase as Phase) : 'MENU';
   if (!VALID_PHASES.includes(raw.phase as Phase)) recovered = true;
 
-  const game = normalizeGame(raw.game, null);
+  const savedAtForTimer = typeof raw.savedAt === 'number' ? raw.savedAt : now;
+  const game = normalizeGame(raw.game, null, now, savedAtForTimer);
   if (raw.game !== null && raw.game !== undefined && game === null) recovered = true;
 
   // 阶段与对局状态一致性校验

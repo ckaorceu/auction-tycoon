@@ -163,6 +163,7 @@ export class RoomService {
   }
 
   async leaveRoom(uid: string, roomId: string): Promise<MpServiceResult> {
+    await this.repo.queueCancel(uid, true).catch(() => undefined);
     return this.mutateByUid(uid, roomId, (doc) => {
       const next = leaveRoomDoc(doc, uid, this.now());
       return { ok: true, next: { ...next, version: doc.version + 1 }, commit: true };
@@ -214,15 +215,27 @@ export class RoomService {
   /* ==================== 公共匹配队列 ==================== */
 
   /** 点击“开始匹配”或排队中轮询：入队并尝试原子成团；成团后直接生成已开局房间 */
-  async matchPoll(uid: string, venue: VenueId, nickname: string): Promise<import('./mpTypes').MatchPollResult> {
+  async matchPoll(
+    uid: string,
+    venue: VenueId,
+    nickname: string,
+    opts?: { forceNew?: boolean },
+  ): Promise<import('./mpTypes').MatchPollResult> {
     const now = this.now();
     let entry = await this.repo.queueGet(uid);
-    if (entry && entry.status === 'matched' && entry.roomId) {
+    if (entry && entry.status === 'matched' && entry.roomId && !opts?.forceNew) {
       const room = await this.repo.get(entry.roomId);
-      if (room) {
+      // 只有刚成团不久的进行中/等待中房间才视为「本次匹配的幂等回包」；已结算/已解散或超时旧房绝不拉回
+      const freshMatched = room && room.status !== 'closed' && room.status !== 'settled' && now - entry.queuedAt <= 120_000;
+      if (room && freshMatched) {
         const snap = this.snapshotFor(room, uid);
         return { ok: true, matched: true, roomId: room.roomId, code: room.code, snapshot: snap };
       }
+    }
+    // forceNew（用户主动点「开始匹配」）或旧 matched 记录过期：清掉 matched/roomId 状态，重新作为 queued 入队
+    if (entry && (entry.status === 'matched' || entry.status === 'matching') && (opts?.forceNew || entry.status === 'matched')) {
+      entry = { uid, venue, nickname: normalizeNickname(nickname), status: 'queued', roomId: null, claimToken: null, queuedAt: now };
+      await this.repo.queueUpsert(entry);
     }
 
     if (!entry || entry.status === 'queued') {

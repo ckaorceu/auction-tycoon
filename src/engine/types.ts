@@ -9,8 +9,8 @@ export type VenueId = 'mass' | 'nouveau' | 'tycoon';
 export type CategoryId = 'tactical' | 'industrial' | 'collect' | 'daily' | 'jewel' | 'audio';
 /** 官方五档品质，从低到高：C < B < A < S < Z */
 export type QualityId = 'C' | 'B' | 'A' | 'S' | 'Z';
-/** 线索类型：品类 / 品质 / 轮廓尺寸与位置 / 完整身份信息 */
-export type ClueKind = 'category' | 'quality' | 'footprint' | 'identity';
+/** 线索类型：品类 / 品质 / 轮廓位置 / 完整身份 / 单件精确价值 / 总占格数 / 单格均价 */
+export type ClueKind = 'category' | 'quality' | 'footprint' | 'identity' | 'itemValue' | 'totalCells' | 'avgCell';
 export type ClueGrade = 'common' | 'rare' | 'epic';
 export type PersonaId = 'nangong' | 'kafka' | 'conservative' | 'collector';
 /** 玩家 ID：真人固定为 'you'，三名 AI 使用其 PersonaId */
@@ -86,9 +86,19 @@ export interface ItemKnowledge {
   h?: number;
   /** 完整身份线索直接揭示图鉴 ID */
   catalogId?: number;
+  /** 价值线索直接揭示精确价格（不揭示名称与图鉴 ID） */
+  exactPrice?: Money;
 }
 /** 某玩家对盒内各藏品的已知信息（键为藏品编号） */
 export type Knowledge = Record<number, ItemKnowledge>;
+
+/** 盒级聚合线索的已知结果（均价 / 总占格数，按玩家隔离） */
+export interface BoxKnowledge {
+  /** 全盒藏品合计占格数（0..42） */
+  totalCells?: number;
+  /** 全盒每格平均价值（元，四舍五入到整数） */
+  avgCellPrice?: Money;
+}
 
 export interface ClueOffer {
   /** 本次出现的线索报价单 ID（`factId#来源`），仅作 UI key 与去重 */
@@ -323,6 +333,8 @@ export interface ClueMarketLotView {
   id: string;
   kind: ClueKind;
   grade: ClueGrade;
+  /** 当前领先者是否为真人（多真人联机房不依赖固定 humanId） */
+  leaderIsHuman?: boolean;
   currentBid: Money;
   minBid: Money;
   leaderId: PlayerId | null;
@@ -380,6 +392,8 @@ export interface AiObservation {
   clueSpend: Money;
   /** 本局线索预算上限（按场次与性格给定的软预算，避免 AI 把资金都压在线索上） */
   clueBudget: Money;
+  /** 该 AI 自己已掌握的盒级聚合线索（均价 / 总占格数） */
+  ownBoxKnowledge?: BoxKnowledge;
   humanId: PlayerId;
   personalOffers?: { id: string; kind: ClueKind; grade: ClueGrade; price: Money }[];
   clueMarket?: ClueMarketView;

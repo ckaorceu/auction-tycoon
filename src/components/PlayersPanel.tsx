@@ -26,7 +26,7 @@ export function PlayersPanel({ forceFull = false }: { forceFull?: boolean }) {
     <section className="panel players-panel" aria-label="竞拍席">
       <header className="panel-head">
         <h3>
-          竞拍席<span className="panel-sub">1 位玩家 + 3 位 AI</span>
+          竞拍席<span className="panel-sub">{game.players.filter((p) => p.isHuman).length} 位真人 + {game.players.filter((p) => !p.isHuman).length} 位 AI</span>
         </h3>
       </header>
       <div className="players-list">

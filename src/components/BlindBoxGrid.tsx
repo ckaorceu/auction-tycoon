@@ -17,17 +17,17 @@ function itemSpan(cells: number[]): { col: number; row: number; w: number; h: nu
 }
 
 /**
- * 7×6 盲盒格子图（编号对位版）：
- * - 开局箱内所有 N 件藏品都有可见的「编号牌」，放在其真实左上角锚点格上并标明「N 号」；
- * - 外框带 1~7 列、1~6 行刻度，线索里的「N 号」「第几行第几列」都能在箱子上直接找到；
- * - 已定位（买到轮廓/完整线索）的藏品展开成真实 w×h 跨格卡并标注编号；
- * - 已知品质立即给对应编号牌染品质色，已知品类显示品类字，完整身份显示图鉴图标；
- * - 揭晓时全部藏品摊开图鉴图标与真实价值。
+ * 7×6 盲盒格子图（编号对位·防位置泄露版）：
+ * - 未定位藏品只在箱下「待定位编号栏」显示 N 号编号牌，绝不把编号牌放在真实左上角泄露位置；
+ * - 只有轮廓/完整身份线索揭示位置后，对应编号的藏品才在箱内真实 w×h 位置展开并点亮编号；
+ * - 已知品质立即染品质色，已知品类显示品类字，完整身份显示图鉴图标，价值线索直接标出精确价；
+ * - 外框 1~7 列、1~6 行刻度与网格 gap 严格对齐，揭晓时全部藏品摊开图鉴图标与真实价值。
  */
 export function BlindBoxGrid() {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
+  const openModal = useGameStore((s) => s.openModal);
   if (!game) return null;
 
   const knowledge: Knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
@@ -47,6 +47,11 @@ export function BlindBoxGrid() {
     }
   }
 
+  const unlocated = game.box.items.filter((it) => {
+    const ik = knowledge[it.id];
+    return !(ik?.cells && ik.cells.length > 0);
+  });
+
   return (
     <section className="panel box-panel" aria-label="盲盒格子图">
       <header className="panel-head">
@@ -61,7 +66,7 @@ export function BlindBoxGrid() {
       </header>
 
       <div className="box-ruler-wrap">
-        <div className="box-ruler-corner" aria-hidden="true">行\列</div>
+        <div className="box-ruler-corner" aria-hidden="true">行/列</div>
         <div className="box-ruler-cols" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${GRID_COLS}, minmax(0, 1fr))` }}>
           {Array.from({ length: GRID_COLS }, (_, i) => <span key={`c-${i}`}>{i + 1}</span>)}
         </div>
@@ -76,7 +81,7 @@ export function BlindBoxGrid() {
             gridTemplateRows: `repeat(${GRID_ROWS}, minmax(0, 1fr))`,
           }}
           role="img"
-          aria-label={`盲盒 ${GRID_COLS}×${GRID_ROWS} 网格，共 ${game.box.items.length} 件藏品，每件均标有编号`}
+          aria-label={`盲盒 ${GRID_COLS}×${GRID_ROWS} 网格，已定位 ${revealAll ? game.box.items.length : locatedCount} 件藏品`}
         >
           {Array.from({ length: GRID_CELLS }, (_, cell) => {
             const covered = revealAll
@@ -119,56 +124,72 @@ export function BlindBoxGrid() {
             }
 
             const knownCells = k.cells && k.cells.length > 0 ? k.cells : null;
-            if (knownCells) {
-              const span = itemSpan(knownCells);
-              const style: CSSProperties = { gridColumn: `${span.col} / span ${span.w}`, gridRow: `${span.row} / span ${span.h}` };
-              const area = span.w * span.h;
-              const iconCat = k.catalogId ? catalogById(k.catalogId) : undefined;
-              return (
-                <motion.div
-                  key={`loc-${item.id}`}
-                  className={`box-cell box-cell-span is-known is-located-card${k.quality ? ` q-${k.quality}` : ' q-unknown'}${area <= 2 ? ' is-tiny' : ''}`}
-                  style={style}
-                  initial={reduceMotion ? false : { opacity: 0.5, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.22, ease: 'easeOut' }}
-                  title={`${item.id} 号藏品（已定位：${span.w}×${span.h}，第${span.row}~${span.row + span.h - 1}行第${span.col}~${span.col + span.w - 1}列）${iconCat ? ` · ${iconCat.name}` : ''}`}
-                >
-                  <span className="cell-id-badge">{item.id}号</span>
-                  {k.quality ? <span className="cell-q-tag">{k.quality}</span> : null}
-                  {iconCat ? (
-                    <img className="cell-icon" src={catalogIconUrl(iconCat.icon)} alt={iconCat.name} draggable={false} />
-                  ) : (
-                    <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '◇'}</span>
-                  )}
-                  <span className="cell-meta">{span.w}×{span.h}</span>
-                </motion.div>
-              );
-            }
+            if (!knownCells) return null;
 
-            // 未定位：在真实左上角锚点格放 1×1 编号牌（位置公开、w×h 尺寸不泄露）
-            const anchor = item.cells[0] ?? 0;
-            const r = Math.floor(anchor / GRID_COLS) + 1;
-            const c = (anchor % GRID_COLS) + 1;
-            const anchorStyle: CSSProperties = { gridColumn: `${c} / span 1`, gridRow: `${r} / span 1` };
+            const span = itemSpan(knownCells);
+            const style: CSSProperties = { gridColumn: `${span.col} / span ${span.w}`, gridRow: `${span.row} / span ${span.h}` };
+            const area = span.w * span.h;
+            const iconCat = k.catalogId ? catalogById(k.catalogId) : undefined;
             return (
               <motion.div
-                key={`anchor-${item.id}`}
-                data-item-id={item.id}
-                className={`box-cell box-cell-anchor${k.quality ? ` q-${k.quality} has-quality` : ' q-unknown'}${k.category ? ' has-cat' : ''}`}
-                style={anchorStyle}
-                initial={reduceMotion ? false : { opacity: 0.6 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.2 }}
-                title={`${item.id} 号藏品编号牌 · 位于第 ${r} 行第 ${c} 列（未买轮廓前尺寸待揭示）${k.quality ? ` · 品质 ${QUALITY_NAME[k.quality]}` : ''}${k.category ? ' · 品类已知' : ''}`}
+                key={`loc-${item.id}`}
+                className={`box-cell box-cell-span is-known is-located-card${k.quality ? ` q-${k.quality}` : ' q-unknown'}${area <= 2 ? ' is-tiny' : ''}`}
+                style={style}
+                initial={reduceMotion ? false : { opacity: 0.4, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.24, ease: 'easeOut' }}
+                title={`${item.id} 号藏品（已定位：${span.w}×${span.h}，第${span.row}~${span.row + span.h - 1}行第${span.col}~${span.col + span.w - 1}列）${iconCat ? ` · ${iconCat.name}` : ''}`}
               >
-                <span className="anchor-id">{item.id}<small>号</small></span>
-                <span className="anchor-sub">{k.quality ? `${k.quality}级` : k.category ? `${CATEGORY_GLYPH[k.category]}·已知` : '未定位'}</span>
+                <span className="cell-id-badge">{item.id}号</span>
+                {k.quality ? <span className="cell-q-tag">{k.quality}</span> : null}
+                {iconCat ? (
+                  <img className="cell-icon" src={catalogIconUrl(iconCat.icon)} alt={iconCat.name} draggable={false} />
+                ) : (
+                  <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '◇'}</span>
+                )}
+                {k.exactPrice !== undefined && k.catalogId === undefined ? (
+                  <span className="cell-exact-price">{fmtCompact(k.exactPrice)}</span>
+                ) : (
+                  <span className="cell-meta">{span.w}×{span.h}</span>
+                )}
               </motion.div>
             );
           })}
         </div>
       </div>
+
+      {!revealAll && unlocated.length > 0 ? (
+        <div className="anchor-dock" aria-label="待定位编号栏">
+          <span className="anchor-dock-label" title="未定位藏品的编号牌在此停靠，买到轮廓线索后会在网格真实位置展开">
+            待定位
+          </span>
+          <div className="anchor-dock-chips">
+            {unlocated.map((item) => {
+              const k = knowledge[item.id] ?? {};
+              const cleanSub = k.exactPrice !== undefined
+                ? fmtCompact(k.exactPrice)
+                : k.quality
+                  ? `${k.quality}级`
+                  : k.category
+                    ? CATEGORY_GLYPH[k.category]
+                    : '';
+              return (
+                <button
+                  key={`dock-${item.id}`}
+                  type="button"
+                  data-item-id={item.id}
+                  className={`anchor-chip${k.quality ? ` q-${k.quality}` : ''}`}
+                  title={`${item.id} 号藏品编号牌（位置未定位：获得轮廓线索后揭晓所在行列与宽×高）${k.quality ? ` · 品质 ${QUALITY_NAME[k.quality]}` : ''}${k.exactPrice !== undefined ? ` · 精确价值 ${fmtMoney(k.exactPrice)}` : ''}`}
+                  onClick={() => openModal('clues')}
+                >
+                  <b>{item.id}号</b>
+                  {cleanSub ? <small>{cleanSub}</small> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

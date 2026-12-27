@@ -6,7 +6,7 @@ import { mpController, useMpUiStore } from '../online/mpController';
 export function MpMatchQueueModal() {
   const queue = useMpUiStore((s) => s.queueInfo);
   const [, forceTick] = useState(0);
-  const [startedAt] = useState(() => Date.now());
+  const startedAt = queue?.startedAt ?? Date.now();
 
   useEffect(() => {
     if (!queue?.active) return;

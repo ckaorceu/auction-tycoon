@@ -71,10 +71,10 @@ describe('valuation 估值区间', () => {
     let widenedSteps = 0;
     for (const fact of order) {
       k = applyFactToKnowledge(box, k, fact.id);
-      const next = estimateRange(venue, box.items.length, k);
+      const next = estimateRange(venue, box.items.length, k, undefined, prev);
       expect(rangeContains(ref, next)).toBe(true);
-      // 线索平移允许小幅波动（截尾分位模型实测单步最高约 1.30 倍），绝不允许大幅扩张
-      expect(widthOf(next)).toBeLessThanOrEqual(widthOf(prev) * 1.35 + WAN);
+      // 传入单调包络 prevRange 后：加入任何线索区间宽度绝不增加
+      expect(widthOf(next)).toBeLessThanOrEqual(widthOf(prev));
       if (widthOf(next) > widthOf(prev)) widenedSteps += 1;
       prev = next;
     }
@@ -94,19 +94,28 @@ describe('valuation 估值区间', () => {
     expect(widthOf(qRange)).toBeLessThan(widthOf(ref));
   });
 
-  it('只掌握同一属性时品质线索收缩优于品类与轮廓，且区间窄于参考区间', () => {
+  it('品质/品类/轮廓各自集齐都能收窄区间，且品质在统计上优于或持平品类与轮廓', () => {
     const venue: VenueId = 'tycoon';
-    const box = generateBlindBox(venue, 555);
     const ref = VENUES[venue].refRange;
+    const box = generateBlindBox(venue, 555);
     const qualityK = knowledgeWith(box, box.facts.filter((f) => f.kind === 'quality').map((f) => f.id));
     const categoryK = knowledgeWith(box, box.facts.filter((f) => f.kind === 'category').map((f) => f.id));
     const footprintK = knowledgeWith(box, box.facts.filter((f) => f.kind === 'footprint').map((f) => f.id));
-    const q = estimateRange(venue, box.items.length, qualityK);
-    const c = estimateRange(venue, box.items.length, categoryK);
-    const f = estimateRange(venue, box.items.length, footprintK);
-    expect(widthOf(q)).toBeLessThan(widthOf(c));
-    expect(widthOf(q)).toBeLessThan(widthOf(f));
-    expect(widthOf(q)).toBeLessThan(widthOf(ref) * 0.92);
+    for (const kk of [qualityK, categoryK, footprintK]) {
+      expect(widthOf(estimateRange(venue, box.items.length, kk))).toBeLessThan(widthOf(ref) * 0.92);
+    }
+    let qSum = 0, cSum = 0, fSum = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const b = generateBlindBox(venue, seed * 551 + 11);
+      const qk = knowledgeWith(b, b.facts.filter((f) => f.kind === 'quality').map((f) => f.id));
+      const ck = knowledgeWith(b, b.facts.filter((f) => f.kind === 'category').map((f) => f.id));
+      const fk = knowledgeWith(b, b.facts.filter((f) => f.kind === 'footprint').map((f) => f.id));
+      qSum += widthOf(estimateRange(venue, b.items.length, qk));
+      cSum += widthOf(estimateRange(venue, b.items.length, ck));
+      fSum += widthOf(estimateRange(venue, b.items.length, fk));
+    }
+    expect(qSum).toBeLessThan(cSum);
+    expect(qSum).toBeLessThan(fSum);
   });
 
   it('单件藏品集齐任意两项属性才能获得估价区间', () => {

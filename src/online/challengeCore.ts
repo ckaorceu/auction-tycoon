@@ -20,7 +20,7 @@ import {
 import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
-  applyFactToKnowledge,
+  applyFactForPlayer,
   canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
@@ -50,6 +50,7 @@ import {
 import { deriveRng } from '../engine/rng';
 import { pickAiLineup } from '../engine/season';
 import { computeSettlement } from '../engine/settlement';
+import type { BoxKnowledge } from '../engine/types';
 import type {
   BlindBox,
   ClueAuctionLot,
@@ -137,6 +138,16 @@ function pushLog(g: PersistedGame, kind: LogKind, text: string, round?: number):
   return { ...g, log: [...g.log, { id, kind, text, round: round ?? (g.round > 0 ? g.round : undefined) }], logSeq: id };
 }
 
+function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string): PersistedGame {
+  const applied = applyFactForPlayer(g.box, g.knowledge[playerId] ?? {}, g.boxKnowledge?.[playerId], factId);
+  return {
+    ...g,
+    knowledge: { ...g.knowledge, [playerId]: applied.knowledge },
+    boxKnowledge: { ...(g.boxKnowledge ?? {}), [playerId]: applied.boxKnowledge },
+    pool: removeFactsFromPool(g.pool, [factId]),
+  };
+}
+
 function personaLabel(p: GamePlayer): string {
   return p.isHuman ? '你' : `【${PERSONAS[p.persona as PersonaId].typeLabel}】${p.name}`;
 }
@@ -206,7 +217,11 @@ export function createChallengeSim(venue: VenueId, seed: number): ChallengeSim {
   ];
 
   const knowledge: Record<PlayerId, Knowledge> = {};
-  for (const p of players) knowledge[p.id] = {};
+  const boxKnowledge: Record<PlayerId, BoxKnowledge> = {};
+  for (const p of players) {
+    knowledge[p.id] = {};
+    boxKnowledge[p.id] = {};
+  }
 
   let g: PersistedGame = {
     mode: 'daily',
@@ -220,6 +235,7 @@ export function createChallengeSim(venue: VenueId, seed: number): ChallengeSim {
     round: 0,
     players,
     knowledge,
+    boxKnowledge,
     earlyBid: { used: false, by: null, round: 0, fee: 0, extraClue: null },
     personal: { offers: [], boughtOfferId: null },
     shared: null,
@@ -245,6 +261,7 @@ function aiObs(g: PersistedGame, aiId: PlayerId, extra?: { clueAuction?: ClueAuc
     itemCount: g.box.items.length,
     players: g.players,
     ownKnowledge: g.knowledge[aiId] ?? {},
+    ownBoxKnowledge: g.boxKnowledge?.[aiId],
     earlyBid: g.earlyBid,
     clueAuction: extra?.clueAuction ?? null,
     finalAuction: extra?.finalAuction ?? null,
@@ -256,7 +273,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): { game: Persis
   let g = input;
   for (const p of g.players) {
     if (p.isHuman) continue;
-    const candidates = drawPersonalOffers(g.pool, g.knowledge[p.id] ?? {}, g.venue, deriveRng(g.seed, 'ch-ai-offers', round, p.id), 3);
+    const candidates = drawPersonalOffers(g.pool, g.knowledge[p.id] ?? {}, g.venue, deriveRng(g.seed, 'ch-ai-offers', round, p.id), 3, { boxKnowledge: g.boxKnowledge?.[p.id] });
     if (candidates.length === 0) continue;
     const idx = decidePersonalClue(aiObs(g, p.id, { personalOffers: candidates }), deriveRng(g.seed, 'ch-ai-personal', round, p.id));
     if (idx === null || idx < 0 || idx >= candidates.length) continue;
@@ -270,10 +287,10 @@ function enterPersonalPhase(input: PersistedGame, round: number): { game: Persis
           : x,
       ),
     );
-    g = { ...g, knowledge: { ...g.knowledge, [p.id]: applyFactToKnowledge(g.box, g.knowledge[p.id] ?? {}, fact.id) }, pool: removeFactsFromPool(g.pool, [fact.id]) };
-    g = pushLog(g, 'clue', `${personaLabel(p)} 购入 1 条${offerLine(offer)}线索（花费 ${moneyText(offer.price)}，内容保密）`, round);
+    g = applyLearning(g, p.id, fact.id);
+    g = pushLog(g, 'clue', `${personaLabel(p)} 购入 1 条【${CLUE_GRADE_LABEL[offer.grade]}】线索（花费 ${moneyText(offer.price)}，内容保密）`, round);
   }
-  const offers = drawPersonalOffers(g.pool, g.knowledge[HUMAN_ID] ?? {}, g.venue, deriveRng(g.seed, 'ch-human-offers', round), 3);
+  const offers = drawPersonalOffers(g.pool, g.knowledge[HUMAN_ID] ?? {}, g.venue, deriveRng(g.seed, 'ch-human-offers', round), 3, { boxKnowledge: g.boxKnowledge?.[HUMAN_ID] });
   g = { ...g, round, personal: { offers, boughtOfferId: null }, shared: null, clueAuction: null };
   g = pushLog(g, 'system', `—— 第 ${round} 回合 · 个人线索选购 ——`, round);
   return { game: g, phase: 'CLUE_PERSONAL' };
@@ -282,13 +299,12 @@ function enterPersonalPhase(input: PersistedGame, round: number): { game: Persis
 function enterSharedPhase(input: PersistedGame): { game: PersistedGame; phase: Phase } {
   let g = input;
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
-  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'ch-shared', g.round));
+  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'ch-shared', g.round), g.players.map((p) => g.boxKnowledge?.[p.id]));
   g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 共享线索公示 ——`);
   if (fact) {
     const text = clueTextForFact(g.box, fact);
-    const knowledge: Record<PlayerId, Knowledge> = { ...g.knowledge };
-    for (const p of g.players) knowledge[p.id] = applyFactToKnowledge(g.box, knowledge[p.id] ?? {}, fact.id);
-    g = { ...g, knowledge, pool: removeFactsFromPool(g.pool, [fact.id]), shared: { factId: fact.id, kind: fact.kind, text } };
+    for (const p of g.players) g = applyLearning(g, p.id, fact.id);
+    g = { ...g, shared: { factId: fact.id, kind: fact.kind, text } };
     g = pushLog(g, 'clue', `共享线索${offerLine({ grade: fact.grade, kind: fact.kind })}：${text}`);
   } else {
     g = { ...g, shared: null };
@@ -304,14 +320,14 @@ function executeEarly(input: PersistedGame, playerId: PlayerId): { game: Persist
     ps.map((x) => (x.id === playerId ? { ...x, coins: Math.max(0, x.coins - fee), spend: { ...x.spend, earlyBid: x.spend.earlyBid + fee } } : x)),
   );
   const known = g.knowledge[playerId] ?? {};
-  const unknown = g.pool.filter((f) => !knowsFact(known, f));
+  const unknown = g.pool.filter((f) => !knowsFact(known, f, g.boxKnowledge?.[playerId]));
   const poolForPick = unknown.length > 0 ? unknown : g.pool;
   let extraClue: EarlyBidState['extraClue'] = null;
   if (poolForPick.length > 0) {
     const fact = deriveRng(g.seed, 'ch-early-extra', g.round, playerId).pick(poolForPick);
     const text = clueTextForFact(g.box, fact);
     extraClue = { factId: fact.id, kind: fact.kind, text };
-    g = { ...g, knowledge: { ...g.knowledge, [playerId]: applyFactToKnowledge(g.box, known, fact.id) }, pool: removeFactsFromPool(g.pool, [fact.id]) };
+    g = applyLearning(g, playerId, fact.id);
   }
   g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
   g = pushLog(g, 'early', `⚡ ${personaLabel(findPlayer(g, playerId)!)} 发起提前竞拍！支付 ${moneyText(fee)}，获得 1 条私人线索`);
@@ -397,7 +413,7 @@ function finishClueAuction(g: PersistedGame): { game: PersistedGame; phase: Phas
           : x,
       ),
     );
-    g = { ...g, knowledge: { ...g.knowledge, [winner.id]: applyFactToKnowledge(g.box, g.knowledge[winner.id] ?? {}, fact.id) }, pool: removeFactsFromPool(g.pool, [fact.id]) };
+    g = applyLearning(g, winner.id, fact.id);
     sold.add(fact.id);
     g = pushLog(g, 'clue', `${personaLabel(winner)} 以 ${moneyText(win.amount)} 竞得${offerLine(lot)}线索${winner.isHuman ? `：${clueTextForFact(g.box, fact)}` : '（内容保密）'}`);
   }
@@ -419,7 +435,7 @@ function finishClueAuction(g: PersistedGame): { game: PersistedGame; phase: Phas
 function enterClueAuctionPhase(input: PersistedGame): { game: PersistedGame; phase: Phase } {
   let g = input;
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
-  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'ch-lots', g.round), 3);
+  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'ch-lots', g.round), 3, g.players.map((p) => g.boxKnowledge?.[p.id]));
   let auction: ClueAuctionState = {
     lots: offers.map((o) => ({ ...o, currentBid: 0, leaderId: null })),
     standing: Object.fromEntries(orderOf(g).map((id) => [id, null])) as Record<PlayerId, StandingBid | null>,
@@ -536,10 +552,10 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
             : x,
         ),
       );
-      g = { ...g, knowledge: { ...g.knowledge, [HUMAN_ID]: applyFactToKnowledge(g.box, g.knowledge[HUMAN_ID] ?? {}, fact.id) }, pool: removeFactsFromPool(g.pool, [fact.id]), personal: { ...g.personal, boughtOfferId: offer.id } };
+      g = { ...applyLearning(g, HUMAN_ID, fact.id), personal: { ...g.personal, boughtOfferId: offer.id } };
       g = pushLog(g, 'clue', `你 购入${offerLine(offer)}线索（花费 ${moneyText(offer.price)}）：${clueTextForFact(g.box, fact)}`);
-      // 官方规则：买下后留在当前阶段看清线索正文，由玩家点「继续」或阶段倒计时结束再推进
-      sim.game = { ...g, phaseDeadline: now + PERSONAL_CLUE_DURATION_MS };
+      // 官方规则：买下后留在当前阶段看清线索正文，不顺延阶段原截止时间
+      sim.game = g;
       return { ok: true, sim };
     }
     case 'skipPersonal': {

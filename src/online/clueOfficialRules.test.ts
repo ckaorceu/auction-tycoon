@@ -63,17 +63,22 @@ function enterClueAuctionPhaseDoc(doc0: MpDoc, now0: number): { doc: MpDoc; now:
 }
 
 describe('官方线索规则严格对齐与线索 bug 回归（v1.4）', () => {
-  it('每件藏品的公开锚点格两两不重叠，编号牌在箱内互不覆盖', () => {
+  it('真实摆位两两不重叠；未定位编号牌在箱下停靠展示，不在网格上泄露真实锚点', () => {
     for (const venue of ['mass', 'nouveau', 'tycoon'] as const) {
       for (let seed = 1; seed <= 30; seed++) {
         const box = generateBlindBox(venue, seed * 9973);
-        const anchors = box.items.map((it) => it.cells[0]);
-        expect(new Set(anchors).size).toBe(box.items.length);
+        const used = new Set<number>();
+        for (const it of box.items) {
+          for (const c of it.cells) {
+            expect(used.has(c)).toBe(false);
+            used.add(c);
+          }
+        }
       }
     }
   });
 
-  it('联机未定位物品只下发 1 格公开锚点供编号对位，w×h、图鉴 ID、真名与真值全部隐藏', () => {
+  it('联机未定位物品连 1 格锚点都不下发（cells 为空数组），w×h、图鉴 ID、真名与真值全部隐藏', () => {
     const { doc, now } = makeRoom();
     const st = applyRoomAction(doc, 'p1', 'startClues', {}, now);
     expect(st.ok).toBe(true);
@@ -83,10 +88,9 @@ describe('官方线索规则严格对齐与线索 bug 回归（v1.4）', () => {
     const realItems = fullDoc.game!.box.items;
     expect(proj.box.items.length).toBe(realItems.length);
     for (const it of proj.box.items) {
-      const real = realItems.find((x) => x.id === it.id)!;
-      expect(it.cells).toEqual([real.cells[0]]);
-      expect(it.w).toBe(1);
-      expect(it.h).toBe(1);
+      expect(it.cells).toEqual([]);
+      expect(it.w).toBe(0);
+      expect(it.h).toBe(0);
       expect(it.value).toBe(0);
       expect(it.catalogId).toBe(0);
       expect(it.name).toBe('');

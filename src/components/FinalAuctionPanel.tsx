@@ -23,7 +23,6 @@ const MEDALS = ['1st', '2nd', '3rd', '4th'];
 export function FinalAuctionPanel() {
   const game = useGameStore((s) => s.game);
   const humanFinalBid = useGameStore((s) => s.humanFinalBid);
-  const humanFinalPass = useGameStore((s) => s.humanFinalPass);
   const humanExitAuction = useGameStore((s) => s.humanExitAuction);
   const compact = useCompactLandscape();
   const onlineActive = useGameStore((s) => s.onlineActive);
@@ -63,7 +62,7 @@ export function FinalAuctionPanel() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== ' ' && e.key !== 'Enter' && e.key !== 'p' && e.key !== 'P') return;
+      if (e.key !== ' ' && e.key !== 'Enter') return;
       const st = useGameStore.getState();
       if (st.phase !== 'FINAL_AUCTION' || st.modal !== null) return;
       const g = st.game;
@@ -74,7 +73,6 @@ export function FinalAuctionPanel() {
 
       const target = e.target as HTMLElement | null;
       const isButton = Boolean(target && (target.tagName === 'BUTTON' || target.closest('button') !== null));
-      const typing = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'));
 
       if (e.key === ' ') {
         if (isButton) return;
@@ -106,11 +104,6 @@ export function FinalAuctionPanel() {
           playSound('lose');
         }
         return;
-      }
-      if (e.key === 'p' || e.key === 'P') {
-        if (typing) return;
-        e.preventDefault();
-        st.humanFinalPass();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -239,9 +232,7 @@ export function FinalAuctionPanel() {
             确认出价 {check.ok ? fmtCompact(parsed ?? min) : fmtCompact(min)}
           </button>
           <div className="ic-pass-exit-row">
-            <button type="button" className="ic-pill-btn" onClick={(e) => { e.currentTarget.blur(); humanFinalPass(); }} title="本轮暂不跟价">
-              不跟价{compact ? '' : ' P'}
-            </button>
+
             <button
               type="button"
               className={`ic-pill-btn ic-exit-btn${confirmExit ? ' is-confirm' : ''}`}

@@ -11,6 +11,7 @@ import type { Rng } from './rng';
 import type {
   BlindBox,
   BoxItem,
+  BoxKnowledge,
   ClueAuctionLot,
   ClueAuctionState,
   ClueFact,
@@ -41,11 +42,34 @@ export function shapeLabel(cells: number[]): string {
   return `${w}×${h}`;
 }
 
+/** 是否为盒级聚合线索（不对应某一件藏品） */
+export function isBoxClueKind(kind: ClueKind): boolean {
+  return kind === 'avgCell' || kind === 'totalCells';
+}
+
+/** 全盒藏品合计占格数 */
+export function boxTotalCells(box: Pick<BlindBox, 'items'>): number {
+  return box.items.reduce((s, it) => s + (it.size || it.cells.length), 0);
+}
+
+/** 盒级单格均价（四舍五入到整数元） */
+export function boxAvgCellPrice(box: BlindBox): number {
+  const cells = Math.max(1, boxTotalCells(box));
+  return Math.round(box.totalValue / cells);
+}
+
 /** 玩家是否已掌握某条事实 */
-export function knowsFact(knowledge: Knowledge, fact: { itemId: number; kind: ClueKind }): boolean {
+export function knowsFact(
+  knowledge: Knowledge,
+  fact: { itemId: number; kind: ClueKind; quality?: unknown },
+  boxKnowledge?: BoxKnowledge,
+): boolean {
+  if (fact.kind === 'avgCell') return boxKnowledge?.avgCellPrice !== undefined;
+  if (fact.kind === 'totalCells') return boxKnowledge?.totalCells !== undefined;
   const ik = knowledge[fact.itemId];
   if (!ik) return false;
   if (fact.kind === 'identity') return ik.catalogId !== undefined;
+  if (fact.kind === 'itemValue') return ik.exactPrice !== undefined || ik.catalogId !== undefined;
   if (fact.kind === 'category') return ik.category !== undefined;
   if (fact.kind === 'quality') return ik.quality !== undefined;
   return ik.cells !== undefined && ik.cells.length > 0;
@@ -63,6 +87,11 @@ export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind): 
     next.w = item.w;
     next.h = item.h;
     next.size = item.size;
+    next.exactPrice = item.value;
+  } else if (kind === 'itemValue') {
+    next.exactPrice = item.value;
+  } else if (isBoxClueKind(kind)) {
+    return knowledge;
   } else if (kind === 'category') next.category = item.category;
   else if (kind === 'quality') next.quality = item.quality;
   else {
@@ -93,24 +122,54 @@ export function footprintRangeLabel(cells: number[]): string {
 /** 某条线索对某件藏品的文案 */
 export function clueTextForItem(item: BoxItem, kind: ClueKind): string {
   if (kind === 'identity') return `${item.id} 号是「${item.name}」（${QUALITY_NAME[item.quality]}·价值 ¥${item.value.toLocaleString('zh-CN')}）`;
+  if (kind === 'itemValue') return `${item.id} 号藏品的价值为 ¥${item.value.toLocaleString('zh-CN')}`;
   if (kind === 'category') return `${item.id} 号藏品属于「${CATEGORY_NAME[item.category]}」`;
   if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
+  if (isBoxClueKind(kind)) return '';
   return `${item.id} 号位于${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
 }
 
 /** 由盲盒事实取文案 */
 export function clueTextForFact(box: BlindBox, fact: ClueFact): string {
+  if (fact.kind === 'avgCell') return `所有藏品的每格平均价值是 ¥${boxAvgCellPrice(box).toLocaleString('zh-CN')}`;
+  if (fact.kind === 'totalCells') return `本盒全部藏品合计占用 ${boxTotalCells(box)} 格（共 42 格）`;
   const item = box.items.find((it) => it.id === fact.itemId);
   if (!item) return '未知线索';
   return clueTextForItem(item, fact.kind);
 }
 
-/** 把一条事实应用到玩家知识（需要盲盒真值，仅 store 层的「发牌」步骤调用） */
+/** 把一条事实应用到玩家的单品知识（盒级线索不改写单品知识） */
 export function applyFactToKnowledge(box: BlindBox, knowledge: Knowledge, factId: string): Knowledge {
   const { itemId, kind } = parseFactId(factId);
+  if (itemId <= 0 || isBoxClueKind(kind)) return knowledge;
   const item = box.items.find((it) => it.id === itemId);
   if (!item) return knowledge;
   return learnFact(knowledge, item, kind);
+}
+
+/** 把一条事实应用到玩家的盒级聚合知识（均价 / 总占格数） */
+export function applyFactToBoxKnowledge(box: BlindBox, boxKnowledge: BoxKnowledge, factId: string): BoxKnowledge {
+  const { kind } = parseFactId(factId);
+  if (kind === 'avgCell') {
+    return { ...boxKnowledge, avgCellPrice: boxAvgCellPrice(box) };
+  }
+  if (kind === 'totalCells') {
+    return { ...boxKnowledge, totalCells: boxTotalCells(box) };
+  }
+  return boxKnowledge;
+}
+
+/** 一次性把事实应用到某玩家（同时返回单品知识与盒级聚合知识） */
+export function applyFactForPlayer(
+  box: BlindBox,
+  knowledge: Knowledge,
+  boxKnowledge: BoxKnowledge | undefined,
+  factId: string,
+): { knowledge: Knowledge; boxKnowledge: BoxKnowledge } {
+  return {
+    knowledge: applyFactToKnowledge(box, knowledge, factId),
+    boxKnowledge: applyFactToBoxKnowledge(box, boxKnowledge ?? {}, factId),
+  };
 }
 
 /**
@@ -134,9 +193,11 @@ export function drawPersonalOffers(
   venueId: VenueId,
   rng: Rng,
   count = 3,
-  opts?: { excludeIds?: ReadonlySet<string>; makeId?: (index: number) => string },
+  opts?: { excludeIds?: ReadonlySet<string>; makeId?: (index: number) => string; boxKnowledge?: BoxKnowledge },
 ): ClueOffer[] {
-  const candidates = pool.filter((f) => !knowsFact(knowledge, f) && !(opts?.excludeIds?.has(f.id) ?? false));
+  const candidates = pool.filter(
+    (f) => !knowsFact(knowledge, f, opts?.boxKnowledge) && !(opts?.excludeIds?.has(f.id) ?? false),
+  );
   const shuffled = rng.shuffle(candidates);
   const picked: ClueFact[] = [];
   const usedItems = new Set<number>();
@@ -177,9 +238,9 @@ export function canAnyoneBidOnClues(
 }
 
 /** 共享线索：优先公示「所有玩家都还不知道」的事实 */
-export function drawSharedClue(pool: ClueFact[], knowers: Knowledge[], rng: Rng): ClueFact | null {
+export function drawSharedClue(pool: ClueFact[], knowers: Knowledge[], rng: Rng, boxKnowers?: (BoxKnowledge | undefined)[]): ClueFact | null {
   if (pool.length === 0) return null;
-  const score = (f: ClueFact): number => knowers.reduce((s, k) => s + (knowsFact(k, f) ? 1 : 0), 0);
+  const score = (f: ClueFact): number => knowers.reduce((s, k, i) => s + (knowsFact(k, f, boxKnowers?.[i]) ? 1 : 0), 0);
   const minScore = Math.min(...pool.map(score));
   const finalists = pool.filter((f) => score(f) === minScore);
   return rng.pick(finalists);
@@ -192,8 +253,9 @@ export function drawPreciousLots(
   venueId: VenueId,
   rng: Rng,
   count = 3,
+  boxKnowers?: (BoxKnowledge | undefined)[],
 ): ClueOffer[] {
-  const score = (f: ClueFact): number => knowers.reduce((s, k) => s + (knowsFact(k, f) ? 1 : 0), 0);
+  const score = (f: ClueFact): number => knowers.reduce((s, k, i) => s + (knowsFact(k, f, boxKnowers?.[i]) ? 1 : 0), 0);
   const shuffled = rng.shuffle(pool);
   const picked: ClueFact[] = [];
 

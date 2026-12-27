@@ -90,14 +90,21 @@ export const QUALITY_VALUE: Record<QualityId, number> = {
 
 /* ------------------------------ 线索 ------------------------------ */
 
-export const CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint', 'identity'];
+/** 全部线索类型（后两格为盒级聚合线索，itemId=0） */
+export const CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint', 'identity', 'itemValue', 'totalCells', 'avgCell'];
+/** 每件藏品固定生成的 4 类基础线索；价值线索仅对盒内最高价前 3 的藏品生成 */
+export const BASE_ITEM_CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint', 'identity'];
+export const ITEM_VALUE_TOP_COUNT = 3;
 
-/** 线索品级：品类=寻常，品质/轮廓=稀有，完整身份=珍稀 */
+/** 线索品级：品类=寻常；品质/轮廓/价值/占格=稀有；完整身份/单格均价=珍稀 */
 export const CLUE_GRADE_OF: Record<ClueKind, ClueGrade> = {
   category: 'common',
   quality: 'rare',
   footprint: 'rare',
   identity: 'epic',
+  itemValue: 'rare',
+  totalCells: 'rare',
+  avgCell: 'epic',
 };
 
 export const CLUE_KIND_LABEL: Record<ClueKind, string> = {
@@ -105,6 +112,9 @@ export const CLUE_KIND_LABEL: Record<ClueKind, string> = {
   quality: '品质线索',
   footprint: '轮廓线索',
   identity: '完整线索',
+  itemValue: '价值线索',
+  totalCells: '占格线索',
+  avgCell: '均价线索',
 };
 
 export const CLUE_GRADE_LABEL: Record<ClueGrade, string> = {

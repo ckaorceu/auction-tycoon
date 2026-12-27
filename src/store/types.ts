@@ -1,10 +1,12 @@
 import type { CheckinState } from '../engine/checkin';
 import type {
   BestRecord,
+  BoxKnowledge,
   DailyState,
   GameMode,
   Knowledge,
   LogEntry,
+  MoneyRange,
   Phase,
   PlayerId,
   Settings,
@@ -39,6 +41,10 @@ export interface PersistedGame {
   round: number;
   players: GamePlayer[];
   knowledge: Record<PlayerId, Knowledge>;
+  /** 各玩家已掌握的盒级聚合线索（均价 / 总占格数），键为玩家 ID */
+  boxKnowledge?: Record<PlayerId, BoxKnowledge>;
+  /** 当前展示者的估值区间（带单调包络，只缩不扩；仅本人视图有效） */
+  estRange?: MoneyRange;
   earlyBid: EarlyBidState;
   personal: { offers: ClueOffer[]; boughtOfferId: string | null };
   shared: SharedClueState | null;

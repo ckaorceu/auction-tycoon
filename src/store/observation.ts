@@ -4,6 +4,7 @@ import { HUMAN_ID, VENUES } from '../engine/constants';
 import { clueBudgetOf } from '../engine/season';
 import type {
   AiObservation,
+  BoxKnowledge,
   ClueAuctionState,
   ClueMarketLotView,
   ClueMarketView,
@@ -29,6 +30,7 @@ export interface ObservationParams {
     'id' | 'persona' | 'isHuman' | 'coins' | 'cumulative' | 'hostility' | 'favoriteCategory' | 'cluesAcquired' | 'spend'
   >[];
   ownKnowledge: Knowledge;
+  ownBoxKnowledge?: BoxKnowledge;
   earlyBid: Pick<EarlyBidState, 'used'>;
   clueAuction: ClueAuctionState | null;
   finalAuction: FinalAuctionState | null;
@@ -43,11 +45,12 @@ export function cumulativeRankOf(players: Pick<GamePlayer, 'id' | 'cumulative'>[
 }
 
 /** 线索拍卖公开视图：只暴露品级 / 类型 / 报价，绝不包含线索对应的具体藏品编号 */
-export function buildClueMarketView(auction: ClueAuctionState, venue: VenueId, viewerId: PlayerId): ClueMarketView {
+export function buildClueMarketView(auction: ClueAuctionState, venue: VenueId, viewerId: PlayerId, players?: Pick<GamePlayer, 'id' | 'isHuman'>[]): ClueMarketView {
   const lots: ClueMarketLotView[] = auction.lots.map((l) => ({
     id: l.id,
     kind: l.kind,
     grade: l.grade,
+    leaderIsHuman: l.leaderId ? (players ? Boolean(players.find((p) => p.id === l.leaderId)?.isHuman) : l.leaderId === HUMAN_ID) : false,
     currentBid: l.currentBid,
     minBid: lotMinBid(venue, l),
     leaderId: l.leaderId,
@@ -63,7 +66,7 @@ export function buildClueMarketView(auction: ClueAuctionState, venue: VenueId, v
 
 export function buildFinalAuctionView(
   fa: FinalAuctionState,
-  players: Pick<GamePlayer, 'id' | 'coins' | 'cumulative'>[],
+  players: Pick<GamePlayer, 'id' | 'coins' | 'cumulative' | 'isHuman'>[],
 ): FinalAuctionView {
   const playerCoins: Record<PlayerId, number> = {};
   const playerCumulative: Record<PlayerId, number> = {};
@@ -83,7 +86,7 @@ export function buildFinalAuctionView(
     bidChances: fa.bidChances,
     playerCoins,
     playerCumulative,
-    highBidderIsHuman: fa.highBidderId === HUMAN_ID,
+    highBidderIsHuman: fa.highBidderId !== null && Boolean(players.find((p) => p.id === fa.highBidderId)?.isHuman),
   };
 }
 
@@ -93,7 +96,7 @@ export function buildFinalAuctionView(
  * - 盲盒真值、藏品属性、他人私有线索、线索对应的藏品编号都不会进入返回值。
  */
 export function buildAiObservation(params: ObservationParams): AiObservation {
-  const { aiId, venue, round, itemCount, players, ownKnowledge, earlyBid, clueAuction, finalAuction, personalOffers } = params;
+  const { aiId, venue, round, itemCount, players, ownKnowledge, ownBoxKnowledge, earlyBid, clueAuction, finalAuction, personalOffers } = params;
   const venueDef = VENUES[venue];
   const self = players.find((p) => p.id === aiId);
   if (!self) throw new Error(`观察构建失败：玩家 ${aiId} 不存在`);
@@ -129,12 +132,13 @@ export function buildAiObservation(params: ObservationParams): AiObservation {
     ownCluesAcquired: self.cluesAcquired,
     clueSpend,
     clueBudget,
+    ownBoxKnowledge,
     humanId: HUMAN_ID,
   };
   if (personalOffers) {
     obs.personalOffers = personalOffers.map((o) => ({ id: o.id, kind: o.kind, grade: o.grade, price: o.price }));
   }
-  if (clueAuction) obs.clueMarket = buildClueMarketView(clueAuction, venue, aiId);
+  if (clueAuction) obs.clueMarket = buildClueMarketView(clueAuction, venue, aiId, players);
   if (finalAuction) obs.finalAuction = buildFinalAuctionView(finalAuction, players);
   return obs;
 }

@@ -9,6 +9,8 @@ import { CoinIcon } from './IndustrialBits';
 export function EarlyBidPanel() {
   const game = useGameStore((s) => s.game);
   const ackEarlyBid = useGameStore((s) => s.ackEarlyBid);
+  const onlineActive = useGameStore((s) => s.onlineActive);
+  const onlineMeta = useGameStore((s) => s.onlineMeta);
   if (!game) return null;
 
   const eb = game.earlyBid;
@@ -51,8 +53,17 @@ export function EarlyBidPanel() {
 
       <div className="ic-bottom-spacer" />
       <div className="ic-bottom-single">
-        <button type="button" className="ic-pill-btn lime" onClick={() => ackEarlyBid()}>
-          进入最终拍卖 »
+        <button
+          type="button"
+          className="ic-pill-btn lime"
+          disabled={Boolean(onlineActive && onlineMeta?.iAmReady)}
+          onClick={() => ackEarlyBid()}
+        >
+          {onlineActive
+            ? onlineMeta?.iAmReady
+              ? `已确认进入最终拍卖 (${onlineMeta.readyCount}/${onlineMeta.humanCount})`
+              : `确认进入最终拍卖 (${onlineMeta?.readyCount ?? 0}/${onlineMeta?.humanCount ?? 1})`
+            : '进入最终拍卖 »'}
         </button>
       </div>
     </section>

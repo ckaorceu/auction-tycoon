@@ -50,8 +50,10 @@ function checkInvariants(venue: VenueId, seed: number): void {
   expect(box.totalValue).toBeGreaterThanOrEqual(venueDef.refRange.lo);
   expect(box.totalValue).toBeLessThanOrEqual(venueDef.refRange.hi);
 
-  // 每件藏品 4 条线索事实（品类/品质/轮廓/完整身份）
-  expect(box.facts.length).toBe(box.items.length * 4);
+  // 每件藏品 4 条基础线索事实 + 前 3 高价价值线索 + 2 条盒级均价/占格线索
+  expect(box.facts.length).toBe(box.items.length * 4 + 5);
+  expect(box.facts.some((f) => f.kind === 'avgCell')).toBe(true);
+  expect(box.facts.some((f) => f.kind === 'totalCells')).toBe(true);
   expect(new Set(box.facts.map((f) => f.id)).size).toBe(box.facts.length);
 }
 

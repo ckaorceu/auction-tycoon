@@ -207,7 +207,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(JSON.stringify(use.getState().game!.clueAuction)).toBe(snapshot);
 
     const humanBefore = use.getState().game!.players.find((p) => p.isHuman)!;
-    const knowledgeBefore = JSON.stringify(use.getState().game!.knowledge[HUMAN_ID]);
+    const knowledgeBefore = JSON.stringify(use.getState().game!.knowledge[HUMAN_ID]) + JSON.stringify(use.getState().game!.boxKnowledge?.[HUMAN_ID]);
     const roundBefore = use.getState().game!.round;
     use.getState().endClueAuction();
     const s2 = use.getState();
@@ -217,7 +217,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(humanAfter.coins).toBe(humanBefore.coins - mine.currentBid); // 珍贵线索成交费实时扣除
     expect(humanAfter.spend.preciousClue).toBe(mine.currentBid);
     expect(humanAfter.cluesAcquired).toBeGreaterThanOrEqual(1);
-    expect(JSON.stringify(s2.game!.knowledge[HUMAN_ID])).not.toBe(knowledgeBefore);
+    expect(JSON.stringify(s2.game!.knowledge[HUMAN_ID]) + JSON.stringify(s2.game!.boxKnowledge?.[HUMAN_ID])).not.toBe(knowledgeBefore);
     expect(s2.game!.clueAuction).toBeNull();
 
     // 新回合的个人候选不会包含玩家已掌握的事实（线索去重）

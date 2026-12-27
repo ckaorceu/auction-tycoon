@@ -324,46 +324,67 @@
   .bw-top-row img { width: 25px; height: 25px; }
 }
 
-/* ---------- 编号对位格子箱：行列刻度 + 公开锚点编号牌 ---------- */
+/* ---------- 编号对位格子箱：严格对齐的行列刻度 + 箱下待定位编号停靠栏 ---------- */
 .box-ruler-wrap {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
   width: 100%;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  grid-template-rows: 15px minmax(0, 1fr);
-  gap: 2px;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: 16px minmax(0, 1fr);
+  column-gap: 3px;
+  row-gap: 3px;
 }
 .box-ruler-corner {
+  grid-column: 1;
+  grid-row: 1;
   font-size: 7px;
-  line-height: 15px;
-  color: rgba(210, 206, 192, 0.42);
+  font-weight: 800;
+  line-height: 16px;
+  color: rgba(30, 28, 24, 0.72);
   text-align: center;
   overflow: hidden;
   white-space: nowrap;
 }
 .box-ruler-cols {
+  grid-column: 2;
+  grid-row: 1;
   display: grid;
   align-items: center;
   text-align: center;
-  font-size: 9px;
-  font-weight: 800;
-  color: rgba(225, 220, 200, 0.62);
+  font-size: 10px;
+  font-weight: 900;
+  color: #1d1b17;
   font-variant-numeric: tabular-nums;
-  padding: 0 4px;
+  gap: 3px;
+  padding: 0;
+}
+.box-ruler-cols span, .box-ruler-rows span {
+  background: rgba(22, 23, 21, 0.86);
+  color: #f3ecd8;
+  border-radius: 3px;
+  line-height: 15px;
+  height: 15px;
+  display: block;
+  padding: 0;
 }
 .box-ruler-rows {
+  grid-column: 1;
+  grid-row: 2;
   display: grid;
-  justify-items: center;
+  justify-items: stretch;
   align-items: center;
-  font-size: 9px;
-  font-weight: 800;
-  color: rgba(225, 220, 200, 0.62);
+  font-size: 10px;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
+  gap: 3px;
+  text-align: center;
 }
 .box-ruler-wrap .box-grid,
 .ic-grid-chassis .box-ruler-wrap .box-grid {
+  grid-column: 2;
+  grid-row: 2;
   flex: none;
   width: 100%;
   height: 100%;
@@ -377,6 +398,9 @@
   border: 1px solid rgba(70, 68, 60, 0.45);
   border-radius: 4px;
 }
+.ic-grid-chassis .box-cell.is-filled-bg {
+  background: rgba(34, 38, 30, 0.85);
+}
 .ic-grid-chassis .box-cell .cell-q-tag {
   left: auto;
   right: 2px;
@@ -386,75 +410,87 @@
   top: 1px;
   left: 2px;
   z-index: 3;
-  font-size: 8.5px;
-  line-height: 11px;
-  font-weight: 900;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.72);
-  color: #ffe9a8;
-  white-space: nowrap;
+}
+.ic-grid-chassis .box-cell.is-located-card .cell-icon {
+  filter: brightness(0.88) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
 }
 
-.ic-grid-chassis .box-cell.box-cell-anchor::after {
-  content: none !important;
-  display: none !important;
-}
-
-/* 未定位编号牌：位于真实左上角锚点格，标示 N 号与已知属性 */
-.ic-grid-chassis .box-cell.box-cell-anchor {
-  position: relative;
-  z-index: 2;
+/* 箱下待定位编号停靠栏：不占网格格位、不泄露真实位置、永不互相遮挡 */
+.anchor-dock {
+  flex: none;
+  margin-top: 5px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0;
+  gap: 5px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(22, 23, 21, 0.78);
+  border: 1px solid rgba(60, 58, 50, 0.45);
+  min-height: 28px;
+}
+.anchor-dock-label {
+  flex: none;
+  font-size: 9px;
+  font-weight: 800;
+  color: #d8cfb8;
+  letter-spacing: 0.04em;
+}
+.anchor-dock-chips {
+  flex: 1 1 auto;
   min-width: 0;
-  min-height: 0;
-  padding: 1px;
-  border-radius: 6px;
-  border: 1.5px dashed rgba(170, 162, 138, 0.65);
-  background: linear-gradient(160deg, rgba(58, 56, 48, 0.96), rgba(28, 28, 24, 0.98));
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-  --fq: #d8d0b8;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
 }
-.ic-grid-chassis .box-cell.box-cell-anchor .anchor-id {
-  font-size: 12px;
+.anchor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(48, 46, 40, 0.95);
+  border: 1px solid rgba(150, 140, 115, 0.42);
+  color: #f5ecd6;
+  cursor: pointer;
+  line-height: 1;
+}
+.anchor-chip b {
+  font-size: 10.5px;
   font-weight: 900;
-  line-height: 1.15;
-  color: #fff3d4;
-  white-space: nowrap;
 }
-.ic-grid-chassis .box-cell.box-cell-anchor .anchor-id small {
-  font-size: 8px;
-  font-weight: 700;
-  opacity: 0.85;
+.anchor-chip small {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: rgba(232, 222, 198, 0.85);
 }
-.ic-grid-chassis .box-cell.box-cell-anchor .anchor-sub {
-  font-size: 8px;
+.anchor-chip.q-C { border-color: #8f9cae; background: rgba(48, 58, 72, 0.95); }
+.anchor-chip.q-B { border-color: #4a9be8; background: rgba(26, 64, 112, 0.95); }
+.anchor-chip.q-A { border-color: #a864e8; background: rgba(74, 34, 114, 0.95); }
+.anchor-chip.q-S { border-color: #f0c34e; background: rgba(106, 74, 18, 0.95); }
+.anchor-chip.q-Z { border-color: #f05a47; background: rgba(118, 38, 30, 0.95); }
+
+.cell-exact-price {
+  font-size: 9px;
+  font-weight: 900;
+  color: #ffd45c;
   line-height: 1.1;
-  color: rgba(216, 208, 184, 0.78);
-  white-space: nowrap;
-}
-.ic-grid-chassis .box-cell.box-cell-anchor.q-C { --fq: #b9c5d4; border-color: #8f9cae; border-style: solid; background: linear-gradient(155deg, rgba(74, 86, 102, 0.85), rgba(28, 32, 40, 0.96)); }
-.ic-grid-chassis .box-cell.box-cell-anchor.q-B { --fq: #7cc0ff; border-color: #4a9be8; border-style: solid; background: linear-gradient(155deg, rgba(34, 86, 150, 0.88), rgba(14, 30, 56, 0.96)); }
-.ic-grid-chassis .box-cell.box-cell-anchor.q-A { --fq: #d79bff; border-color: #a864e8; border-style: solid; background: linear-gradient(155deg, rgba(98, 48, 152, 0.88), rgba(34, 16, 56, 0.96)); }
-.ic-grid-chassis .box-cell.box-cell-anchor.q-S { --fq: #ffd45c; border-color: #f0c34e; border-style: solid; background: linear-gradient(155deg, rgba(142, 102, 24, 0.88), rgba(52, 36, 10, 0.96)); }
-.ic-grid-chassis .box-cell.box-cell-anchor.q-Z { --fq: #ff8a6c; border-color: #f05a47; border-style: solid; background: linear-gradient(155deg, rgba(164, 52, 40, 0.9), rgba(62, 18, 18, 0.96)); }
-.ic-grid-chassis .box-cell.box-cell-anchor.has-quality .anchor-sub {
-  color: var(--fq);
-  font-weight: 900;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 @media (max-width: 900px) and (max-height: 500px) {
-  .box-ruler-wrap { grid-template-columns: 13px minmax(0, 1fr); grid-template-rows: 11px minmax(0, 1fr); gap: 1px; }
-  .box-ruler-cols, .box-ruler-rows { font-size: 8px; }
-  .box-ruler-corner { font-size: 6px; line-height: 11px; }
-  .ic-grid-chassis .box-cell.box-cell-anchor .anchor-id { font-size: 11px; }
-  .ic-grid-chassis .box-cell.box-cell-anchor .anchor-sub { font-size: 7px; }
-  .ic-grid-chassis .box-cell .cell-id-badge { font-size: 7.5px; line-height: 9px; padding: 0 2px; }
+  .box-ruler-wrap { grid-template-columns: 16px minmax(0, 1fr); grid-template-rows: 13px minmax(0, 1fr); column-gap: 2px; row-gap: 2px; }
+  .box-ruler-cols, .box-ruler-rows { font-size: 8.5px; gap: 2px; }
+  .box-ruler-cols span, .box-ruler-rows span { line-height: 13px; height: 13px; }
+  .box-ruler-corner { font-size: 6px; line-height: 13px; }
+  .box-ruler-wrap .box-grid, .ic-grid-chassis .box-ruler-wrap .box-grid { gap: 2px; }
+  .anchor-dock { margin-top: 3px; padding: 2px 4px; min-height: 22px; gap: 4px; }
+  .anchor-dock-label { font-size: 8px; }
+  .anchor-dock-chips { flex-wrap: wrap; overflow: visible; gap: 2px; }
+  .anchor-chip { height: 17px; padding: 0 4px; gap: 2px; }
+  .anchor-chip b { font-size: 9.5px; }
+  .anchor-chip small { font-size: 7.5px; }
 }
 
 /* ---------- 线索三阶段倒计时条（个人 / 公共 / 珍贵） ---------- */
@@ -532,3 +568,6 @@
   .ic-side-screen .final-panel .ic-fa-waiting { padding: 3px 6px; gap: 2px; }
   .ic-side-screen .final-panel .ic-fa-validate { display: none; }
 }
+
+/* 角落贴纸移到箱舱右上角，避免遮挡箱下编号停靠栏 */
+.ic-grid-chassis .ic-lot-sticker { bottom: auto; top: 9px; right: 11px; }

@@ -102,7 +102,7 @@ export function SettlementPanel() {
               const totalDeduct = row.pricePaid + row.entryFee + row.clueSpend + row.earlyBidFee;
               const detail = `成交价 ${fmtMoney(row.pricePaid)} + 入场费 ${fmtMoney(row.entryFee)} + 线索费 ${fmtMoney(row.clueSpend)} + 提前竞拍费 ${fmtMoney(row.earlyBidFee)} = ${fmtMoney(totalDeduct)}`;
               return (
-                <tr key={p.id} className={p.isHuman ? 'is-you' : ''}>
+                <tr key={p.id} className={p.id === myId ? 'is-you' : ''}>
                   <td className="cell-player">
                     <span className="settle-player">
                       <Avatar persona={p.persona} size={20} text={p.persona === 'human' && p.id !== myId ? p.name.slice(0, 1) : undefined} />

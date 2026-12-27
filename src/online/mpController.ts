@@ -5,6 +5,7 @@ import { setOnlineBridge, useGameStore, type OnlineGameBridge } from '../store/g
 import { deriveSeed } from '../engine/rng';
 import { RoomService } from './roomService';
 import { applyChallengeDecision, createChallengeSim, type ChallengeDecision, type ChallengeSim } from './challengeCore';
+import { estimateRange } from '../engine/valuation';
 import { LocalStorageDemoRepo } from './localRepo';
 import { getMpSupabaseClient, isMpServerConfigured, MP_SUPABASE_ANON_KEY, MP_SUPABASE_URL } from './supabaseConfig';
 import type { MpActionType, MpApiRequest, MpApiResponse, MpChallengeDoc, MpLeaderboardItem, MpSnapshot } from './mpTypes';
@@ -30,7 +31,7 @@ interface MpUiState {
   pendingInviteCode: string | null;
   pendingChallengeCode: string | null;
   quickMatchOpen: boolean;
-  queueInfo: { active: boolean; venue: VenueId; queueSize: number } | null;
+  queueInfo: { active: boolean; venue: VenueId; queueSize: number; startedAt?: number } | null;
   boardModalOpen: boolean;
   boardCode: string;
   setQuickMatchOpen(open: boolean): void;
@@ -114,6 +115,9 @@ class MpController {
   private challengeTimer: ReturnType<typeof setInterval> | null = null;
   private challengeLastAutoAt = 0;
   private challengeSubmitting = false;
+  private challengePausedAt: number | null = null;
+  private actionChain: Promise<unknown> = Promise.resolve();
+  private queueFailCount = 0;
   pendingQuickMatchVenue: VenueId | null = null;
 
   private bridge: OnlineGameBridge = {
@@ -331,7 +335,7 @@ class MpController {
         return this.localService.leaveRoom(u.uid, req.roomId!) as Promise<MpApiResponse>;
       case 'matchStart':
       case 'matchPoll':
-        return this.localService.matchPoll(u.uid, req.venue ?? 'mass', req.nickname ?? '') as Promise<MpApiResponse>;
+        return this.localService.matchPoll(u.uid, req.venue ?? 'mass', req.nickname ?? '', { forceNew: req.op === 'matchStart' }) as Promise<MpApiResponse>;
       case 'matchCancel':
         return this.localService.matchCancel(u.uid) as Promise<MpApiResponse>;
       case 'challengeCreate':
@@ -501,19 +505,28 @@ class MpController {
     }
   }
 
-  private async sendAction(type: MpActionType, payload: Record<string, unknown>): Promise<void> {
-    if (!this.activeRoomId) return;
-    const roomId = this.activeRoomId;
-    try {
-      const res = await this.callServer({ op: 'action', roomId, type, payload });
-      if (res.ok && res.snapshot) {
-        this.applySnapshot(res.snapshot);
-      } else if (!res.ok && res.error) {
-        useGameStore.getState().toast(res.error, 'info');
+  private sendAction(type: MpActionType, payload: Record<string, unknown>): Promise<void> {
+    // 同一客户端的动作串行入队发送，避免买线索→点继续等快速连点乱序到达服务端导致快照回跳
+    const run = async (): Promise<void> => {
+      if (!this.activeRoomId) return;
+      const roomId = this.activeRoomId;
+      this.actionInFlight += 1;
+      try {
+        const res = await this.callServer({ op: 'action', roomId, type, payload });
+        if (res.ok && res.snapshot) {
+          this.applySnapshot(res.snapshot);
+        } else if (!res.ok && res.error) {
+          useGameStore.getState().toast(res.error, 'info');
+        }
+      } catch {
+        useGameStore.getState().toast('网络异常，请检查连接后重试', 'danger');
+      } finally {
+        this.actionInFlight = Math.max(0, this.actionInFlight - 1);
       }
-    } catch {
-      useGameStore.getState().toast('网络异常，请检查连接后重试', 'danger');
-    }
+    };
+    const next = this.actionChain.then(run, run);
+    this.actionChain = next.then(() => undefined, () => undefined);
+    return next;
   }
 
   async startMatch(): Promise<void> {
@@ -584,9 +597,10 @@ class MpController {
     this.stopQueueTimer();
     if (this.activeRoomId) await this.leaveCurrentRoom();
     this.setUi({ modalOpen: false, quickMatchOpen: false, error: null });
-    useMpUiStore.setState({ queueInfo: { active: true, venue, queueSize: 1 } });
+    this.queueFailCount = 0;
+    useMpUiStore.setState({ queueInfo: { active: true, venue, queueSize: 1, startedAt: Date.now() } });
     this.queuePollInFlightReset();
-    void this.pollQueueOnce(venue, nickname);
+    void this.pollQueueOnce(venue, nickname, true);
     this.queueTimer = setInterval(() => {
       void this.pollQueueOnce(venue, nickname);
     }, 900);
@@ -602,13 +616,26 @@ class MpController {
     this.queueInFlight = false;
   }
 
-  private async pollQueueOnce(venue: VenueId, nickname: string): Promise<void> {
+  private async pollQueueOnce(venue: VenueId, nickname: string, initial = false): Promise<void> {
     const qi = useMpUiStore.getState().queueInfo;
     if (!qi?.active || this.queueInFlight) return;
     this.queueInFlight = true;
     try {
-      const res = await this.callServer({ op: 'matchPoll', venue, nickname });
+      const res = await this.callServer({ op: initial ? 'matchStart' : 'matchPoll', venue, nickname });
       if (!useMpUiStore.getState().queueInfo?.active) return;
+      if (res.ok === false) {
+        this.queueFailCount += 1;
+        if (this.queueFailCount >= 3 || (res.error && res.error.includes('登录'))) {
+          this.stopQueueTimer();
+          useMpUiStore.setState({ queueInfo: null });
+          useGameStore.getState().toast(res.error ?? '匹配请求失败，请稍后重试', 'danger');
+          if (res.error && (res.error.includes('登录') || res.error.includes('过期'))) {
+            this.setUi({ authEmail: null, modalOpen: true });
+          }
+        }
+        return;
+      }
+      this.queueFailCount = 0;
       if (res.matched && res.roomId && res.snapshot) {
         this.stopQueueTimer();
         useMpUiStore.setState({ queueInfo: null });
@@ -617,7 +644,7 @@ class MpController {
         return;
       }
       useMpUiStore.setState({
-        queueInfo: { active: true, venue, queueSize: res.queueSize ?? qi.queueSize },
+        queueInfo: { active: true, venue, queueSize: res.queueSize ?? qi.queueSize, startedAt: qi.startedAt },
       });
     } catch {
       // 网络抖动继续下一轮
@@ -703,6 +730,7 @@ class MpController {
     this.challengeSim = createChallengeSim(challenge.venue, challenge.seed);
     this.challengeDecisions = [];
     this.challengeSubmitting = false;
+    this.challengePausedAt = null;
     this.challengeLastAutoAt = Date.now();
     this.setUi({ modalOpen: false, boardModalOpen: false, quickMatchOpen: false });
 
@@ -712,7 +740,7 @@ class MpController {
       onlineMeta: null,
       challengeActive: true,
       challengeResult: null,
-      game: this.challengeSim.game,
+      game: { ...this.challengeSim.game, estRange: estimateRange(this.challengeSim.game.venue, this.challengeSim.game.box.items.length, this.challengeSim.game.knowledge['you'] ?? {}, this.challengeSim.game.boxKnowledge?.['you']) },
       phase: this.challengeSim.phase,
       modal: null,
     });
@@ -731,6 +759,7 @@ class MpController {
 
   private leaveChallengeToMenu(): void {
     this.stopChallengeTimer();
+    this.challengePausedAt = null;
     this.challengeSim = null;
     this.challengeDecisions = [];
     this.challengeSubmitting = false;
@@ -776,6 +805,13 @@ class MpController {
     },
   };
 
+  private syncChallengeState(sim: ChallengeSim): void {
+    const prevRange = this.challengeSim?.game.estRange;
+    const g = sim.game;
+    const estRange = estimateRange(g.venue, g.box.items.length, g.knowledge['you'] ?? {}, g.boxKnowledge?.['you'], prevRange);
+    useGameStore.setState({ game: { ...g, estRange }, phase: sim.phase, challengeActive: true });
+  }
+
   private applyChallengeStep(d: ChallengeDecision): void {
     if (!this.challengeSim) return;
     const r = applyChallengeDecision(this.challengeSim, d, Date.now());
@@ -785,7 +821,7 @@ class MpController {
     }
     this.challengeSim = r.sim;
     this.challengeDecisions.push(d);
-    useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+    this.syncChallengeState(r.sim);
     if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) {
       void this.submitCurrentChallenge();
     }
@@ -797,7 +833,7 @@ class MpController {
     if (!r.ok) return;
     this.challengeSim = r.sim;
     this.challengeDecisions.push(d);
-    useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+    this.syncChallengeState(r.sim);
     if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
   }
 
@@ -805,6 +841,24 @@ class MpController {
     if (!this.challengeSim || this.challengeSubmitting) return;
     const sim = this.challengeSim;
     const now = Date.now();
+
+    // 打开弹窗（线索记录 / 规则 / 设置）时冻结轻联机计时与自动节拍，关闭后按暂停时长顺延截止时间
+    if (useGameStore.getState().modal !== null) {
+      if (this.challengePausedAt === null) this.challengePausedAt = now;
+      return;
+    }
+    if (this.challengePausedAt !== null) {
+      const delta = now - this.challengePausedAt;
+      this.challengePausedAt = null;
+      const g = sim.game;
+      sim.game = {
+        ...g,
+        phaseDeadline: g.phaseDeadline != null ? g.phaseDeadline + delta : g.phaseDeadline,
+        turnDeadline: g.turnDeadline != null ? g.turnDeadline + delta : g.turnDeadline,
+      };
+      this.challengeLastAutoAt = now;
+      this.syncChallengeState(sim);
+    }
 
     // 线索三阶段：固定倒计时结束自动推进（轻联机重放记录为 phaseTimeout 决策）
     if (sim.phase === 'CLUE_PERSONAL' || sim.phase === 'CLUE_SHARED' || sim.phase === 'CLUE_AUCTION') {

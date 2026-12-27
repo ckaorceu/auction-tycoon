@@ -10,7 +10,7 @@ export function GradeChip({ grade, small = false }: { grade: ClueGrade; small?: 
 
 /** 线索类型徽记：类 / 质 / 廓 / 全 */
 export function KindGlyph({ kind }: { kind: ClueKind }) {
-  const glyph = kind === 'identity' ? '全' : kind === 'quality' ? '质' : kind === 'footprint' ? '廓' : '类';
+  const glyph = kind === 'identity' ? '全' : kind === 'quality' ? '质' : kind === 'footprint' ? '廓' : kind === 'itemValue' ? '值' : kind === 'totalCells' ? '格' : kind === 'avgCell' ? '均' : '类';
   return <span className={`kind-glyph kind-${kind}`}>{glyph}</span>;
 }
 

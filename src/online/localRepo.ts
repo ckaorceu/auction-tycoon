@@ -96,10 +96,10 @@ export class LocalStorageDemoRepo implements MpRepository {
     });
   }
 
-  async queueCancel(uid: string): Promise<void> {
+  async queueCancel(uid: string, includeMatched = false): Promise<void> {
     await this.locked(() => {
       const all = readJson<Record<string, MpQueueEntry>>(LS_QUEUE_KEY, {});
-      if (all[uid] && all[uid]!.status !== 'matched') {
+      if (all[uid] && (includeMatched || all[uid]!.status !== 'matched')) {
         delete all[uid];
         writeJson(LS_QUEUE_KEY, all);
       }

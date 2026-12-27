@@ -7,6 +7,8 @@ import {
   HUMAN_ID,
 } from '../engine/constants';
 import { estimateItemRange } from '../engine/valuation';
+import { footprintRangeLabel } from '../engine/clues';
+import { catalogById } from '../data/catalogItems';
 import type { Knowledge } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { fmtMoney } from '../utils/format';
@@ -26,29 +28,55 @@ function close(): void {
 function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
   const game = useGameStore((s) => s.game);
   if (!game) return null;
+  const myId = game.selfId ?? HUMAN_ID;
+  const bk = game.boxKnowledge?.[myId];
+  const earlyOwn = game.earlyBid.by === myId ? game.earlyBid.extraClue : null;
   const rows = game.box.items.filter((item) => knowledge[item.id] !== undefined);
-  if (rows.length === 0) {
+  if (rows.length === 0 && !bk?.avgCellPrice && bk?.totalCells === undefined && !earlyOwn) {
     return <p className="empty-note">你还没有掌握任何藏品线索。</p>;
   }
   return (
     <div className="record-knowledge">
+      {earlyOwn ? (
+        <div className="record-row record-row-box">
+          <span className="record-id">⚡ 抢拍附赠私线索</span>
+          <span className="record-text-full">{earlyOwn.text}</span>
+        </div>
+      ) : null}
+      {bk?.totalCells !== undefined || bk?.avgCellPrice !== undefined ? (
+        <div className="record-row record-row-box">
+          <span className="record-id">盒级聚合线索</span>
+          <span className="record-attrs">
+            {bk.totalCells !== undefined ? <span className="attr-chip q-B">总占格 {bk.totalCells} 格</span> : null}
+            {bk.avgCellPrice !== undefined ? <span className="attr-chip q-S">单格均价 {fmtMoney(bk.avgCellPrice)}</span> : null}
+            {bk.totalCells !== undefined && bk.avgCellPrice !== undefined ? (
+              <span className="attr-chip q-Z">总价≈{fmtMoney(bk.avgCellPrice * bk.totalCells)}</span>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       {rows.map((item) => {
-        const k = knowledge[item.id];
+        const k = knowledge[item.id]!;
         const est = estimateItemRange(game.venue, k);
+        const cat = k.catalogId !== undefined ? catalogById(k.catalogId) : undefined;
+        const nameText = cat ? cat.name : k.catalogId !== undefined ? item.name : null;
         return (
           <div className="record-row" key={item.id}>
-            <span className="record-id">{item.id} 号藏品</span>
+            <span className="record-id">
+              {item.id} 号{nameText ? ` · ${nameText}` : '藏品'}
+            </span>
             <span className="record-attrs">
-              {k?.quality ? <span className={`attr-chip q-${k.quality}`}>品质 {k.quality}</span> : null}
-              {k?.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
-              {k?.cells ? <span className="attr-chip">轮廓 {k.size} 格</span> : null}
+              {k.quality ? <span className={`attr-chip q-${k.quality}`}>品质 {k.quality}</span> : null}
+              {k.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
+              {k.cells ? <span className="attr-chip">{footprintRangeLabel(k.cells)}（{k.w ?? item.w}×{k.h ?? item.h}）</span> : null}
+              {k.exactPrice !== undefined ? <span className="attr-chip q-S">价值已知</span> : null}
             </span>
             {est ? (
               <span className="record-est">
-                {fmtMoney(est.lo)} – {fmtMoney(est.hi)}
+                {est.lo === est.hi ? `精确价 ${fmtMoney(est.lo)}` : `${fmtMoney(est.lo)} – ${fmtMoney(est.hi)}`}
               </span>
             ) : (
-              <span className="record-est is-pending">再集 1 项可估价</span>
+              <span className="record-est is-pending">再集 1 项可出区间</span>
             )}
           </div>
         );
@@ -67,13 +95,13 @@ function ClueRecordModal() {
       <section className="record-section">
         <h3>我的线索档案</h3>
         <p className="record-note">
-          任意一件藏品集齐「品质 + 品类 / 轮廓」中任意两项，即可获得该藏品的估价区间。当前估值区间已实时反映在「估值罗盘」。
+          单品集齐「品质 / 品类 / 轮廓」任意两项可得估价区间；「价值线索」直接给出精确价；「均价 + 占格」线索组合可直接精算整盒总价。
         </p>
         <KnowledgeRows knowledge={knowledge} />
       </section>
       <section className="record-section">
         <h3>线索大事记</h3>
-        <p className="record-note">只记录公开可见的线索动态：购买品级、共享线索内容、珍贵线索归属与提前竞拍。</p>
+        <p className="record-note">上半部分为你掌握的完整线索详情；下方记录你的个人购买结果与全场公开的线索动态。</p>
         <div className="record-timeline">
           {timeline.length === 0 ? (
             <p className="empty-note">尚无线索动态。</p>
@@ -149,17 +177,20 @@ function RulesModal() {
           <ul>
             <li>品类线索（寻常）：揭示某号藏品的品类。</li>
             <li>品质线索（稀有）：揭示某号藏品的品质档位。</li>
-            <li>轮廓线索（稀有）：在格子箱中定位该藏品的位置与精确宽×高。</li>
-            <li>完整线索（珍稀）：直接揭示该藏品的真实名称与图鉴价值（估值区间立即锁定单点）。</li>
+            <li>轮廓线索（稀有）：揭示该藏品的真实位置（行列区间）与精确宽×高，并在网格对应位置展开编号卡；未定位的藏品编号牌只在箱下「待定位」栏停靠，不泄露位置。</li>
+            <li>价值线索（稀有，仅最高价前 3 藏品产出）：直接给出某号藏品的精确图鉴价格（不揭示名称，单品估值锁定单点）。</li>
+            <li>占格线索（稀有，盒级）：揭示全盒所有藏品合计占用的总格数。</li>
+            <li>均价线索（珍稀，盒级）：揭示全盒藏品的「单格平均价值」；与占格线索同时掌握时，按 均价 × 总占格 直接精算整盒真实总价。</li>
+            <li>完整线索（珍稀）：直接揭示该藏品的真实名称、精确图鉴价格与全部属性（该件单品估值立即锁定单点）。</li>
           </ul>
           <p>物资名称、图鉴价值与图标参考绝区零「拍卖大亨」公开资料整理，图像与文本版权归游戏权利方（© HoYoverse）；本作为非官方粉丝向参考实现，未获官方授权。</p>
         </section>
         <section>
           <h3>线索收集（每回合三阶段）</h3>
           <ul>
-            <li>个人线索选购：每回合 3 条候选，每人限购 1 条；买下前只可见品级与类型，内容仅购买者可见。已购买 / 已公示的线索不会再次出现。</li>
-            <li>共享线索公示：免费展示 1 条线索，全场四人都能学到。</li>
-            <li>珍贵线索拍卖：每回合 3 条线索，所有人可见品级与类型、内容仅拍得者可见。每人同一时间只能对 1 条线索保持有效报价，领先期间不能切换，被超过后可重新选择。AI 会自动轮番出价，连续 2 轮无人加价时自动按当前报价成交（也可手动点「立即按当前报价结算」）。线索费在成交时从余额扣除。</li>
+            <li>个人线索选购（限时 45 秒）：每回合 3 条候选，每人限购 1 条；买下前可见品级与类型，内容仅购买者本人可见（其他竞拍者只能看到你购入线索的品级）。买下后停留在本阶段看清正文，点「继续」或倒计时结束推进；联机全员点「继续」可提前结束。已购买 / 已公示的线索不会再次出现。</li>
+            <li>共享线索公示（限时 25 秒）：免费展示 1 条线索，全场四人都能学到；可点「继续」提前结束，或倒计时结束自动进入下一阶段。</li>
+            <li>珍贵线索拍卖（固定 40 秒）：同时 3 条线索，所有人可见品级与类型、具体内容仅竞得者可见。每人同一时间只能对 1 条线索保持有效报价，领先期间不能切换，被顶掉后可立即重选。出价不顺延总倒计时；倒计时结束按当前最高报价成交，或在全部标的锁定且全场无人能再出价时提前成交。竞得的具体信息会自动写入「线索记录 / 估值明细」与箱内编号块。</li>
           </ul>
         </section>
         <section>
@@ -178,8 +209,8 @@ function RulesModal() {
             <li>起拍价 = 公开估值区间下限 × 60%（取整到 1 万）。阶梯加价：当前价低于 100 万 +5 万；低于 300 万 +10 万；低于 500 万 +20 万；否则 +30 万。</li>
             <li>每人每局 5 次出价机会，每次有效出价消耗 1 次；出价必须不低于最低应价且不超过可用硬币余额。</li>
             <li><b>自由竞价（不按座位轮流）</b>：30 秒倒计时内，除当前领先者、已退出者、次数耗尽或余额不足者外，任何人都可以随时出价；右侧 1st~4th 实时报价榜按每人最高有效出价排序。领先者不能对自己加价，被反超后可立即再次出价。</li>
-            <li>可用 -50万 / +50万 / +200万 加减档按钮微调报价后点「确认出价」，或点「最低」填入最低合法应价。倒计时结束时最高有效报价者拍得盲盒，无人有效出价则流拍。</li>
-            <li>「不跟价」表示本轮放弃跟进（连续多人不跟价可提前落槌）；「退出本场」彻底退出本件盲盒竞争（若成交价超出身价仍可获得分红）。</li>
+            <li>可用 -50万 / +50万 / +200万 加减档按钮调整输入框报价后点「确认出价」提交；「最低出价」按钮（或空格键）直接按当前最小合法加价额提交出价。</li>
+            <li>出价不延长 30 秒总倒计时；倒计时结束时最高有效报价者拍得盲盒，无人有效出价则流拍。「退出本场」表示主动放弃后续出价机会，不再参与出价（若成交价超出身价仍按规则获得分红）；仅当除领先者外全场再无任何人有能力出价时才提前锁定结果。</li>
           </ul>
         </section>
         <section>

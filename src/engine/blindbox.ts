@@ -1,5 +1,5 @@
 import { CATALOG_ITEMS, type CatalogItem } from '../data/catalogItems';
-import { CLUE_GRADE_OF, CLUE_KINDS, GRID_CELLS, GRID_COLS, GRID_ROWS, QUALITY_IDS, VENUES } from './constants';
+import { BASE_ITEM_CLUE_KINDS, CLUE_GRADE_OF, GRID_CELLS, GRID_COLS, GRID_ROWS, ITEM_VALUE_TOP_COUNT, QUALITY_IDS, VENUES } from './constants';
 import { deriveRng, type Rng } from './rng';
 import type { BlindBox, BoxItem, ClueFact, ClueKind, QualityId, VenueId } from './types';
 
@@ -53,11 +53,11 @@ export function factIdOf(itemId: number, kind: ClueKind): string {
   return `${itemId}:${kind}`;
 }
 
-/** 由盒内藏品派生全部可售线索事实（每件藏品：品类 / 品质 / 轮廓 / 完整身份 各一条） */
-export function buildFacts(items: Pick<BoxItem, 'id'>[]): ClueFact[] {
+/** 由盒内藏品派生全部可售线索事实：每件 4 类基础线索 + 最高价前 3 的价值线索 + 盒级总占格 / 均价线索 */
+export function buildFacts(items: Pick<BoxItem, 'id' | 'value'>[]): ClueFact[] {
   const facts: ClueFact[] = [];
   for (const item of items) {
-    for (const kind of CLUE_KINDS) {
+    for (const kind of BASE_ITEM_CLUE_KINDS) {
       facts.push({
         id: factIdOf(item.id, kind),
         kind,
@@ -65,6 +65,18 @@ export function buildFacts(items: Pick<BoxItem, 'id'>[]): ClueFact[] {
         itemId: item.id,
       });
     }
+  }
+  const topItems = [...items].sort((a, b) => b.value - a.value || a.id - b.id).slice(0, ITEM_VALUE_TOP_COUNT);
+  for (const item of topItems) {
+    facts.push({
+      id: factIdOf(item.id, 'itemValue'),
+      kind: 'itemValue',
+      grade: CLUE_GRADE_OF.itemValue,
+      itemId: item.id,
+    });
+  }
+  for (const kind of ['totalCells', 'avgCell'] as const) {
+    facts.push({ id: factIdOf(0, kind), kind, grade: CLUE_GRADE_OF[kind], itemId: 0 });
   }
   return facts;
 }

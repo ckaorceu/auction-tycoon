@@ -15,7 +15,8 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
   const revealAll = doc.phase === 'REVEAL' || doc.phase === 'SETTLEMENT';
   const ownKnowledge = full.knowledge[viewerPlayerId] ?? {};
 
-  // 1) 藏品列表：未揭晓时下发「编号牌公开锚点格 cells[0]」供箱内编号对位，但绝不暴露完整 w×h 轮廓与真值
+  // 1) 藏品列表：未定位（viewer 未掌握轮廓/完整身份）时只下发编号与已学属性，绝不下发真实位置/锚点格与尺寸真值；
+  //    编号牌在箱下「待定位编号栏」展示，位置只随轮廓线索在箱内展开。
   const items = full.box.items.map((it) => {
     const located = Boolean(ownKnowledge[it.id]?.cells && ownKnowledge[it.id]!.cells!.length > 0);
     if (revealAll || located) return clone(it);
@@ -25,10 +26,10 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
       name: '',
       category: 'tactical' as const,
       quality: 'C' as const,
-      cells: it.cells[0] !== undefined ? [it.cells[0]] : [],
-      w: 1,
-      h: 1,
-      size: 1,
+      cells: [],
+      w: 0,
+      h: 0,
+      size: 0,
       value: 0,
     };
   });
@@ -73,6 +74,7 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
     round: full.round,
     players: full.players.map((p) => ({ ...clone(p), hostility: 0 })),
     knowledge: { [viewerPlayerId]: clone(ownKnowledge) }, // 只发自己的私线索知识库
+    boxKnowledge: { [viewerPlayerId]: clone(full.boxKnowledge?.[viewerPlayerId] ?? {}) }, // 盒级均价/占格知识也只发本人
     earlyBid: {
       used: full.earlyBid.used,
       by: full.earlyBid.by,

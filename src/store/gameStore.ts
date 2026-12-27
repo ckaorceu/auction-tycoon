@@ -26,7 +26,7 @@ import {
 import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
-  applyFactToKnowledge,
+  applyFactForPlayer,
   canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
@@ -66,8 +66,10 @@ import {
   venueUnlockStatus,
 } from '../engine/season';
 import { computeSettlement } from '../engine/settlement';
+import { estimateRange } from '../engine/valuation';
 import type {
   BlindBox,
+  BoxKnowledge,
   ClueAuctionLot,
   ClueAuctionState,
   ClueFact,
@@ -91,6 +93,9 @@ import type {
 } from '../engine/types';
 import { playSound, setSoundMuted } from '../audio/sound';
 import { fmtMoney, fmtSeed } from '../utils/format';
+import { catalogById } from '../data/catalogItems';
+import { footprintRangeLabel } from '../engine/clues';
+import { CATEGORY_NAME, QUALITY_NAME } from '../engine/constants';
 import { buildAiObservation } from './observation';
 import {
   SAVE_VERSION,
@@ -161,6 +166,8 @@ export interface GameStoreState {
   modal: ModalKind;
   /** 单机线索阶段倒计时在弹窗暂停时保存的剩余毫秒数 */
   clueTimerPausedLeft: number | null;
+  /** 单机最终拍卖倒计时在弹窗暂停时保存的剩余毫秒数 */
+  turnTimerPausedLeft: number | null;
   onlineActive: boolean;
   onlineMeta: MpOnlineMeta | null;
   onlineClockOffset: number;
@@ -245,6 +252,57 @@ function withPlayers(game: PersistedGame, fn: (players: GamePlayer[]) => GamePla
   return { ...game, players: fn(game.players) };
 }
 
+/** 把事实写入某玩家的单品+盒级知识并从线索池移除，同时刷新展示者的单调估值区间 */
+function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string): PersistedGame {
+  const applied = applyFactForPlayer(g.box, g.knowledge[playerId] ?? {}, g.boxKnowledge?.[playerId], factId);
+  const knowledge = { ...g.knowledge, [playerId]: applied.knowledge };
+  const boxKnowledge = { ...(g.boxKnowledge ?? {}), [playerId]: applied.boxKnowledge };
+  const next: PersistedGame = {
+    ...g,
+    knowledge,
+    boxKnowledge,
+    pool: removeFactsFromPool(g.pool, [factId]),
+  };
+  return next;
+}
+
+/** 对比前后两份私有知识，生成新增线索的简短可读摘要（联机竞得珍贵线索后立即告知玩家结果） */
+function summarizeKnowledgeGain(
+  prevK: Knowledge,
+  prevBK: BoxKnowledge,
+  nextK: Knowledge,
+  nextBK: BoxKnowledge,
+): string[] {
+  const parts: string[] = [];
+  if (prevBK.totalCells === undefined && nextBK.totalCells !== undefined) parts.push(`全盒总占格 ${nextBK.totalCells} 格`);
+  if (prevBK.avgCellPrice === undefined && nextBK.avgCellPrice !== undefined) {
+    parts.push(`单格均价 ¥${nextBK.avgCellPrice.toLocaleString('zh-CN')}`);
+  }
+  for (const [rawId, nk] of Object.entries(nextK)) {
+    const id = Number(rawId);
+    const pk = prevK[id] ?? {};
+    const diff: string[] = [];
+    if (pk.catalogId === undefined && nk.catalogId !== undefined) {
+      const cat = catalogById(nk.catalogId);
+      diff.push(`是「${cat?.name ?? '已识别物资'}」`);
+    }
+    if (pk.quality === undefined && nk.quality !== undefined) diff.push(`品质 ${QUALITY_NAME[nk.quality]}`);
+    if (pk.category === undefined && nk.category !== undefined) diff.push(`品类「${CATEGORY_NAME[nk.category]}」`);
+    if (!pk.cells && nk.cells && nk.cells.length > 0) diff.push(`位于${footprintRangeLabel(nk.cells)}`);
+    if (pk.exactPrice === undefined && nk.exactPrice !== undefined) diff.push(`价值 ¥${nk.exactPrice.toLocaleString('zh-CN')}`);
+    if (diff.length > 0) parts.push(`${id}号${diff.slice(0, 3).join('·')}`);
+  }
+  return parts;
+}
+
+/** 刷新指定观看者的估值区间（沿用上一次的区间做只缩不扩包络） */
+function refreshEstRange(g: PersistedGame, viewerId: PlayerId, resetEnvelope = false): PersistedGame {
+  const myK = g.knowledge[viewerId] ?? {};
+  const myBK = g.boxKnowledge?.[viewerId];
+  const estRange = estimateRange(g.venue, g.box.items.length, myK, myBK, resetEnvelope ? undefined : g.estRange);
+  return { ...g, estRange };
+}
+
 function pushLog(game: PersistedGame, kind: LogKind, text: string, round?: number): PersistedGame {
   const id = game.logSeq + 1;
   const entry: LogEntry = { id, kind, text, round: round ?? (game.round > 0 ? game.round : undefined) };
@@ -310,7 +368,11 @@ function createGameState(params: {
     p.coins = Math.max(0, p.coins - venueDef.entryFee);
   }
   const knowledge: Record<PlayerId, Knowledge> = {};
-  for (const p of players) knowledge[p.id] = {};
+  const boxKnowledge: Record<PlayerId, BoxKnowledge> = {};
+  for (const p of players) {
+    knowledge[p.id] = {};
+    boxKnowledge[p.id] = {};
+  }
 
   let game: PersistedGame = {
     mode,
@@ -324,6 +386,7 @@ function createGameState(params: {
     round: 0,
     players,
     knowledge,
+    boxKnowledge,
     earlyBid: { used: false, by: null, round: 0, fee: 0, extraClue: null },
     personal: { offers: [], boughtOfferId: null },
     shared: null,
@@ -354,7 +417,7 @@ function createGameState(params: {
     'system',
     `本局对手：${lineup.map((id) => `${PERSONAS[id].typeLabel}·${PERSONAS[id].name}`).join('、')}；对局种子 #${fmtSeed(seed)}`,
   );
-  return { game, phase: 'MATCH' };
+  return { game: refreshEstRange(game, HUMAN_ID, true), phase: 'MATCH' };
 }
 
 /** 进入某回合的「个人线索选购」：AI 先买，再为玩家抽取 3 条候选 */
@@ -370,6 +433,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
       g.venue,
       deriveRng(g.seed, 'ai-offers', round, p.id),
       3,
+      { boxKnowledge: g.boxKnowledge?.[p.id] },
     );
     if (candidates.length === 0) continue;
     const obs = buildAiObservation({
@@ -379,6 +443,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
       itemCount: g.box.items.length,
       players: g.players,
       ownKnowledge: g.knowledge[p.id] ?? {},
+      ownBoxKnowledge: g.boxKnowledge?.[p.id],
       earlyBid: g.earlyBid,
       clueAuction: null,
       finalAuction: null,
@@ -402,11 +467,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
           : x,
       ),
     );
-    g = {
-      ...g,
-      knowledge: { ...g.knowledge, [p.id]: applyFactToKnowledge(g.box, g.knowledge[p.id] ?? {}, fact.id) },
-      pool: removeFactsFromPool(g.pool, [fact.id]),
-    };
+    g = applyLearning(g, p.id, fact.id);
     g = pushLog(
       g,
       'clue',
@@ -418,29 +479,28 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
   // 2) 为玩家抽取个人线索候选
   const human = g.players.find((p) => p.isHuman);
   const offers: ClueOffer[] = human
-    ? drawPersonalOffers(g.pool, g.knowledge[human.id] ?? {}, g.venue, deriveRng(g.seed, 'human-offers', round), 3)
+    ? drawPersonalOffers(g.pool, g.knowledge[human.id] ?? {}, g.venue, deriveRng(g.seed, 'human-offers', round), 3, {
+        boxKnowledge: g.boxKnowledge?.[human.id],
+      })
     : [];
   g = { ...g, round, personal: { offers, boughtOfferId: null }, shared: null, clueAuction: null };
   g = pushLog(g, 'system', `—— 第 ${round} 回合 · 个人线索选购（每人限购 1 条，内容仅购买者可见）——`, round);
-  return { game: g, phase: 'CLUE_PERSONAL' };
+  return { game: refreshEstRange(g, HUMAN_ID), phase: 'CLUE_PERSONAL' };
 }
 
 /** 进入「共享线索公示」：抽 1 条线索免费公示给全场 */
 function enterSharedPhase(input: PersistedGame): BuiltGame {
   let g = input;
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
-  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'shared', g.round));
+  const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'shared', g.round), g.players.map((p) => g.boxKnowledge?.[p.id]));
   g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 共享线索公示（全场可见，免费）——`);
   if (fact) {
     const text = clueTextForFact(g.box, fact);
-    const knowledge: Record<PlayerId, Knowledge> = { ...g.knowledge };
     for (const p of g.players) {
-      knowledge[p.id] = applyFactToKnowledge(g.box, knowledge[p.id] ?? {}, fact.id);
+      g = applyLearning(g, p.id, fact.id);
     }
     g = {
       ...g,
-      knowledge,
-      pool: removeFactsFromPool(g.pool, [fact.id]),
       shared: { factId: fact.id, kind: fact.kind, text },
     };
     g = pushLog(
@@ -452,7 +512,7 @@ function enterSharedPhase(input: PersistedGame): BuiltGame {
     g = { ...g, shared: null };
     g = pushLog(g, 'system', '线索池已空，本回合没有共享线索可公示');
   }
-  return { game: g, phase: 'CLUE_SHARED' };
+  return { game: refreshEstRange(g, HUMAN_ID), phase: 'CLUE_SHARED' };
 }
 
 /** 执行一次提前竞拍（发起者已通过校验）：扣费、锁定、发 1 条私人线索 */
@@ -472,18 +532,14 @@ function executeEarlyBid(input: PersistedGame, playerId: PlayerId): BuiltGame {
 
   // 附赠 1 条私人线索：优先给发起者尚未掌握的事实
   const known = g.knowledge[playerId] ?? {};
-  const unknown = g.pool.filter((f) => !knowsFact(known, f));
+  const unknown = g.pool.filter((f) => !knowsFact(known, f, g.boxKnowledge?.[playerId]));
   const poolForPick = unknown.length > 0 ? unknown : g.pool;
   let extraClue: EarlyBidState['extraClue'] = null;
   if (poolForPick.length > 0) {
     const fact = deriveRng(g.seed, 'early-extra', g.round, playerId).pick(poolForPick);
     const text = clueTextForFact(g.box, fact);
     extraClue = { factId: fact.id, kind: fact.kind, text };
-    g = {
-      ...g,
-      knowledge: { ...g.knowledge, [playerId]: applyFactToKnowledge(g.box, known, fact.id) },
-      pool: removeFactsFromPool(g.pool, [fact.id]),
-    };
+    g = applyLearning(g, playerId, fact.id);
   }
 
   g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
@@ -497,14 +553,14 @@ function executeEarlyBid(input: PersistedGame, playerId: PlayerId): BuiltGame {
     `⚡ ${label} 发起提前竞拍！支付 ${fmtMoney(fee)}，${extraText}；本局提前竞拍已锁定，其他人无法再发起`,
   );
   g = pushLog(g, 'system', '提前竞拍生效：当前共享线索阶段收尾后，全场立即进入最终拍卖，不再进行后续线索回合与珍贵线索拍卖');
-  return { game: g, phase: 'EARLY_BID' };
+  return { game: refreshEstRange(g, HUMAN_ID), phase: 'EARLY_BID' };
 }
 
 /** 进入某回合的「珍贵线索拍卖」：抽 3 条线索，AI 依次开场出价，随后等待玩家操作 */
 function enterClueAuctionPhase(input: PersistedGame): BuiltGame {
   let g = input;
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
-  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'lots', g.round), 3);
+  const offers = drawPreciousLots(g.pool, knowers, g.venue, deriveRng(g.seed, 'lots', g.round), 3, g.players.map((p) => g.boxKnowledge?.[p.id]));
   let auction: ClueAuctionState = {
     lots: offers.map((o) => ({ ...o, currentBid: 0, leaderId: null })),
     standing: Object.fromEntries(orderOf(g).map((id) => [id, null])) as Record<PlayerId, StandingBid | null>,
@@ -534,6 +590,7 @@ function enterClueAuctionPhase(input: PersistedGame): BuiltGame {
       itemCount: g.box.items.length,
       players: g.players,
       ownKnowledge: g.knowledge[p.id] ?? {},
+      ownBoxKnowledge: g.boxKnowledge?.[p.id],
       earlyBid: g.earlyBid,
       clueAuction: auction,
       finalAuction: null,
@@ -556,7 +613,7 @@ function enterClueAuctionPhase(input: PersistedGame): BuiltGame {
 
 /** 线索拍卖收尾后：未到 4 回合则进入下一回合个人选购，否则进入最终拍卖 */
 function advanceAfterClueAuction(input: PersistedGame): BuiltGame {
-  const g: PersistedGame = { ...input, clueAuction: null };
+  const g: PersistedGame = refreshEstRange({ ...input, clueAuction: null }, HUMAN_ID);
   if (g.round < MAX_ROUNDS) return enterPersonalPhase(g, g.round + 1);
   return startFinalAuctionPhase(g, false);
 }
@@ -648,6 +705,7 @@ function buildInitialState(): GameStoreState {
     pendingUnlocks: [],
     modal: null,
     clueTimerPausedLeft: null,
+    turnTimerPausedLeft: null,
     onlineActive: false,
     onlineMeta: null,
     onlineClockOffset: 0,
@@ -673,7 +731,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (status === 'corrupt') {
       get().toast('存档损坏，已安全重置为全新赛季', 'info');
     } else if (status === 'recovered') {
-      get().toast('存档版本或字段异常，已为你安全恢复（保留可用部分）', 'info');
+      get().toast('规则版本已升级，已为你开启新赛季（保留成就、最高纪录、签到与设置）', 'info');
     }
   },
 
@@ -689,9 +747,15 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       today: dateKey(new Date(now)),
       phase: nextPhase,
       season: src.season,
-      game: nextGame && nextGame.phaseDeadline == null && cluePhaseDurationMs(nextPhase) !== null
-        ? { ...nextGame, phaseDeadline: now + cluePhaseDurationMs(nextPhase)! }
-        : nextGame,
+      game: nextGame
+        ? refreshEstRange(
+            nextGame.phaseDeadline == null && cluePhaseDurationMs(nextPhase) !== null
+              ? { ...nextGame, phaseDeadline: now + cluePhaseDurationMs(nextPhase)! }
+              : nextGame,
+            nextGame.selfId ?? HUMAN_ID,
+            true,
+          )
+        : null,
       daily: src.daily,
       achievements: src.achievements,
       best: src.best,
@@ -699,6 +763,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       checkin: src.checkin,
       pendingUnlocks: [],
       modal: null,
+      clueTimerPausedLeft: null,
+      turnTimerPausedLeft: null,
       toasts: [],
       toastSeq: 0,
     });
@@ -706,12 +772,19 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   openModal(kind) {
     const s = get();
-    if (!s.onlineActive && !s.challengeActive && s.game?.phaseDeadline != null && s.clueTimerPausedLeft === null) {
-      set({
-        modal: kind,
-        clueTimerPausedLeft: Math.max(0, s.game.phaseDeadline - Date.now()),
-        game: { ...s.game, phaseDeadline: null },
-      });
+    const now = Date.now();
+    if (!s.onlineActive && !s.challengeActive && s.game) {
+      let g = s.game;
+      const nextPatch: Partial<Pick<GameStoreState, 'clueTimerPausedLeft' | 'turnTimerPausedLeft'>> = {};
+      if (g.phaseDeadline != null && s.clueTimerPausedLeft === null) {
+        nextPatch.clueTimerPausedLeft = Math.max(0, g.phaseDeadline - now);
+        g = { ...g, phaseDeadline: null };
+      }
+      if (s.phase === 'FINAL_AUCTION' && g.turnDeadline !== null && s.turnTimerPausedLeft === null) {
+        nextPatch.turnTimerPausedLeft = Math.max(0, g.turnDeadline - now);
+        g = { ...g, turnDeadline: null };
+      }
+      set({ modal: kind, game: g, ...nextPatch });
     } else {
       set({ modal: kind });
     }
@@ -720,19 +793,43 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   closeModal() {
     const s = get();
-    if (s.clueTimerPausedLeft !== null && s.game) {
+    if (s.game && (s.clueTimerPausedLeft !== null || s.turnTimerPausedLeft !== null)) {
+      const now = Date.now();
       set({
         modal: null,
-        game: { ...s.game, phaseDeadline: Date.now() + s.clueTimerPausedLeft },
+        game: {
+          ...s.game,
+          phaseDeadline: s.clueTimerPausedLeft !== null ? now + s.clueTimerPausedLeft : s.game.phaseDeadline ?? null,
+          turnDeadline: s.turnTimerPausedLeft !== null ? now + s.turnTimerPausedLeft : s.game.turnDeadline ?? null,
+        },
         clueTimerPausedLeft: null,
+        turnTimerPausedLeft: null,
       });
     } else {
-      set({ modal: null, clueTimerPausedLeft: null });
+      set({ modal: null, clueTimerPausedLeft: null, turnTimerPausedLeft: null });
     }
   },
 
   applyOnlineSnapshot({ game, phase, meta }) {
-    set({ onlineActive: true, onlineMeta: meta, game, phase, onlineClockOffset: meta.serverNow - Date.now() });
+    const s = get();
+    if (!game) {
+      set({ onlineActive: true, onlineMeta: meta, game: null, phase, onlineClockOffset: meta.serverNow - Date.now() });
+      return;
+    }
+    const selfId = game.selfId ?? HUMAN_ID;
+    if (s.onlineActive && s.game && s.game.startedAt === game.startedAt && s.phase === 'CLUE_AUCTION' && phase !== 'CLUE_AUCTION') {
+      // 离开珍贵线索阶段时，向本人提示本轮新入账的私线索结果（正文只走本地私有知识对比，不经公共日志）
+      const gains = summarizeKnowledgeGain(s.game?.knowledge[selfId] ?? {}, s.game?.boxKnowledge?.[selfId] ?? {}, game.knowledge[selfId] ?? {}, game.boxKnowledge?.[selfId] ?? {});
+      if (gains.length > 0) {
+        const brief = gains.slice(0, 2).join('；');
+        s.toast(`新线索已入账（点「线索」查看详情）：${brief}${gains.length > 2 ? ` 等 ${gains.length} 项` : ''}`, 'gold');
+      }
+    }
+    const sameMatch = s.onlineActive && s.game?.startedAt === game.startedAt && s.game?.gameNumber === game.gameNumber;
+    const myK = game.knowledge[selfId] ?? {};
+    const myBK = game.boxKnowledge?.[selfId];
+    const estRange = estimateRange(game.venue, game.box.items.length, myK, myBK, sameMatch ? s.game?.estRange : undefined);
+    set({ onlineActive: true, onlineMeta: meta, game: { ...game, estRange }, phase, onlineClockOffset: meta.serverNow - Date.now() });
   },
 
   toast(text, tone = 'info') {
@@ -881,21 +978,13 @@ export const useGameStore = create<GameStore>()((set, get) => ({
           : x,
       ),
     );
-    g = {
-      ...g,
-      knowledge: {
-        ...g.knowledge,
-        [human.id]: applyFactToKnowledge(g.box, g.knowledge[human.id] ?? {}, fact.id),
-      },
-      pool: removeFactsFromPool(g.pool, [fact.id]),
-      personal: { ...g.personal, boughtOfferId: offer.id },
-    };
+    g = { ...applyLearning(g, human.id, fact.id), personal: { ...g.personal, boughtOfferId: offer.id } };
     g = pushLog(
       g,
       'clue',
       `你 购入${logClueOfferLine(offer)}线索（花费 ${fmtMoney(offer.price)}）：${clueTextForFact(g.box, fact)}`,
     );
-    set({ game: g });
+    set({ game: refreshEstRange(g, HUMAN_ID) });
     playSound('clueFlip');
   },
 
@@ -965,6 +1054,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
           itemCount: g.box.items.length,
           players: g.players,
           ownKnowledge: g.knowledge[p.id] ?? {},
+          ownBoxKnowledge: g.boxKnowledge?.[p.id],
           earlyBid: g.earlyBid,
           clueAuction: null,
           finalAuction: null,
@@ -1139,14 +1229,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
             : x,
         ),
       );
-      g = {
-        ...g,
-        knowledge: {
-          ...g.knowledge,
-          [winner.id]: applyFactToKnowledge(g.box, g.knowledge[winner.id] ?? {}, fact.id),
-        },
-        pool: removeFactsFromPool(g.pool, [fact.id]),
-      };
+      g = applyLearning(g, winner.id, fact.id);
       sold.add(fact.id);
       const content = winner.isHuman ? `：${clueTextForFact(g.box, fact)}` : '（内容保密）';
       g = pushLog(
@@ -1311,6 +1394,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       itemCount: g.box.items.length,
       players: g.players,
       ownKnowledge: g.knowledge[actor] ?? {},
+      ownBoxKnowledge: g.boxKnowledge?.[actor],
       earlyBid: g.earlyBid,
       clueAuction: null,
       finalAuction: fa,

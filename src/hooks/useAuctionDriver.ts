@@ -25,12 +25,7 @@ export function useAuctionDriver(): void {
   const humanExited = Boolean(fa && hasPassedOut(fa, HUMAN_ID));
   const stepCount = game?.stepCount ?? 0;
 
-  // 弹窗打开时冻结最终拍卖倒计时（关闭后重给满窗口）；线索阶段倒计时由 store 在 openModal/closeModal 内按剩余时间暂停恢复
-  useEffect(() => {
-    if (!onlineActive && modal !== null) {
-      useGameStore.getState().clearHumanTimer();
-    }
-  }, [modal, onlineActive]);
+  // 弹窗打开时线索与最终拍卖倒计时均由 store 在 openModal/closeModal 内按剩余时间冻结恢复
 
   // 线索三阶段倒计时：每 250ms 检查一次是否到点自动推进
   const clueDeadline = !onlineActive && phase !== 'FINAL_AUCTION' ? (game?.phaseDeadline ?? null) : null;

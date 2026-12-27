@@ -8,6 +8,7 @@ import { ClueEmblemTile, CoinIcon } from './IndustrialBits';
 /** 阶段三：珍贵线索拍卖（官方规则：公开品级与类型、每人最多领先 1 条、领先不可切换、倒计时结束或全部锁定后成交） */
 export function ClueAuctionPanel() {
   const onlineActive = useGameStore((s) => s.onlineActive);
+  const challengeActive = useGameStore((s) => s.challengeActive);
   const openModal = useGameStore((s) => s.openModal);
   const game = useGameStore((s) => s.game);
   const humanClueBid = useGameStore((s) => s.humanClueBid);
@@ -98,9 +99,9 @@ export function ClueAuctionPanel() {
         品级与类型全场公开 · 正文仅拍得者可见 · 被超价后可立即重新选择标的
       </div>
       <div className="ic-bottom-single">
-        {onlineActive ? (
+        {onlineActive || challengeActive ? (
           <button type="button" className="ic-pill-btn" onClick={() => openModal('clues')}>
-            查看我的线索记录 ({Object.keys(game.knowledge[myId] ?? {}).length})
+            查看我的线索记录（已学 {Object.keys(game.knowledge[myId] ?? {}).length} 件）
           </button>
         ) : (
           <button type="button" className="ic-pill-btn lime" onClick={() => endClueAuction()} title="不等倒计时结束，立即按当前最高报价结算这 3 条线索">

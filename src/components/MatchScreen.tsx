@@ -47,10 +47,11 @@ export function MatchScreen() {
         {game.players.map((p, i) => {
           const persona = p.persona;
           const def = p.isHuman ? null : PERSONAS[persona as PersonaId];
+          const isMe = p.id === (game.selfId ?? 'you');
           return (
             <motion.article
               key={p.id}
-              className={`match-card${p.isHuman ? ' is-you' : ''}`}
+              className={`match-card${isMe ? ' is-you' : ''}`}
               initial={{ opacity: 0, y: 24, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ delay: reduceDelay(i), duration: 0.25, ease: 'easeOut' }}
@@ -75,7 +76,7 @@ export function MatchScreen() {
                 <p className="match-desc">
                   {def
                     ? def.desc
-                    : '你只看到自己的线索。AI 对手各自依据自己的线索、共享线索与公开估值区间行动，不会读取你的私有线索或盲盒真值。'}
+                    : '你只看到自己的私有线索。AI 对手只依据自身已学线索与公开估值行动，不会读取你的私有线索或盲盒真值。'}
                 </p>
               ) : null}
               <dl className="match-nums">
@@ -99,7 +100,9 @@ export function MatchScreen() {
               ) : null}
               {p.isHuman && !compact ? (
                 <p className="match-favorite">
-                  入场后可用硬币 = 初始 300 万 + 赛季累计（低于 150 万补足至 150 万）− 本场入场费；买线索、发起提前竞拍与最终成交价都从可用硬币中实时扣付。AI 对手享有场次保底资金，与你处在同一资金水平。
+                  {game.mode === 'online'
+                    ? '本局使用联机独立钱包（按场次核定本金），不影响你的单机赛季累计与签到奖励。'
+                    : '入场费与线索费、抢拍费实时从可用硬币扣除，成交价在获拍结算时支付；AI 对手享有场次保底资金。'}
                 </p>
               ) : null}
             </motion.article>
@@ -111,7 +114,7 @@ export function MatchScreen() {
         <p className="match-note">
           {compact
             ? '藏品与真实价值全部隐藏；最多 4 回合线索收集后进入最终拍卖。'
-            : `盲盒内的全部藏品目前只显示为未揭晓的格子：品类、品质、轮廓、占格与真实价值都是隐藏的。接下来你将经历最多 ${MAX_ROUNDS} 回合线索收集——个人线索选购、共享线索公示与珍贵线索拍卖。`}
+            : `盲盒内共 ${game.box.items.length} 件藏品，编号牌先在箱下停靠栏展示；随着轮廓、品质、品类、均价等线索获取逐步在网格中定位与揭晓。接下来你将经历最多 ${MAX_ROUNDS} 回合线索收集——个人线索选购、共享线索公示与珍贵线索拍卖。`}
         </p>
         <button type="button" className="btn btn-primary btn-lg" onClick={() => startCluesFromMatch()}>
           开始鉴宝 →

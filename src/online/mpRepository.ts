@@ -11,7 +11,7 @@ export interface MpRepository {
   /* 公共匹配队列（原子方法由底层锁/RPC 保证） */
   queueUpsert(entry: MpQueueEntry): Promise<void>;
   queueGet(uid: string): Promise<MpQueueEntry | null>;
-  queueCancel(uid: string): Promise<void>;
+  queueCancel(uid: string, includeMatched?: boolean): Promise<void>;
   queueCount(venue: MpQueueEntry['venue']): Promise<number>;
   queueClaimGroup(
     venue: MpQueueEntry['venue'],

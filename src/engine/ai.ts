@@ -36,7 +36,7 @@ export function knowsFavorite(obs: AiObservation): boolean {
 
 /** AI 的估值：区间来自自身线索，期望价值按区间中值；收藏家对已知心仪品类 +20% */
 export function aiEstimate(obs: AiObservation): { range: MoneyRange; value: Money } {
-  const range = estimateRange(obs.venue, obs.itemCount, obs.knowledge);
+  const range = estimateRange(obs.venue, obs.itemCount, obs.knowledge, obs.ownBoxKnowledge);
   const p = AI_PARAMS[obs.persona];
   const value = valuationMid(
     obs.venue,
@@ -201,7 +201,7 @@ export function decideEarlyBid(obs: AiObservation, rng: Rng): boolean {
   }
 }
 
-const CLUE_KIND_WEIGHT: Record<ClueKind, number> = { identity: 1.3, quality: 1.05, footprint: 1.0, category: 0.8 };
+const CLUE_KIND_WEIGHT: Record<ClueKind, number> = { identity: 1.3, itemValue: 1.35, avgCell: 1.4, quality: 1.05, footprint: 1.0, totalCells: 0.95, category: 0.8 };
 
 /**
  * AI 对某条珍贵线索的最高心理价位（以场次线索步长为单位的取整）。
@@ -245,14 +245,15 @@ export function decideClueMarketAction(obs: AiObservation, rng: Rng): { lotId: s
     score:
       CLUE_GRADE_ORDER[l.grade] * 10 +
       CLUE_KIND_WEIGHT[l.kind] * 4 +
-      (l.leaderId === obs.humanId ? 1.5 : 0) -
+      ((l.leaderIsHuman ?? l.leaderId === obs.humanId) ? 1.5 : 0) -
       l.minBid / (venue.clueStep * 4),
   }));
   scored.sort((a, b) => b.score - a.score);
   const pick = scored[0]!.l;
 
   let prob = 0.62;
-  if (pick.leaderId === obs.humanId) prob = 0.7 + 0.2 * clamp01(obs.hostility);
+  const pickLeaderIsHuman = pick.leaderIsHuman ?? pick.leaderId === obs.humanId;
+  if (pickLeaderIsHuman) prob = 0.7 + 0.2 * clamp01(obs.hostility);
   if (pick.leaderId === null) prob *= 0.85;
   if (obs.persona === 'conservative') prob *= 0.7;
   if (obs.persona === 'kafka' && obs.round <= 2) prob = Math.min(1, prob * 1.25);

@@ -33,6 +33,8 @@ export function ValItemsList() {
                 {k?.quality ? <span className={`attr-chip q-${k.quality}`}>品质 {k.quality}</span> : null}
                 {k?.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
                 {k?.cells ? <span className="attr-chip">轮廓 {k.w ?? ''}×{k.h ?? ''}</span> : null}
+                {!k?.cells && k?.size !== undefined ? <span className="attr-chip">占格 {k.size} 格</span> : null}
+                {k?.exactPrice !== undefined ? <span className="attr-chip q-S">{fmtMoney(k.exactPrice)}</span> : null}
                 {k?.catalogId !== undefined ? <span className="attr-chip q-Z">身份已知</span> : null}
                 {!revealAll && !k?.cells ? <span className="attr-chip is-weak">位置未定位</span> : null}
                 {attrs === 1 ? <span className="attr-chip is-weak">再集 1 项出估价</span> : null}

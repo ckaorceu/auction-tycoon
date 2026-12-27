@@ -91,6 +91,10 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
             grade: o.grade,
             price: o.price,
             soldOut: false, // 服务端已在他人购买时自动换新补满，不会留下「被买走」灰卡
+            // 官方公开信息：线索名（类型）与 PreviewDesc（带 ? 模板）与星级；绝不含 targetIds / factId
+            title: o.title,
+            preview: o.preview,
+            stars: o.stars,
           })),
           boughtOfferId: entry.boughtOfferId,
         }

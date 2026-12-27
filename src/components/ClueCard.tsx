@@ -8,10 +8,39 @@ export function GradeChip({ grade, small = false }: { grade: ClueGrade; small?: 
   return <span className={`grade-chip grade-${grade}${small ? ' is-sm' : ''}`}>{CLUE_GRADE_LABEL[grade]}</span>;
 }
 
-/** 线索类型徽记：类 / 质 / 廓 / 全 */
+const KIND_GLYPH: Record<ClueKind, string> = {
+  category: '类',
+  quality: '质',
+  footprint: '廓',
+  identity: '全',
+  itemValue: '值',
+  totalCells: '格',
+  avgCell: '均',
+  batchFootprint: '批',
+  batchQuality: '群',
+  comboScan: '合',
+  qualityFootprint: '鉴',
+  categoryFootprint: '专',
+  categoryQuality: '探',
+  topQualityInfo: '顶',
+  maxSizeInfo: '巨',
+  topValueInfo: '首',
+  rareCategory: '稀',
+  maxQuality: '峰',
+  qualityCells: '尺',
+  qualityCount: '数',
+  categoryCount: '件',
+  qualityTotal: '账',
+  categoryTotal: '总',
+  qualityAvg: '平',
+  categoryAvg: '价',
+  sizeAvgPrice: '定',
+  avgItemPrice: '仓',
+};
+
+/** 线索类型徽记 */
 export function KindGlyph({ kind }: { kind: ClueKind }) {
-  const glyph = kind === 'identity' ? '全' : kind === 'quality' ? '质' : kind === 'footprint' ? '廓' : kind === 'itemValue' ? '值' : kind === 'totalCells' ? '格' : kind === 'avgCell' ? '均' : '类';
-  return <span className={`kind-glyph kind-${kind}`}>{glyph}</span>;
+  return <span className={`kind-glyph kind-${kind}`}>{KIND_GLYPH[kind] ?? '类'}</span>;
 }
 
 interface ClueCardProps {
@@ -24,6 +53,9 @@ interface ClueCardProps {
   className?: string;
   highlight?: boolean;
   dimmed?: boolean;
+  /** 官方线索名与星级（可选） */
+  title?: string;
+  stars?: number;
   /** 翻牌区域下方的附加内容（报价、状态等） */
   children?: ReactNode;
   footer?: ReactNode;
@@ -39,6 +71,8 @@ export function ClueCard({
   className = '',
   highlight = false,
   dimmed = false,
+  title,
+  stars,
   children,
   footer,
 }: ClueCardProps) {
@@ -56,9 +90,10 @@ export function ClueCard({
         >
           <div className="clue-face clue-front">
             <div className="clue-top">
-              <span className="clue-kind">{CLUE_KIND_LABEL[kind]}</span>
+              <span className="clue-kind">{title ?? CLUE_KIND_LABEL[kind]}</span>
               <GradeChip grade={grade} />
             </div>
+            {stars ? <div className="clue-stars">{'★'.repeat(stars)}</div> : null}
             <div className="clue-text">{text ?? '—'}</div>
           </div>
           <div className="clue-face clue-back">

@@ -46,16 +46,56 @@ export const CLUE_KIND_COLOR: Record<ClueKind, string> = {
   itemValue: '#ffd45c',
   totalCells: '#8be0c9',
   avgCell: '#ff9f6e',
+  batchFootprint: '#6fd38c',
+  batchQuality: '#8cc7f7',
+  comboScan: '#e5a6ff',
+  qualityFootprint: '#ffb500',
+  categoryFootprint: '#c98bff',
+  categoryQuality: '#b79cff',
+  topQualityInfo: '#ff6f61',
+  maxSizeInfo: '#7ce3c3',
+  topValueInfo: '#ffcf5c',
+  rareCategory: '#f49ac1',
+  maxQuality: '#ff8a75',
+  qualityCells: '#7dd8b5',
+  qualityCount: '#9ad0ff',
+  categoryCount: '#b8d89a',
+  qualityTotal: '#ffc857',
+  categoryTotal: '#f0a868',
+  qualityAvg: '#ffbe86',
+  categoryAvg: '#d8a1ff',
+  sizeAvgPrice: '#f6b26b',
+  avgItemPrice: '#ffd27d',
 };
 
 const KIND_DESC: Record<ClueKind, string> = {
-  identity: '1 件藏品完整名称与真值',
+  identity: '1 件藏品的完整信息（名称/品质/类型/位置/价值）',
   itemValue: '1 件高价藏品的精确价值',
   quality: '1 件藏品的品质等级',
-  category: '1 件藏品所属品类',
-  footprint: '1 件藏品位置与宽×高轮廓',
-  totalCells: '全盒藏品合计占格数',
-  avgCell: '全盒每格平均价值（配占格线索可精算总价）',
+  category: '1 件藏品的类型（品类）',
+  footprint: '1 件藏品的位置与宽×高轮廓',
+  totalCells: '全仓测绘：所有藏品总占格数',
+  avgCell: '全仓格价：所有藏品占格每格均价',
+  batchFootprint: '一次显示多件藏品的轮廓位置',
+  batchQuality: '一次显示多件藏品的品质等级',
+  comboScan: '组合揭示品质 / 轮廓 / 类型中的多项',
+  qualityFootprint: '显示某一品质全部藏品的轮廓',
+  categoryFootprint: '显示某一品类全部藏品的轮廓',
+  categoryQuality: '显示某一品类全部藏品的品质',
+  topQualityInfo: '最高品质藏品的轮廓 / 占格 / 价值 / 完整信息',
+  maxSizeInfo: '占格最多藏品的轮廓 / 品质 / 价值',
+  topValueInfo: '价值最高藏品的轮廓或完整信息',
+  rareCategory: '数量最少的品类中全部藏品的完整信息',
+  maxQuality: '顶阶探测：本场藏品最高品质是什么',
+  qualityCells: '某品质（颜色）藏品的总占格数',
+  qualityCount: '某品质（颜色）藏品的总件数（可能为 0）',
+  categoryCount: '某品类藏品的总数量',
+  qualityTotal: '某品质（颜色）藏品的总价值',
+  categoryTotal: '某品类藏品的总价值',
+  qualityAvg: '某品质（颜色）藏品的平均单件价值',
+  categoryAvg: '某品类藏品的平均单件价值',
+  sizeAvgPrice: '恰好占 N 格藏品的平均单件价值',
+  avgItemPrice: '全仓均价：所有藏品的平均单件价值',
 };
 
 export function clueKindDesc(kind: ClueKind): string {
@@ -80,19 +120,19 @@ export function ClueEmblemTile({ kind, grade, hint }: { kind: ClueKind; grade: C
             <path d="M12 2.5 21 12l-9 9.5L3 12z" />
             <path d="M12 7.5 16.5 12 12 16.5 7.5 12z" fill="currentColor" />
           </svg>
-        ) : kind === 'itemValue' || kind === 'avgCell' ? (
+        ) : kind === 'itemValue' || kind === 'avgCell' || kind === 'qualityTotal' || kind === 'categoryTotal' || kind === 'qualityAvg' || kind === 'categoryAvg' || kind === 'sizeAvgPrice' || kind === 'avgItemPrice' ? (
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <circle cx="12" cy="12" r="8.5" />
-            <text x="12" y="16" textAnchor="middle" fontSize="11" fontWeight="900" fill="currentColor" stroke="none">{kind === 'avgCell' ? '均' : '¥'}</text>
+            <text x="12" y="16" textAnchor="middle" fontSize="11" fontWeight="900" fill="currentColor" stroke="none">{kind === 'avgCell' || kind === 'sizeAvgPrice' ? '均' : '¥'}</text>
           </svg>
-        ) : kind === 'totalCells' ? (
+        ) : kind === 'totalCells' || kind === 'qualityCells' || kind === 'qualityCount' || kind === 'categoryCount' ? (
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
             <rect x="3.5" y="3.5" width="7" height="7" />
             <rect x="13.5" y="3.5" width="7" height="7" />
             <rect x="3.5" y="13.5" width="7" height="7" />
             <rect x="13.5" y="13.5" width="7" height="7" />
           </svg>
-        ) : kind === 'footprint' ? (
+        ) : kind === 'footprint' || kind === 'batchFootprint' || kind === 'qualityFootprint' || kind === 'categoryFootprint' ? (
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
             <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
           </svg>

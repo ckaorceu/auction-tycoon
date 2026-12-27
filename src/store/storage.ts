@@ -10,6 +10,7 @@ import type {
   DailyState,
   GameResultSummary,
   BoxKnowledge,
+  GroupStatKnowledge,
   Knowledge,
   LogEntry,
   Phase,
@@ -355,6 +356,34 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
       const entry: BoxKnowledge = {};
       if (typeof bk.totalCells === 'number' && Number.isFinite(bk.totalCells)) entry.totalCells = bk.totalCells;
       if (typeof bk.avgCellPrice === 'number' && Number.isFinite(bk.avgCellPrice)) entry.avgCellPrice = bk.avgCellPrice;
+      if (typeof bk.avgItemPrice === 'number' && Number.isFinite(bk.avgItemPrice)) entry.avgItemPrice = bk.avgItemPrice;
+      if (typeof bk.maxQuality === 'string' && QUALITY_IDS.includes(bk.maxQuality as never)) entry.maxQuality = bk.maxQuality as BoxKnowledge['maxQuality'];
+      const cleanGroupStats = (rawStats: unknown): Record<string, GroupStatKnowledge> | undefined => {
+        if (!isObj(rawStats)) return undefined;
+        const out: Record<string, GroupStatKnowledge> = {};
+        for (const [k, v] of Object.entries(rawStats)) {
+          if (!isObj(v)) continue;
+          const g: GroupStatKnowledge = {};
+          for (const f of ['count', 'totalCells', 'totalValue', 'avgPrice'] as const) {
+            const val = v[f];
+            if (typeof val === 'number' && Number.isFinite(val)) g[f] = val;
+          }
+          if (Object.keys(g).length > 0) out[k] = g;
+        }
+        return Object.keys(out).length > 0 ? out : undefined;
+      };
+      const qs = cleanGroupStats(bk.qualityStats);
+      if (qs) entry.qualityStats = qs as BoxKnowledge['qualityStats'];
+      const cs = cleanGroupStats(bk.categoryStats);
+      if (cs) entry.categoryStats = cs as BoxKnowledge['categoryStats'];
+      if (isObj(bk.sizeAvgPrice)) {
+        const sa: Record<number, number> = {};
+        for (const [k, v] of Object.entries(bk.sizeAvgPrice)) {
+          const sz = Number(k);
+          if (Number.isInteger(sz) && sz > 0 && typeof v === 'number' && Number.isFinite(v)) sa[sz] = v;
+        }
+        if (Object.keys(sa).length > 0) entry.sizeAvgPrice = sa;
+      }
       boxKnowledgeRaw[pid] = entry;
     }
   }

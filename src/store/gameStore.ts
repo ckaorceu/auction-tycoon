@@ -70,6 +70,8 @@ import { estimateRange } from '../engine/valuation';
 import type {
   BlindBox,
   BoxKnowledge,
+  CategoryId,
+  QualityId,
   ClueAuctionLot,
   ClueAuctionState,
   ClueFact,
@@ -278,6 +280,41 @@ function summarizeKnowledgeGain(
   if (prevBK.avgCellPrice === undefined && nextBK.avgCellPrice !== undefined) {
     parts.push(`单格均价 ¥${nextBK.avgCellPrice.toLocaleString('zh-CN')}`);
   }
+  if (prevBK.avgItemPrice === undefined && nextBK.avgItemPrice !== undefined) {
+    parts.push(`全仓平均单价 ¥${nextBK.avgItemPrice.toLocaleString('zh-CN')}`);
+  }
+  if (prevBK.maxQuality === undefined && nextBK.maxQuality !== undefined) parts.push(`最高品质 ${nextBK.maxQuality} 级`);
+  if (nextBK.qualityStats) {
+    for (const [rawQ, st] of Object.entries(nextBK.qualityStats)) {
+      const q = rawQ as QualityId;
+      const ps = prevBK.qualityStats?.[q];
+      const newly: string[] = [];
+      if (ps?.count === undefined && st?.count !== undefined) newly.push(`${st.count}件`);
+      if (ps?.totalCells === undefined && st?.totalCells !== undefined) newly.push(`${st.totalCells}格`);
+      if (ps?.totalValue === undefined && st?.totalValue !== undefined) newly.push(`总账¥${Math.round(st.totalValue / 10_000)}万`);
+      if (ps?.avgPrice === undefined && st?.avgPrice !== undefined) newly.push(`均价¥${Math.round(st.avgPrice / 10_000)}万`);
+      if (newly.length > 0) parts.push(`${q}级${newly.join('/')}`);
+    }
+  }
+  if (nextBK.categoryStats) {
+    for (const [rawCat, st] of Object.entries(nextBK.categoryStats)) {
+      const cat = rawCat as CategoryId;
+      const ps = prevBK.categoryStats?.[cat];
+      const newly: string[] = [];
+      if (ps?.count === undefined && st?.count !== undefined) newly.push(`${st.count}件`);
+      if (ps?.totalValue === undefined && st?.totalValue !== undefined) newly.push(`总账¥${Math.round(st.totalValue / 10_000)}万`);
+      if (ps?.avgPrice === undefined && st?.avgPrice !== undefined) newly.push(`均价¥${Math.round(st.avgPrice / 10_000)}万`);
+      if (newly.length > 0) {
+        const name = CATEGORY_NAME[cat as keyof typeof CATEGORY_NAME] ?? cat;
+        parts.push(`${name}${newly.join('/')}`);
+      }
+    }
+  }
+  if (nextBK.sizeAvgPrice) {
+    for (const [sz, price] of Object.entries(nextBK.sizeAvgPrice)) {
+      if (prevBK.sizeAvgPrice?.[Number(sz)] === undefined && price !== undefined) parts.push(`${sz}格均价¥${Math.round(price / 10_000)}万`);
+    }
+  }
   for (const [rawId, nk] of Object.entries(nextK)) {
     const id = Number(rawId);
     const pk = prevK[id] ?? {};
@@ -289,6 +326,7 @@ function summarizeKnowledgeGain(
     if (pk.quality === undefined && nk.quality !== undefined) diff.push(`品质 ${QUALITY_NAME[nk.quality]}`);
     if (pk.category === undefined && nk.category !== undefined) diff.push(`品类「${CATEGORY_NAME[nk.category]}」`);
     if (!pk.cells && nk.cells && nk.cells.length > 0) diff.push(`位于${footprintRangeLabel(nk.cells)}`);
+    else if (pk.size === undefined && nk.size !== undefined) diff.push(`占格${nk.size}格`);
     if (pk.exactPrice === undefined && nk.exactPrice !== undefined) diff.push(`价值 ¥${nk.exactPrice.toLocaleString('zh-CN')}`);
     if (diff.length > 0) parts.push(`${id}号${diff.slice(0, 3).join('·')}`);
   }

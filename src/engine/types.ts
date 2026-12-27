@@ -9,8 +9,44 @@ export type VenueId = 'mass' | 'nouveau' | 'tycoon';
 export type CategoryId = 'tactical' | 'industrial' | 'collect' | 'daily' | 'jewel' | 'audio';
 /** 官方五档品质，从低到高：C < B < A < S < Z */
 export type QualityId = 'C' | 'B' | 'A' | 'S' | 'Z';
-/** 线索类型：品类 / 品质 / 轮廓位置 / 完整身份 / 单件精确价值 / 总占格数 / 单格均价 */
-export type ClueKind = 'category' | 'quality' | 'footprint' | 'identity' | 'itemValue' | 'totalCells' | 'avgCell';
+/**
+ * 线索类型（对齐绝区零 3.4「拍卖大亨」BidKing_Clue 官方线索族）：
+ * - 单品基础：品类 / 品质 / 轮廓位置 / 完整信息 / 精确价值 / 总占格 / 全仓格价
+ * - 批量与复合：批量轮廓 / 批量品质 / 复合属性（品质+轮廓、轮廓+类型等）
+ * - 条件筛选：品质鉴影 / 专类鉴影 / 品类探光 / 顶阶（最高品质）/ 巨物（最大占格）/ 头筹（最高价值）/ 稀类现身
+ * - 聚合账本：顶阶探测 / 品质测绘 / 品质清点 / 专类清点 / 品质总账 / 专类总账 / 品质均价 / 专类均价 / 定格估价 / 全仓均价
+ */
+export type ClueKind =
+  | 'category'
+  | 'quality'
+  | 'footprint'
+  | 'identity'
+  | 'itemValue'
+  | 'totalCells'
+  | 'avgCell'
+  | 'batchFootprint'
+  | 'batchQuality'
+  | 'comboScan'
+  | 'qualityFootprint'
+  | 'categoryFootprint'
+  | 'categoryQuality'
+  | 'topQualityInfo'
+  | 'maxSizeInfo'
+  | 'topValueInfo'
+  | 'rareCategory'
+  | 'maxQuality'
+  | 'qualityCells'
+  | 'qualityCount'
+  | 'categoryCount'
+  | 'qualityTotal'
+  | 'categoryTotal'
+  | 'qualityAvg'
+  | 'categoryAvg'
+  | 'sizeAvgPrice'
+  | 'avgItemPrice';
+
+/** 线索可揭示的藏品属性（itemSize = 仅占格数不定位；footprint = 位置与宽×高轮廓） */
+export type ClueAttr = 'category' | 'quality' | 'footprint' | 'identity' | 'itemValue' | 'itemSize';
 export type ClueGrade = 'common' | 'rare' | 'epic';
 export type PersonaId = 'nangong' | 'kafka' | 'conservative' | 'collector';
 /** 玩家 ID：真人固定为 'you'，三名 AI 使用其 PersonaId */
@@ -57,11 +93,28 @@ export interface BoxItem {
 }
 
 export interface ClueFact {
-  /** `${itemId}:${kind}` */
+  /** `${itemId}:${kind}`（带参数的批量/聚合事实允许追加 `:param` 后缀保证唯一） */
   id: string;
   kind: ClueKind;
   grade: ClueGrade;
+  /** 主目标藏品编号；纯盒级线索为 0 */
   itemId: number;
+  /** 批量/筛选/条件目标线索在生成时确定的目标藏品编号列表（仅服务端/单机池可见，永不下发给未购买者） */
+  targetIds?: number[];
+  /** 复合线索额外揭示的属性组合（缺省时按 kind 默认单属性） */
+  attrs?: ClueAttr[];
+  /** 品质参数（品质鉴影 / 品质测绘 / 品质清点 / 品质总账 / 品质均价等） */
+  paramQuality?: QualityId;
+  /** 品类参数（专类鉴影 / 品类探光 / 专类清点 / 专类总账 / 专类均价等） */
+  paramCategory?: CategoryId;
+  /** 精确占格参数（定格估价·一格/两格/四格/六格） */
+  paramSize?: number;
+  /** 官方线索名（如「全仓格价」「金色总账」「定格估价·两格」） */
+  title?: string;
+  /** 官方购买前预览文案（PreviewDesc，未知数值以 ? 表示） */
+  preview?: string;
+  /** 官方风格星级展示（3~6 星） */
+  stars?: number;
 }
 
 export interface BlindBox {
@@ -70,7 +123,7 @@ export interface BlindBox {
   items: BoxItem[];
   totalValue: Money;
   refRange: MoneyRange;
-  /** 盲盒内全部可被线索揭示的事实（3 × 藏品数） */
+  /** 盲盒内全部可被线索揭示的事实（基础单品事实 + 官方多目标/聚合/复合线索事实池） */
   facts: ClueFact[];
 }
 
@@ -92,12 +145,34 @@ export interface ItemKnowledge {
 /** 某玩家对盒内各藏品的已知信息（键为藏品编号） */
 export type Knowledge = Record<number, ItemKnowledge>;
 
-/** 盒级聚合线索的已知结果（均价 / 总占格数，按玩家隔离） */
+/** 一组藏品（同品质 / 同品类）的聚合统计知识 */
+export interface GroupStatKnowledge {
+  /** 件数 */
+  count?: number;
+  /** 总占格数 */
+  totalCells?: number;
+  /** 总价值（元） */
+  totalValue?: Money;
+  /** 平均单件价值（元，四舍五入到整数） */
+  avgPrice?: Money;
+}
+
+/** 盒级聚合线索的已知结果（均价 / 占格 / 件数 / 总账 / 最高品质等，按玩家严格隔离） */
 export interface BoxKnowledge {
   /** 全盒藏品合计占格数（0..42） */
   totalCells?: number;
-  /** 全盒每格平均价值（元，四舍五入到整数） */
+  /** 全盒占格每格的均价（元，四舍五入到整数） */
   avgCellPrice?: Money;
+  /** 全仓平均单件价值（元，四舍五入到整数） */
+  avgItemPrice?: Money;
+  /** 本场藏品的最高品质 */
+  maxQuality?: QualityId;
+  /** 按品质（C/B/A/S/Z）记录的聚合统计 */
+  qualityStats?: Partial<Record<QualityId, GroupStatKnowledge>>;
+  /** 按品类记录的聚合统计 */
+  categoryStats?: Partial<Record<CategoryId, GroupStatKnowledge>>;
+  /** 按精确占格数（1/2/4/6）记录的平均单件价值 */
+  sizeAvgPrice?: Record<number, Money>;
 }
 
 export interface ClueOffer {
@@ -110,6 +185,12 @@ export interface ClueOffer {
   price: Money;
   /** 联机可选：该候选已被其他玩家抢先买走（服务端投影标记） */
   soldOut?: boolean;
+  /** 官方线索名（公开可见，如「金色鉴影」「专类总账」） */
+  title?: string;
+  /** 官方购买前预览说明（公开可见，具体数值以 ? 表示，不含目标藏品编号） */
+  preview?: string;
+  /** 官方风格星级（公开可见） */
+  stars?: number;
 }
 
 export interface ClueAuctionLot extends ClueOffer {
@@ -392,7 +473,7 @@ export interface AiObservation {
   clueSpend: Money;
   /** 本局线索预算上限（按场次与性格给定的软预算，避免 AI 把资金都压在线索上） */
   clueBudget: Money;
-  /** 该 AI 自己已掌握的盒级聚合线索（均价 / 总占格数） */
+  /** 该 AI 自己已掌握的盒级聚合线索（均价 / 占格 / 总账 / 件数 / 最高品质等） */
   ownBoxKnowledge?: BoxKnowledge;
   humanId: PlayerId;
   personalOffers?: { id: string; kind: ClueKind; grade: ClueGrade; price: Money }[];

@@ -3,7 +3,7 @@ import { lotMinBid } from '../engine/clues';
 import { useCluePhaseClock } from '../hooks/useCluePhaseClock';
 import { useGameStore } from '../store/gameStore';
 import { fmtCompact, fmtMoney } from '../utils/format';
-import { ClueEmblemTile, CoinIcon } from './IndustrialBits';
+import { ClueEmblemTile, CoinIcon, clueKindDesc } from './IndustrialBits';
 
 /** 阶段三：珍贵线索拍卖（官方规则：公开品级与类型、每人最多领先 1 条、领先不可切换、倒计时结束或全部锁定后成交） */
 export function ClueAuctionPanel() {
@@ -68,8 +68,12 @@ export function ClueAuctionPanel() {
               <ClueEmblemTile kind={lot.kind} grade={lot.grade} hint="BID" />
               <div className="ic-offer-body">
                 <div className="ic-offer-q">
-                  {CLUE_GRADE_LABEL[lot.grade]} · <em>{CLUE_KIND_LABEL[lot.kind]}</em>
+                  {CLUE_GRADE_LABEL[lot.grade]} · <em>{lot.title ?? CLUE_KIND_LABEL[lot.kind]}</em>
+                  {lot.stars ? <span className="clue-stars">★{lot.stars}</span> : null}
                   <span className="ic-lot-cur">{leader ? `当前 ${fmtCompact(lot.currentBid)}` : '起拍未出价'}</span>
+                </div>
+                <div className="ic-offer-sub" title={lot.preview ?? clueKindDesc(lot.kind)}>
+                  {lot.preview ?? clueKindDesc(lot.kind)}
                 </div>
                 <div className="ic-offer-act">
                   <span className="ic-price-pill" title={`最低出价 ${fmtMoney(min)}`}>

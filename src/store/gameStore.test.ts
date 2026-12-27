@@ -140,9 +140,11 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(g1.pool.some((f) => f.id === offer.factId)).toBe(false);
     const learned = g1.knowledge[HUMAN_ID]![Number(offer.factId.split(':')[0])];
     const fact = g1.box.facts.find((f) => f.id === offer.factId)!;
-    expect(knowsFact(g1.knowledge[HUMAN_ID]!, fact)).toBe(true);
+    expect(knowsFact(g1.knowledge[HUMAN_ID]!, fact, g1.boxKnowledge?.[HUMAN_ID])).toBe(true);
     expect(learned).toBeDefined();
-    expect(knowsFact(g1.knowledge[HUMAN_ID]!, { itemId: fact.itemId, kind: offer.kind })).toBe(true);
+    if (!fact.targetIds || fact.targetIds.length <= 1) {
+      expect(knowsFact(g1.knowledge[HUMAN_ID]!, { itemId: fact.itemId, kind: offer.kind, paramQuality: fact.paramQuality, paramCategory: fact.paramCategory, paramSize: fact.paramSize }, g1.boxKnowledge?.[HUMAN_ID])).toBe(true);
+    }
 
     // 本回合再次购买会被拒绝（状态不变）
     s.buyPersonalClue(g0.personal.offers[1]!.id);
@@ -159,7 +161,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(g.shared).not.toBeNull();
     const shared = g.shared!;
     const fact = g.box.facts.find((f) => f.id === shared.factId)!;
-    for (const p of g.players) expect(knowsFact(g.knowledge[p.id]!, fact)).toBe(true);
+    for (const p of g.players) expect(knowsFact(g.knowledge[p.id]!, fact, g.boxKnowledge?.[p.id])).toBe(true);
     expect(g.pool.some((f) => f.id === shared.factId)).toBe(false);
     expect(shared.text.length).toBeGreaterThan(4);
     // 第 1 回合不能提前竞拍

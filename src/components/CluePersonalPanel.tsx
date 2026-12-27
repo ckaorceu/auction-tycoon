@@ -98,10 +98,14 @@ export function CluePersonalPanel() {
                       <em className="clue-bought-reveal">{boughtText}</em>
                     ) : (
                       <>
-                        <em>{CLUE_KIND_LABEL[offer.kind]}</em>：{clueKindDesc(offer.kind)}
+                        <em>{offer.title ?? CLUE_KIND_LABEL[offer.kind]}</em>
+                        {offer.stars ? <span className="clue-stars">★{offer.stars}</span> : null}
                       </>
                     )}
                   </div>
+                  {!isBought || !boughtText ? (
+                    <div className="ic-offer-sub" title={offer.preview ?? clueKindDesc(offer.kind)}>{offer.preview ?? clueKindDesc(offer.kind)}</div>
+                  ) : null}
                   <div className="ic-offer-act">
                     <span className="ic-price-pill" title={fmtMoney(offer.price)}>
                       <CoinIcon size={13} />
@@ -127,7 +131,7 @@ export function CluePersonalPanel() {
 
       <div className="ic-quota-line">
         {boughtId
-          ? '已购线索已写入估值，点「继续 »」进入公共线索（或等倒计时结束）'
+          ? '已购线索已写入估值，点「继续 »」进入公共线索'
           : onlineActive && onlineMeta
             ? `本轮已购 0 / 1 · 已继续 ${onlineMeta.readyCount}/${onlineMeta.humanCount}`
             : `本轮已购 0 / 1 · 已购买或公示的线索不再出现在候选中`}

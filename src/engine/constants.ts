@@ -90,13 +90,58 @@ export const QUALITY_VALUE: Record<QualityId, number> = {
 
 /* ------------------------------ 线索 ------------------------------ */
 
-/** 全部线索类型（后两格为盒级聚合线索，itemId=0） */
-export const CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint', 'identity', 'itemValue', 'totalCells', 'avgCell'];
+/** 官方品质颜色名（来自 3.4 BidKing_Clue 原文：绿色 C / 蓝色 B / 紫色 A / 金色 S / 红色 Z） */
+export const QUALITY_COLOR_NAME: Record<QualityId, string> = {
+  C: '绿色',
+  B: '蓝色',
+  A: '紫色',
+  S: '金色',
+  Z: '红色',
+};
+
+export const QUALITY_COLOR_HEX: Record<QualityId, string> = {
+  C: '#83bdac',
+  B: '#1eb2fe',
+  A: '#fd45ff',
+  S: '#ffb500',
+  Z: '#ff3333',
+};
+
+/** 全部线索类型（共 27 种，覆盖官方主要线索族；纯盒级聚合线索 itemId=0） */
+export const CLUE_KINDS: ClueKind[] = [
+  'category',
+  'quality',
+  'footprint',
+  'identity',
+  'itemValue',
+  'totalCells',
+  'avgCell',
+  'batchFootprint',
+  'batchQuality',
+  'comboScan',
+  'qualityFootprint',
+  'categoryFootprint',
+  'categoryQuality',
+  'topQualityInfo',
+  'maxSizeInfo',
+  'topValueInfo',
+  'rareCategory',
+  'maxQuality',
+  'qualityCells',
+  'qualityCount',
+  'categoryCount',
+  'qualityTotal',
+  'categoryTotal',
+  'qualityAvg',
+  'categoryAvg',
+  'sizeAvgPrice',
+  'avgItemPrice',
+];
 /** 每件藏品固定生成的 4 类基础线索；价值线索仅对盒内最高价前 3 的藏品生成 */
 export const BASE_ITEM_CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint', 'identity'];
 export const ITEM_VALUE_TOP_COUNT = 3;
 
-/** 线索品级：品类=寻常；品质/轮廓/价值/占格=稀有；完整身份/单格均价=珍稀 */
+/** 各线索类型的默认品级（具体事实可在 buildFacts 按目标品质/强度覆盖 fact.grade） */
 export const CLUE_GRADE_OF: Record<ClueKind, ClueGrade> = {
   category: 'common',
   quality: 'rare',
@@ -105,6 +150,26 @@ export const CLUE_GRADE_OF: Record<ClueKind, ClueGrade> = {
   itemValue: 'rare',
   totalCells: 'rare',
   avgCell: 'epic',
+  batchFootprint: 'rare',
+  batchQuality: 'common',
+  comboScan: 'rare',
+  qualityFootprint: 'rare',
+  categoryFootprint: 'common',
+  categoryQuality: 'rare',
+  topQualityInfo: 'rare',
+  maxSizeInfo: 'rare',
+  topValueInfo: 'rare',
+  rareCategory: 'epic',
+  maxQuality: 'common',
+  qualityCells: 'rare',
+  qualityCount: 'common',
+  categoryCount: 'common',
+  qualityTotal: 'rare',
+  categoryTotal: 'rare',
+  qualityAvg: 'rare',
+  categoryAvg: 'rare',
+  sizeAvgPrice: 'rare',
+  avgItemPrice: 'rare',
 };
 
 export const CLUE_KIND_LABEL: Record<ClueKind, string> = {
@@ -115,6 +180,26 @@ export const CLUE_KIND_LABEL: Record<ClueKind, string> = {
   itemValue: '价值线索',
   totalCells: '占格线索',
   avgCell: '均价线索',
+  batchFootprint: '批量轮廓',
+  batchQuality: '批量品质',
+  comboScan: '复合鉴别',
+  qualityFootprint: '品质鉴影',
+  categoryFootprint: '专类鉴影',
+  categoryQuality: '品类探光',
+  topQualityInfo: '顶阶情报',
+  maxSizeInfo: '巨物情报',
+  topValueInfo: '头筹情报',
+  rareCategory: '稀类现身',
+  maxQuality: '顶阶探测',
+  qualityCells: '品质测绘',
+  qualityCount: '品质清点',
+  categoryCount: '专类清点',
+  qualityTotal: '品质总账',
+  categoryTotal: '专类总账',
+  qualityAvg: '品质均价',
+  categoryAvg: '专类均价',
+  sizeAvgPrice: '定格估价',
+  avgItemPrice: '全仓均价',
 };
 
 export const CLUE_GRADE_LABEL: Record<ClueGrade, string> = {

@@ -5,6 +5,8 @@ import {
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
   HUMAN_ID,
+  QUALITY_COLOR_NAME,
+  QUALITY_IDS,
   VENUES,
 } from '../engine/constants';
 import { estimateItemRange, estimateRange, shrinkRatio } from '../engine/valuation';
@@ -33,7 +35,16 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
   const bk = game.boxKnowledge?.[myId];
   const earlyOwn = game.earlyBid.by === myId ? game.earlyBid.extraClue : null;
   const rows = game.box.items.filter((item) => knowledge[item.id] !== undefined);
-  if (rows.length === 0 && !bk?.avgCellPrice && bk?.totalCells === undefined && !earlyOwn) {
+  const hasBk =
+    bk &&
+    (bk.totalCells !== undefined ||
+      bk.avgCellPrice !== undefined ||
+      bk.avgItemPrice !== undefined ||
+      bk.maxQuality !== undefined ||
+      Object.keys(bk.qualityStats ?? {}).length > 0 ||
+      Object.keys(bk.categoryStats ?? {}).length > 0 ||
+      Object.keys(bk.sizeAvgPrice ?? {}).length > 0);
+  if (rows.length === 0 && !hasBk && !earlyOwn) {
     return <p className="empty-note">你还没有掌握任何藏品线索。</p>;
   }
   return (
@@ -44,17 +55,74 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
           <span className="record-text-full">{earlyOwn.text}</span>
         </div>
       ) : null}
-      {bk?.totalCells !== undefined || bk?.avgCellPrice !== undefined ? (
-        <div className="record-row record-row-box">
-          <span className="record-id">盒级聚合线索</span>
-          <span className="record-attrs">
-            {bk.totalCells !== undefined ? <span className="attr-chip q-B">总占格 {bk.totalCells} 格</span> : null}
-            {bk.avgCellPrice !== undefined ? <span className="attr-chip q-S">单格均价 {fmtMoney(bk.avgCellPrice)}</span> : null}
-            {bk.totalCells !== undefined && bk.avgCellPrice !== undefined ? (
-              <span className="attr-chip q-Z">总价≈{fmtMoney(bk.avgCellPrice * bk.totalCells)}</span>
-            ) : null}
-          </span>
-        </div>
+      {hasBk && bk ? (
+        <>
+          <div className="record-row record-row-box">
+            <span className="record-id">全仓聚合情报</span>
+            <span className="record-attrs">
+              {bk.totalCells !== undefined ? <span className="attr-chip q-B">全仓总占格 {bk.totalCells}</span> : null}
+              {bk.avgCellPrice !== undefined ? <span className="attr-chip q-S">每格均价 {fmtMoney(bk.avgCellPrice)}</span> : null}
+              {bk.avgItemPrice !== undefined ? <span className="attr-chip q-S">全仓平均单价 {fmtMoney(bk.avgItemPrice)}</span> : null}
+              {bk.maxQuality !== undefined ? <span className={`attr-chip q-${bk.maxQuality}`}>最高品质 {bk.maxQuality}</span> : null}
+              {bk.totalCells !== undefined && bk.avgCellPrice !== undefined ? (
+                <span className="attr-chip q-Z">精算总价≈{fmtMoney(bk.avgCellPrice * bk.totalCells)}</span>
+              ) : null}
+            </span>
+          </div>
+          {Object.keys(bk.qualityStats ?? {}).length > 0 ? (
+            <div className="record-row record-row-box">
+              <span className="record-id">品质账簿</span>
+              <span className="record-attrs">
+                {QUALITY_IDS.map((q) => {
+                  const st = bk.qualityStats?.[q];
+                  if (!st) return null;
+                  const parts: string[] = [];
+                  if (st.count !== undefined) parts.push(`${st.count}件`);
+                  if (st.totalCells !== undefined) parts.push(`${st.totalCells}格`);
+                  if (st.totalValue !== undefined) parts.push(`总账${fmtMoney(st.totalValue)}`);
+                  if (st.avgPrice !== undefined) parts.push(`均价${fmtMoney(st.avgPrice)}`);
+                  return parts.length > 0 ? (
+                    <span key={q} className={`attr-chip q-${q}`}>
+                      {QUALITY_COLOR_NAME[q]}({q})：{parts.join(' · ')}
+                    </span>
+                  ) : null;
+                })}
+              </span>
+            </div>
+          ) : null}
+          {Object.keys(bk.categoryStats ?? {}).length > 0 ? (
+            <div className="record-row record-row-box">
+              <span className="record-id">品类账簿</span>
+              <span className="record-attrs">
+                {(Object.keys(bk.categoryStats ?? {}) as (keyof typeof CATEGORY_NAME)[]).map((cat) => {
+                  const st = bk.categoryStats?.[cat];
+                  if (!st) return null;
+                  const parts: string[] = [];
+                  if (st.count !== undefined) parts.push(`${st.count}件`);
+                  if (st.totalValue !== undefined) parts.push(`总账${fmtMoney(st.totalValue)}`);
+                  if (st.avgPrice !== undefined) parts.push(`均价${fmtMoney(st.avgPrice)}`);
+                  return parts.length > 0 ? (
+                    <span key={cat} className="attr-chip">
+                      {CATEGORY_NAME[cat]}：{parts.join(' · ')}
+                    </span>
+                  ) : null;
+                })}
+              </span>
+            </div>
+          ) : null}
+          {bk.sizeAvgPrice && Object.keys(bk.sizeAvgPrice).length > 0 ? (
+            <div className="record-row record-row-box">
+              <span className="record-id">定格估价</span>
+              <span className="record-attrs">
+                {Object.entries(bk.sizeAvgPrice).map(([sz, p]) => (
+                  <span key={sz} className="attr-chip q-B">
+                    {sz}格档均价 {fmtMoney(p)}
+                  </span>
+                ))}
+              </span>
+            </div>
+          ) : null}
+        </>
       ) : null}
       {rows.map((item) => {
         const k = knowledge[item.id]!;
@@ -70,7 +138,8 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
               {k.quality ? <span className={`attr-chip q-${k.quality}`}>品质 {k.quality}</span> : null}
               {k.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
               {k.cells ? <span className="attr-chip">{footprintRangeLabel(k.cells)}（{k.w ?? item.w}×{k.h ?? item.h}）</span> : null}
-              {k.exactPrice !== undefined ? <span className="attr-chip q-S">价值已知</span> : null}
+              {!k.cells && k.size !== undefined ? <span className="attr-chip">占格 {k.size} 格</span> : null}
+              {k.exactPrice !== undefined ? <span className="attr-chip q-S">{fmtMoney(k.exactPrice)}</span> : null}
             </span>
             {est ? (
               <span className="record-est">
@@ -102,9 +171,9 @@ function ClueRecordModal() {
           <span>当前参考估值：<b>{fmtMoney(est.lo)} – {fmtMoney(est.hi)}</b></span>
           <span>已收缩 <b>{Math.round(shrink * 100)}%</b></span>
         </div>
-        <p className="record-note">
-          单品集齐「品质 / 品类 / 轮廓」任意两项可得估价区间；「价值线索」直接给出精确价；「均价 + 占格」线索组合可直接精算整盒总价。
-        </p>
+          <p className="record-note">
+            单品集齐「品质 / 品类 / 占格或轮廓」任意两项可得估价区间；「全仓格价 + 全仓测绘」直接精算总价；「全仓均价 × 件数」、「件数恰好为 1 的品质 + 品质总账」等官方账簿组合也能交叉锁定真实价值。
+          </p>
         <KnowledgeRows knowledge={knowledge} />
       </section>
       <section className="record-section">
@@ -190,14 +259,14 @@ function RulesModal() {
             每个盲盒是 7 列 × 6 行（42 格）的格子箱，内部摆放图鉴中的具体物资（7×6 网格内不重叠），每件按真实「宽×高」占格（从 1×1 到 4×3 不等），并有自己的名称、品类（战术装备 / 工业物资 / 收藏纪念 / 日用服饰 / 珠宝饰品 / 音像文件）、品质（C / B / A / S / Z，Z 级最珍稀）与图鉴标准价值。
             盲盒真实价值 = 全部藏品图鉴标价之和。因为同品质不同物资标价差距很大（尤其 Z 级），多拿线索锁定具体物件比只看品质更关键。
           </p>
+          <p>线索池对齐绝区零 3.4「拍卖大亨」官方 BidKing_Clue 线索族（官方颜色对应：绿色=C、蓝色=B、紫色=A、金色=S、红色=Z），共 27 类线索类型、逾百条真实线索事实，全部线索均为真实信息：</p>
           <ul>
-            <li>品类线索（寻常）：揭示某号藏品的品类。</li>
-            <li>品质线索（稀有）：揭示某号藏品的品质档位。</li>
-            <li>轮廓线索（稀有）：揭示该藏品的真实位置（行列区间）与精确宽×高，并在网格对应位置展开编号卡；未定位的藏品编号牌只在箱下「待定位」栏停靠，不泄露位置。</li>
-            <li>价值线索（稀有，仅最高价前 3 藏品产出）：直接给出某号藏品的精确图鉴价格（不揭示名称，单品估值锁定单点）。</li>
-            <li>占格线索（稀有，盒级）：揭示全盒所有藏品合计占用的总格数。</li>
-            <li>均价线索（珍稀，盒级）：揭示全盒藏品的「单格平均价值」；与占格线索同时掌握时，按 均价 × 总占格 直接精算整盒真实总价。</li>
-            <li>完整线索（珍稀）：直接揭示该藏品的真实名称、精确图鉴价格与全部属性（该件单品估值立即锁定单点）。</li>
+            <li><b>单品基础</b>：类型鉴别（品类）、品质鉴别（品质）、轮廓扫描（真实行列与宽×高轮廓，展开箱内编号卡）、完整线索（完整名称/品质/品类/位置/精确价）、头筹估价（高价藏品精确价值）。</li>
+            <li><b>全仓测绘与格价</b>：全仓测绘（所有藏品总占格数）、全仓格价（所有藏品占格每格的均价；与全仓测绘同得即按 均价×总格数 精算真实总价）、全仓均价（所有藏品的平均单件价值）。</li>
+            <li><b>批量与复合</b>：轮廓扫描·N件 / 四象窥影（随机 3~5 件轮廓）、品质鉴别·三件/五件、复合鉴别（随机 1~2 件的品质和轮廓 / 轮廓和类型 / 品质和类型 / 轮廓、品质和类型）。</li>
+            <li><b>条件筛选</b>：品质鉴影（翠光显形/蓝光显形/紫色鉴影/金色鉴影/红色鉴影，显示该颜色全部轮廓）、专类鉴影（某品类全部轮廓）、品类探光·一类（某品类全部品质）、顶阶寻踪/量尺/估价/现身（最高品质藏品线索）、巨物寻踪/鉴品/估价（占格最多藏品线索）、最高价值·轮廓与头筹现身、稀类现身（数量最少的品类全部完整信息）。</li>
+            <li><b>账簿与统计</b>：顶阶探测（本场最高品质）、品质测绘（某颜色总占格）、品质清点（某颜色件数，可能是 0）、专类清点、品质总账（某颜色总价值）、专类总账、品质均价、专类均价、定格估价（恰好 1/2/4/6 格藏品的平均单件价值）。</li>
+            <li><b>交叉精算</b>：买前卡片展示官方线索名与星级、带 <code>?</code> 的预览说明（不泄露目标编号）；买下后写入「线索记录」并参与估值区间计算。若某品质件数为 1 且其品质总账已知，该唯一藏品的精确价值即被锁定。</li>
           </ul>
           <p>物资名称、图鉴价值与图标参考绝区零「拍卖大亨」公开资料整理，图像与文本版权归游戏权利方（© HoYoverse）；本作为非官方粉丝向参考实现，未获官方授权。</p>
         </section>

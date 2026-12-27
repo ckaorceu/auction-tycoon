@@ -859,6 +859,21 @@ body {
   font-style: normal;
   color: var(--ic-amber);
 }
+.clue-stars {
+  font-size: 10px;
+  color: #ffd45c;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.ic-offer-sub {
+  font-size: 10px;
+  line-height: 1.2;
+  color: #c9c5b9;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .ic-offer-row.is-bought .ic-offer-q em {
   color: #f4f2ec;
 }
@@ -2812,5 +2827,109 @@ body {
   }
   .ic-venues {
     flex-wrap: wrap;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .ic-offer-sub {
+    font-size: 9.5px;
+    line-height: 1.15;
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* 已购入的长文本官方线索（批量/稀类现身等）获得更多展示高度并支持内部滚动，未选卡片压缩 */
+.ic-offer-list .ic-offer-row.is-bought {
+  flex-grow: 2.8;
+}
+.ic-offer-list .ic-offer-row.is-bought .ic-offer-body {
+  justify-content: flex-start;
+  overflow-y: auto;
+  min-height: 0;
+}
+.ic-offer-list .ic-offer-row.is-dim {
+  flex-grow: 0.7;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .clue-bought-reveal {
+    font-size: 10px;
+    line-height: 1.22;
+  }
+}
+
+/* 紧凑横屏报价卡：改为「标题+预览」与「价格+按钮」左右双列网格，杜绝纵向挤压裁切 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .phase-panel .ic-offer-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 6px;
+    row-gap: 2px;
+    align-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+  .phase-panel .ic-offer-body .ic-offer-q {
+    grid-column: 1 / 2;
+    grid-row: 1;
+    display: block;
+    font-size: 10.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .phase-panel .ic-offer-body .ic-offer-sub {
+    grid-column: 1 / 2;
+    grid-row: 2;
+    font-size: 9.5px;
+    line-height: 1.2;
+    -webkit-line-clamp: 1;
+  }
+  .phase-panel .ic-offer-body .ic-offer-act {
+    grid-column: 2 / 3;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .phase-panel .ic-offer-list .ic-offer-row.is-bought {
+    flex-grow: 2.4;
+  }
+  .phase-panel .ic-offer-row.is-bought .ic-offer-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .phase-panel .ic-offer-row.is-bought .ic-offer-q {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+  .phase-panel .ic-offer-row.is-bought .ic-offer-act {
+    flex-shrink: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .phase-panel .ic-offer-list .ic-offer-row.is-bought,
+  .phase-panel .ic-offer-list .ic-offer-row.is-dim,
+  .phase-panel .ic-offer-list .ic-offer-row {
+    flex-grow: 1;
+  }
+  .phase-panel .ic-offer-list .ic-offer-row.is-bought .ic-offer-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-content: center;
+  }
+  .phase-panel .ic-offer-list .ic-offer-row.is-bought .ic-offer-q {
+    grid-row: 1 / span 2;
+  }
+  .phase-panel .ic-lot-cur {
+    display: none;
   }
 }

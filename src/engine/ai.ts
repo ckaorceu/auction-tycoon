@@ -44,6 +44,7 @@ export function aiEstimate(obs: AiObservation): { range: MoneyRange; value: Mone
     obs.knowledge,
     obs.persona === 'collector' ? obs.favoriteCategory : undefined,
     obs.persona === 'collector' ? p.favoriteBonus : 0,
+    obs.ownBoxKnowledge,
   );
   return { range, value };
 }
@@ -201,7 +202,35 @@ export function decideEarlyBid(obs: AiObservation, rng: Rng): boolean {
   }
 }
 
-const CLUE_KIND_WEIGHT: Record<ClueKind, number> = { identity: 1.3, itemValue: 1.35, avgCell: 1.4, quality: 1.05, footprint: 1.0, totalCells: 0.95, category: 0.8 };
+const CLUE_KIND_WEIGHT: Record<ClueKind, number> = {
+  identity: 1.3,
+  itemValue: 1.35,
+  avgCell: 1.45,
+  quality: 1.05,
+  footprint: 1.0,
+  totalCells: 1.05,
+  category: 0.85,
+  batchFootprint: 1.2,
+  batchQuality: 1.05,
+  comboScan: 1.18,
+  qualityFootprint: 1.35,
+  categoryFootprint: 1.15,
+  categoryQuality: 1.0,
+  topQualityInfo: 1.15,
+  maxSizeInfo: 0.95,
+  topValueInfo: 1.25,
+  rareCategory: 1.35,
+  maxQuality: 0.85,
+  qualityCells: 1.2,
+  qualityCount: 1.1,
+  categoryCount: 0.85,
+  qualityTotal: 1.35,
+  categoryTotal: 1.2,
+  qualityAvg: 1.25,
+  categoryAvg: 1.15,
+  sizeAvgPrice: 1.3,
+  avgItemPrice: 1.35,
+};
 
 /**
  * AI 对某条珍贵线索的最高心理价位（以场次线索步长为单位的取整）。

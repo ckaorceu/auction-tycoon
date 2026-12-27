@@ -3,6 +3,8 @@ import {
   CLUE_GRADE_OF,
   CLUE_KINDS,
   GRID_COLS,
+  QUALITY_COLOR_NAME,
+  QUALITY_IDS,
   QUALITY_NAME,
   VENUES,
 } from './constants';
@@ -12,16 +14,20 @@ import type {
   BlindBox,
   BoxItem,
   BoxKnowledge,
+  CategoryId,
+  ClueAttr,
   ClueAuctionLot,
   ClueAuctionState,
   ClueFact,
   ClueGrade,
   ClueKind,
   ClueOffer,
+  GroupStatKnowledge,
   ItemKnowledge,
   Knowledge,
   Money,
   PlayerId,
+  QualityId,
   StandingBid,
   VenueId,
 } from './types';
@@ -42,9 +48,79 @@ export function shapeLabel(cells: number[]): string {
   return `${w}×${h}`;
 }
 
-/** 是否为盒级聚合线索（不对应某一件藏品） */
+const BOX_CLUE_KIND_SET = new Set<ClueKind>([
+  'totalCells',
+  'avgCell',
+  'avgItemPrice',
+  'maxQuality',
+  'qualityCells',
+  'qualityCount',
+  'categoryCount',
+  'qualityTotal',
+  'categoryTotal',
+  'qualityAvg',
+  'categoryAvg',
+  'sizeAvgPrice',
+]);
+
+/** 是否为盒级聚合线索（不直接定位具体藏品，结果写入 BoxKnowledge） */
 export function isBoxClueKind(kind: ClueKind): boolean {
-  return kind === 'avgCell' || kind === 'totalCells';
+  return BOX_CLUE_KIND_SET.has(kind);
+}
+
+/** 各线索类型默认揭示的单品属性（复合/条件目标类在 fact.attrs 中显式给出） */
+export function defaultAttrsForKind(kind: ClueKind): ClueAttr[] {
+  switch (kind) {
+    case 'category':
+      return ['category'];
+    case 'quality':
+    case 'batchQuality':
+    case 'categoryQuality':
+      return ['quality'];
+    case 'footprint':
+    case 'batchFootprint':
+    case 'qualityFootprint':
+    case 'categoryFootprint':
+      return ['footprint'];
+    case 'identity':
+    case 'rareCategory':
+      return ['identity'];
+    case 'itemValue':
+      return ['itemValue'];
+    default:
+      return [];
+  }
+}
+
+export function attrsOfFact(fact: { kind: ClueKind; attrs?: ClueAttr[] }): ClueAttr[] {
+  return fact.attrs && fact.attrs.length > 0 ? fact.attrs : defaultAttrsForKind(fact.kind);
+}
+
+interface FactLike {
+  itemId: number;
+  kind: ClueKind;
+  attrs?: ClueAttr[];
+  targetIds?: number[];
+  paramQuality?: QualityId;
+  paramCategory?: CategoryId;
+  paramSize?: number;
+}
+
+/** 解析该事实实际作用的藏品编号列表 */
+export function targetIdsOfFact(box: Pick<BlindBox, 'items'> | undefined, fact: FactLike): number[] {
+  if (fact.targetIds && fact.targetIds.length > 0) return fact.targetIds.slice();
+  if (isBoxClueKind(fact.kind)) return [];
+  const attrs = attrsOfFact(fact);
+  if (attrs.length === 0) return [];
+  if (box && fact.kind === 'qualityFootprint' && fact.paramQuality) {
+    const ids = box.items.filter((it) => it.quality === fact.paramQuality).map((it) => it.id);
+    if (ids.length > 0) return ids;
+  }
+  if (box && (fact.kind === 'categoryFootprint' || fact.kind === 'categoryQuality') && fact.paramCategory) {
+    const ids = box.items.filter((it) => it.category === fact.paramCategory).map((it) => it.id);
+    if (ids.length > 0) return ids;
+  }
+  return fact.itemId > 0 ? [fact.itemId] : [];
 }
 
 /** 全盒藏品合计占格数 */
@@ -52,34 +128,83 @@ export function boxTotalCells(box: Pick<BlindBox, 'items'>): number {
   return box.items.reduce((s, it) => s + (it.size || it.cells.length), 0);
 }
 
-/** 盒级单格均价（四舍五入到整数元） */
+/** 盒级占格每格的均价（四舍五入到整数元） */
 export function boxAvgCellPrice(box: BlindBox): number {
   const cells = Math.max(1, boxTotalCells(box));
   return Math.round(box.totalValue / cells);
 }
 
-/** 玩家是否已掌握某条事实 */
-export function knowsFact(
-  knowledge: Knowledge,
-  fact: { itemId: number; kind: ClueKind; quality?: unknown },
-  boxKnowledge?: BoxKnowledge,
-): boolean {
-  if (fact.kind === 'avgCell') return boxKnowledge?.avgCellPrice !== undefined;
-  if (fact.kind === 'totalCells') return boxKnowledge?.totalCells !== undefined;
-  const ik = knowledge[fact.itemId];
-  if (!ik) return false;
-  if (fact.kind === 'identity') return ik.catalogId !== undefined;
-  if (fact.kind === 'itemValue') return ik.exactPrice !== undefined || ik.catalogId !== undefined;
-  if (fact.kind === 'category') return ik.category !== undefined;
-  if (fact.kind === 'quality') return ik.quality !== undefined;
-  return ik.cells !== undefined && ik.cells.length > 0;
+function groupStatsOf(items: readonly BoxItem[]): Required<GroupStatKnowledge> {
+  const count = items.length;
+  const totalCells = items.reduce((s, it) => s + (it.size || it.cells.length), 0);
+  const totalValue = items.reduce((s, it) => s + it.value, 0);
+  return { count, totalCells, totalValue, avgPrice: count > 0 ? Math.round(totalValue / count) : 0 };
 }
 
-/** 不可变地把一条线索写进知识（只新增该属性，不覆盖其他属性；完整身份线索会补齐全部属性） */
-export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind): Knowledge {
-  const prev: ItemKnowledge = knowledge[item.id] ?? {};
-  const next: ItemKnowledge = { ...prev };
-  if (kind === 'identity') {
+function attrKnown(ik: ItemKnowledge | undefined, attr: ClueAttr): boolean {
+  if (!ik) return false;
+  switch (attr) {
+    case 'category':
+      return ik.category !== undefined;
+    case 'quality':
+      return ik.quality !== undefined;
+    case 'footprint':
+      return ik.cells !== undefined && ik.cells.length > 0;
+    case 'identity':
+      return ik.catalogId !== undefined;
+    case 'itemValue':
+      return ik.exactPrice !== undefined || ik.catalogId !== undefined;
+    case 'itemSize':
+      return ik.size !== undefined || (ik.cells !== undefined && ik.cells.length > 0);
+    default:
+      return false;
+  }
+}
+
+function boxStatKnown(bk: BoxKnowledge | undefined, fact: FactLike): boolean {
+  switch (fact.kind) {
+    case 'totalCells':
+      return bk?.totalCells !== undefined;
+    case 'avgCell':
+      return bk?.avgCellPrice !== undefined;
+    case 'avgItemPrice':
+      return bk?.avgItemPrice !== undefined;
+    case 'maxQuality':
+      return bk?.maxQuality !== undefined;
+    case 'qualityCells':
+      return fact.paramQuality !== undefined && bk?.qualityStats?.[fact.paramQuality]?.totalCells !== undefined;
+    case 'qualityCount':
+      return fact.paramQuality !== undefined && bk?.qualityStats?.[fact.paramQuality]?.count !== undefined;
+    case 'qualityTotal':
+      return fact.paramQuality !== undefined && bk?.qualityStats?.[fact.paramQuality]?.totalValue !== undefined;
+    case 'qualityAvg':
+      return fact.paramQuality !== undefined && bk?.qualityStats?.[fact.paramQuality]?.avgPrice !== undefined;
+    case 'categoryCount':
+      return fact.paramCategory !== undefined && bk?.categoryStats?.[fact.paramCategory]?.count !== undefined;
+    case 'categoryTotal':
+      return fact.paramCategory !== undefined && bk?.categoryStats?.[fact.paramCategory]?.totalValue !== undefined;
+    case 'categoryAvg':
+      return fact.paramCategory !== undefined && bk?.categoryStats?.[fact.paramCategory]?.avgPrice !== undefined;
+    case 'sizeAvgPrice':
+      return fact.paramSize !== undefined && bk?.sizeAvgPrice?.[fact.paramSize] !== undefined;
+    default:
+      return false;
+  }
+}
+
+/** 玩家是否已完全掌握某条事实所揭示的信息（重复线索不再进入候选） */
+export function knowsFact(knowledge: Knowledge, fact: FactLike, boxKnowledge?: BoxKnowledge): boolean {
+  if (isBoxClueKind(fact.kind)) return boxStatKnown(boxKnowledge, fact);
+  const attrs = attrsOfFact(fact);
+  if (attrs.length === 0) return false;
+  const ids = fact.targetIds && fact.targetIds.length > 0 ? fact.targetIds : fact.itemId > 0 ? [fact.itemId] : [];
+  if (ids.length === 0) return false;
+  return ids.every((id) => attrs.every((a) => attrKnown(knowledge[id], a)));
+}
+
+function writeAttrsToItem(prev: ItemKnowledge | undefined, item: BoxItem, attrs: readonly ClueAttr[]): ItemKnowledge {
+  const next: ItemKnowledge = { ...(prev ?? {}) };
+  if (attrs.includes('identity')) {
     next.catalogId = item.catalogId;
     next.category = item.category;
     next.quality = item.quality;
@@ -88,19 +213,28 @@ export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind): 
     next.h = item.h;
     next.size = item.size;
     next.exactPrice = item.value;
-  } else if (kind === 'itemValue') {
-    next.exactPrice = item.value;
-  } else if (isBoxClueKind(kind)) {
-    return knowledge;
-  } else if (kind === 'category') next.category = item.category;
-  else if (kind === 'quality') next.quality = item.quality;
-  else {
-    next.cells = item.cells.slice();
-    next.w = item.w;
-    next.h = item.h;
-    next.size = item.size;
+    return next;
   }
-  return { ...knowledge, [item.id]: next };
+  for (const attr of attrs) {
+    if (attr === 'category') next.category = item.category;
+    else if (attr === 'quality') next.quality = item.quality;
+    else if (attr === 'footprint') {
+      next.cells = item.cells.slice();
+      next.w = item.w;
+      next.h = item.h;
+      next.size = item.size;
+    } else if (attr === 'itemValue') next.exactPrice = item.value;
+    else if (attr === 'itemSize') next.size = item.size;
+  }
+  return next;
+}
+
+/** 不可变地把一条线索写进某件藏品的知识（只新增属性；完整信息线索补齐全部属性） */
+export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind, fact?: FactLike): Knowledge {
+  const attrs = fact ? attrsOfFact(fact) : defaultAttrsForKind(kind);
+  if (isBoxClueKind(kind) || attrs.length === 0) return knowledge;
+  const nextItem = writeAttrsToItem(knowledge[item.id], item, attrs);
+  return { ...knowledge, [item.id]: nextItem };
 }
 
 /** 轮廓范围简写（矩形藏品用起止行列表达，比逐格列坐标更清晰简短） */
@@ -119,44 +253,210 @@ export function footprintRangeLabel(cells: number[]): string {
   return `${rowPart}${colPart}`;
 }
 
-/** 某条线索对某件藏品的文案 */
-export function clueTextForItem(item: BoxItem, kind: ClueKind): string {
-  if (kind === 'identity') return `${item.id} 号是「${item.name}」（${QUALITY_NAME[item.quality]}·价值 ¥${item.value.toLocaleString('zh-CN')}）`;
-  if (kind === 'itemValue') return `${item.id} 号藏品的价值为 ¥${item.value.toLocaleString('zh-CN')}`;
+const fmtNum = (n: number): string => Math.round(n).toLocaleString('zh-CN');
+
+function attrTextForItem(item: BoxItem, attr: ClueAttr): string {
+  switch (attr) {
+    case 'category':
+      return `品类「${CATEGORY_NAME[item.category]}」`;
+    case 'quality':
+      return `品质 ${QUALITY_NAME[item.quality]}`;
+    case 'footprint':
+      return `位于${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
+    case 'itemValue':
+      return `价值 ¥${fmtNum(item.value)}`;
+    case 'itemSize':
+      return `占格 ${item.size} 格`;
+    case 'identity':
+      return `「${item.name}」（${QUALITY_NAME[item.quality]}·${CATEGORY_NAME[item.category]}·¥${fmtNum(item.value)}，位于${footprintRangeLabel(item.cells)}）`;
+    default:
+      return '';
+  }
+}
+
+function footprintTextForItem(item: BoxItem): string {
+  return `${item.id}号 ${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
+}
+
+/** 某条线索对某件藏品的文案（兼容原签名，额外传入 fact 可支持复合属性） */
+export function clueTextForItem(item: BoxItem, kind: ClueKind, fact?: FactLike): string {
+  const attrs = fact ? attrsOfFact(fact) : defaultAttrsForKind(kind);
+  if (attrs.includes('identity')) return `${item.id} 号是「${item.name}」（${QUALITY_NAME[item.quality]}·价值 ¥${fmtNum(item.value)}）`;
+  if (attrs.length > 1) return `${item.id} 号：${attrs.map((a) => attrTextForItem(item, a)).join(' · ')}`;
+  if (kind === 'itemValue') return `${item.id} 号藏品的价值为 ¥${fmtNum(item.value)}`;
   if (kind === 'category') return `${item.id} 号藏品属于「${CATEGORY_NAME[item.category]}」`;
   if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
   if (isBoxClueKind(kind)) return '';
   return `${item.id} 号位于${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
 }
 
-/** 由盲盒事实取文案 */
+function findFactInBox(box: BlindBox, factId: string): ClueFact | undefined {
+  return box.facts.find((f) => f.id === factId);
+}
+
+/** 由盲盒事实取真实结论文案（对齐官方 BidKing_Clue_Desc 句式，并标明具体藏品编号保证对位） */
 export function clueTextForFact(box: BlindBox, fact: ClueFact): string {
-  if (fact.kind === 'avgCell') return `所有藏品的每格平均价值是 ¥${boxAvgCellPrice(box).toLocaleString('zh-CN')}`;
-  if (fact.kind === 'totalCells') return `本盒全部藏品合计占用 ${boxTotalCells(box)} 格（共 42 格）`;
-  const item = box.items.find((it) => it.id === fact.itemId);
-  if (!item) return '未知线索';
-  return clueTextForItem(item, fact.kind);
+  const items = box.items;
+  switch (fact.kind) {
+    case 'avgCell':
+      return `所有藏品占格每格的均价为 ¥${fmtNum(boxAvgCellPrice(box))}。`;
+    case 'totalCells':
+      return `所有藏品的总占格数为${boxTotalCells(box)}格（共 42 格）。`;
+    case 'avgItemPrice':
+      return `所有藏品的平均单件价值为 ¥${fmtNum(Math.round(box.totalValue / Math.max(1, items.length)))}。`;
+    case 'maxQuality': {
+      const mq = fact.paramQuality ?? QUALITY_IDS.filter((q) => items.some((it) => it.quality === q)).pop()!;
+      return `本场藏品的最高品质为 ${QUALITY_NAME[mq]}（${QUALITY_COLOR_NAME[mq]}）。`;
+    }
+    case 'qualityCells':
+    case 'qualityCount':
+    case 'qualityTotal':
+    case 'qualityAvg': {
+      const q = fact.paramQuality!;
+      const g = groupStatsOf(items.filter((it) => it.quality === q));
+      const cLabel = `${QUALITY_COLOR_NAME[q]}（${q} 级）`;
+      if (fact.kind === 'qualityCells') return `所有${cLabel}藏品的总占格数为${g.totalCells}格。`;
+      if (fact.kind === 'qualityCount') return `所有${cLabel}藏品的总数量为${g.count}件。`;
+      if (fact.kind === 'qualityTotal') return `所有${cLabel}藏品的总价值为 ¥${fmtNum(g.totalValue)}。`;
+      return `所有${cLabel}藏品的平均单件价值为 ¥${fmtNum(g.avgPrice)}。`;
+    }
+    case 'categoryCount':
+    case 'categoryTotal':
+    case 'categoryAvg': {
+      const cat = fact.paramCategory!;
+      const g = groupStatsOf(items.filter((it) => it.category === cat));
+      const label = `${CATEGORY_NAME[cat]}类藏品`;
+      if (fact.kind === 'categoryCount') return `${label}的总数量为${g.count}件。`;
+      if (fact.kind === 'categoryTotal') return `${label}的总价值为 ¥${fmtNum(g.totalValue)}。`;
+      return `${label}的平均单件价值为 ¥${fmtNum(g.avgPrice)}。`;
+    }
+    case 'sizeAvgPrice': {
+      const sz = fact.paramSize!;
+      const g = groupStatsOf(items.filter((it) => (it.size || it.cells.length) === sz));
+      return `所有占格恰好为${sz}格的藏品，其平均单件价值为 ¥${fmtNum(g.avgPrice)}。`;
+    }
+    default:
+      break;
+  }
+
+  const ids = targetIdsOfFact(box, fact);
+  const targets = ids.map((id) => items.find((it) => it.id === id)).filter((it): it is BoxItem => Boolean(it));
+  if (targets.length === 0) return '未知线索';
+
+  switch (fact.kind) {
+    case 'batchFootprint':
+    case 'qualityFootprint':
+    case 'categoryFootprint': {
+      const head =
+        fact.kind === 'qualityFootprint' && fact.paramQuality
+          ? `${QUALITY_COLOR_NAME[fact.paramQuality]}（${fact.paramQuality} 级）藏品共 ${targets.length} 件`
+          : fact.kind === 'categoryFootprint' && fact.paramCategory
+            ? `「${CATEGORY_NAME[fact.paramCategory]}」品类共 ${targets.length} 件藏品`
+            : `${targets.length} 件藏品的轮廓`;
+      return `${head}：${targets.map(footprintTextForItem).join('、')}。`;
+    }
+    case 'batchQuality':
+      return `${fact.title ?? '品质鉴别'}：${targets.map((it) => `${it.id}号 ${QUALITY_NAME[it.quality]}`).join('、')}。`;
+    case 'categoryQuality': {
+      const catName = fact.paramCategory ? CATEGORY_NAME[fact.paramCategory] : '所选';
+      return `已揭露「${catName}」品类下全部藏品的品质：${targets.map((it) => `${it.id}号 ${QUALITY_NAME[it.quality]}`).join('、')}。`;
+    }
+    case 'topQualityInfo':
+    case 'maxSizeInfo':
+    case 'topValueInfo': {
+      const attrs = attrsOfFact(fact);
+      const tag =
+        fact.kind === 'topQualityInfo'
+          ? `本场最高品质（${targets[0]!.quality} 级）`
+          : fact.kind === 'maxSizeInfo'
+            ? `占格最多（${targets[0]!.size} 格）`
+            : '价值最高';
+      return `【${tag}】${targets.map((it) => `${it.id} 号：${attrs.map((a) => attrTextForItem(it, a)).join(' · ')}`).join('；')}。`;
+    }
+    case 'rareCategory': {
+      const catName = fact.paramCategory ? CATEGORY_NAME[fact.paramCategory] : '稀有品类';
+      return `藏品数量最少的品类是「${catName}」（共 ${targets.length} 件）：${targets
+        .map((it) => `${it.id}号「${it.name}」（${it.quality}级·¥${fmtNum(it.value)}，${footprintRangeLabel(it.cells)}）`)
+        .join('；')}。`;
+    }
+    default:
+      return `${targets.map((it) => clueTextForItem(it, fact.kind, fact)).join('；')}。`;
+  }
 }
 
-/** 把一条事实应用到玩家的单品知识（盒级线索不改写单品知识） */
+/** 把一条事实应用到玩家的单品知识（纯盒级线索不改写单品知识） */
 export function applyFactToKnowledge(box: BlindBox, knowledge: Knowledge, factId: string): Knowledge {
-  const { itemId, kind } = parseFactId(factId);
-  if (itemId <= 0 || isBoxClueKind(kind)) return knowledge;
-  const item = box.items.find((it) => it.id === itemId);
-  if (!item) return knowledge;
-  return learnFact(knowledge, item, kind);
+  const found = findFactInBox(box, factId);
+  const parsed = parseFactId(factId);
+  const factLike: FactLike = found ?? { itemId: parsed.itemId, kind: parsed.kind };
+  if (isBoxClueKind(factLike.kind)) return knowledge;
+  const attrs = attrsOfFact(factLike);
+  if (attrs.length === 0) return knowledge;
+  const ids = targetIdsOfFact(box, factLike);
+  let next = knowledge;
+  for (const id of ids) {
+    const item = box.items.find((it) => it.id === id);
+    if (item) next = learnFact(next, item, factLike.kind, factLike);
+  }
+  return next;
 }
 
-/** 把一条事实应用到玩家的盒级聚合知识（均价 / 总占格数） */
+/** 把一条事实应用到玩家的盒级聚合知识（均价 / 占格 / 件数 / 总账 / 最高品质 / 定格均价） */
 export function applyFactToBoxKnowledge(box: BlindBox, boxKnowledge: BoxKnowledge, factId: string): BoxKnowledge {
-  const { kind } = parseFactId(factId);
-  if (kind === 'avgCell') {
-    return { ...boxKnowledge, avgCellPrice: boxAvgCellPrice(box) };
+  const found = findFactInBox(box, factId);
+  const parsed = parseFactId(factId);
+  const fact: FactLike = found ?? { itemId: parsed.itemId, kind: parsed.kind };
+  const mergeQ = (q: QualityId, patch: GroupStatKnowledge): BoxKnowledge => ({
+    ...boxKnowledge,
+    qualityStats: { ...(boxKnowledge.qualityStats ?? {}), [q]: { ...(boxKnowledge.qualityStats?.[q] ?? {}), ...patch } },
+  });
+  const mergeCat = (cat: CategoryId, patch: GroupStatKnowledge): BoxKnowledge => ({
+    ...boxKnowledge,
+    categoryStats: { ...(boxKnowledge.categoryStats ?? {}), [cat]: { ...(boxKnowledge.categoryStats?.[cat] ?? {}), ...patch } },
+  });
+
+  switch (fact.kind) {
+    case 'avgCell':
+      return { ...boxKnowledge, avgCellPrice: boxAvgCellPrice(box) };
+    case 'totalCells':
+      return { ...boxKnowledge, totalCells: boxTotalCells(box) };
+    case 'avgItemPrice':
+      return { ...boxKnowledge, avgItemPrice: Math.round(box.totalValue / Math.max(1, box.items.length)) };
+    case 'maxQuality': {
+      const mq = fact.paramQuality ?? QUALITY_IDS.filter((q) => box.items.some((it) => it.quality === q)).pop()!;
+      return { ...boxKnowledge, maxQuality: mq };
+    }
+    case 'qualityCells':
+    case 'qualityCount':
+    case 'qualityTotal':
+    case 'qualityAvg': {
+      const q = fact.paramQuality;
+      if (!q) return boxKnowledge;
+      const g = groupStatsOf(box.items.filter((it) => it.quality === q));
+      if (fact.kind === 'qualityCells') return mergeQ(q, { totalCells: g.totalCells });
+      if (fact.kind === 'qualityCount') return mergeQ(q, { count: g.count });
+      if (fact.kind === 'qualityTotal') return mergeQ(q, { totalValue: g.totalValue });
+      return mergeQ(q, { avgPrice: g.avgPrice });
+    }
+    case 'categoryCount':
+    case 'categoryTotal':
+    case 'categoryAvg': {
+      const cat = fact.paramCategory;
+      if (!cat) return boxKnowledge;
+      const g = groupStatsOf(box.items.filter((it) => it.category === cat));
+      if (fact.kind === 'categoryCount') return mergeCat(cat, { count: g.count });
+      if (fact.kind === 'categoryTotal') return mergeCat(cat, { totalValue: g.totalValue });
+      return mergeCat(cat, { avgPrice: g.avgPrice });
+    }
+    case 'sizeAvgPrice': {
+      const sz = fact.paramSize;
+      if (!sz) return boxKnowledge;
+      const g = groupStatsOf(box.items.filter((it) => (it.size || it.cells.length) === sz));
+      return { ...boxKnowledge, sizeAvgPrice: { ...(boxKnowledge.sizeAvgPrice ?? {}), [sz]: g.avgPrice } };
+    }
+    default:
+      return boxKnowledge;
   }
-  if (kind === 'totalCells') {
-    return { ...boxKnowledge, totalCells: boxTotalCells(box) };
-  }
-  return boxKnowledge;
 }
 
 /** 一次性把事实应用到某玩家（同时返回单品知识与盒级聚合知识） */
@@ -179,7 +479,16 @@ export function applyFactForPlayer(
  */
 export function offerFromFact(fact: ClueFact, opaqueId: string, venueId: VenueId): ClueOffer {
   const grade = fact.grade ?? CLUE_GRADE_OF[fact.kind];
-  return { id: opaqueId, factId: fact.id, kind: fact.kind, grade, price: VENUES[venueId].cluePrices[grade] };
+  return {
+    id: opaqueId,
+    factId: fact.id,
+    kind: fact.kind,
+    grade,
+    price: VENUES[venueId].cluePrices[grade],
+    title: fact.title,
+    preview: fact.preview,
+    stars: fact.stars,
+  };
 }
 
 /**
@@ -202,17 +511,19 @@ export function drawPersonalOffers(
   const picked: ClueFact[] = [];
   const usedItems = new Set<number>();
   const usedKinds = new Set<ClueKind>();
+  const usedTitles = new Set<string>();
 
-  // 第一轮：同时满足新藏品 + 新类型；第二轮：仅新藏品；第三轮：池子见底时补齐
+  // 第一轮：新主目标 + 新类型 + 新官方线索名；第二轮：新主目标 + 新线索名；第三轮：池子见底时补齐
   for (const mode of ['both', 'item', 'any'] as const) {
     for (const f of shuffled) {
       if (picked.length >= count) break;
       if (picked.includes(f)) continue;
-      if (mode === 'both' && (usedItems.has(f.itemId) || usedKinds.has(f.kind))) continue;
-      if (mode === 'item' && usedItems.has(f.itemId)) continue;
+      if (mode === 'both' && (usedItems.has(f.itemId) || usedKinds.has(f.kind) || (f.title && usedTitles.has(f.title)))) continue;
+      if (mode === 'item' && (usedItems.has(f.itemId) || (f.title && usedTitles.has(f.title)))) continue;
       picked.push(f);
       usedItems.add(f.itemId);
       usedKinds.add(f.kind);
+      if (f.title) usedTitles.add(f.title);
     }
     if (picked.length >= count) break;
   }

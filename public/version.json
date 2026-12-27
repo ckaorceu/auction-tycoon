@@ -1,11 +1,11 @@
 {
-  "versionName": "1.7.3",
-  "versionCode": 11,
+  "versionName": "1.7.4",
+  "versionCode": 12,
   "minSdk": 24,
   "apkUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "386fe1e82e781b1b32496cd7e4fbcbd5b48d8a9b8556e4715f257f3754200ffd",
-  "size": 7100715,
-  "notes": "v1.7.3 弹窗/页面裁切补漏与自更新修复：\n- 赛季结算与每日挑战结算页改为整页滚动，底部按钮与说明完整可达，窄屏双栏紧凑布局\n- 弹窗适配刘海/挖孔四向安全区，不再被 98vw 撑出屏幕右侧或高度溢出\n- 结算逐项明细 9 列表格支持横向滚动，大额数字不再被单元格裁掉\n- 结算宽侧栏下盲盒格内「15.6万 / 1,350」金额完整显示\n- 最终拍卖底部「加价步长」提示不再被裁，更新弹窗矮屏首屏显示全部按钮\n- 修复应用内更新清单误读安装包本地文件的缺陷，改为请求线上最新版本清单\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "0e88cf3e9a1e7e8e8ac4ceeae1f23806bdc8a2420375a8a1e8c971c972a54fea",
+  "size": 7065697,
+  "notes": "v1.7.4 安卓应用内更新可靠性修复：\n- 修复 Android 7/8 设备点击「检查更新」一直停在「检查中…」的问题（原生读取安装版本号改用兼容 API）\n- 检查更新加入读取当前版本与拉取清单超时保护，网络挂起或异常时不再无限等待\n- 设置页直接提示具体失败原因，下载中不会重复检查，避免更新弹窗进度被重置\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2026-12-27"
 }

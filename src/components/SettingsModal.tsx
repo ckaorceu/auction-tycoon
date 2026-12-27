@@ -24,7 +24,8 @@ export function SettingsModal() {
       closeModal();
       useGameStore.getState().toast('当前已是最新版本', 'info');
     } else if (result === 'error') {
-      useGameStore.getState().toast('检查更新失败，请检查网络后重试', 'danger');
+      const detail = useAppUpdaterStore.getState().error;
+      useGameStore.getState().toast(detail ? `检查更新失败：${detail}` : '检查更新失败，请检查网络后重试', 'danger');
     }
   };
 

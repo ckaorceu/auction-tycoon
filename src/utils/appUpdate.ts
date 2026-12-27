@@ -72,3 +72,58 @@ export function resolveManifestUrl(isNative: boolean, baseUrl: string): string {
   const prefix = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   return `${prefix}version.json`;
 }
+
+export const MANIFEST_TIMEOUT_MS = 12000;
+export const APP_INFO_TIMEOUT_MS = 6000;
+export const TIMEOUT_MESSAGE = '请求超时，请检查网络后重试';
+
+/** Promise 超时保护：防止原生方法异常或网络挂起时界面永远停在「检查中…」 */
+export function withTimeout<T>(promise: Promise<T>, ms: number, message = TIMEOUT_MESSAGE): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(message));
+    }, ms);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+/** 拉取并校验更新清单，对网络异常、超时、HTTP 错误、解析失败给出可读的中文提示 */
+export async function fetchManifest(url: string, timeoutMs = MANIFEST_TIMEOUT_MS): Promise<AppVersionManifest> {
+  const requestUrl = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  let res: Response;
+  try {
+    res = await withTimeout(fetch(requestUrl, { cache: 'no-store' }), timeoutMs, TIMEOUT_MESSAGE);
+  } catch (e) {
+    if (e instanceof Error && e.message === TIMEOUT_MESSAGE) throw e;
+    throw new Error('网络异常，无法连接更新服务器');
+  }
+  if (!res.ok) throw new Error(`版本清单读取失败（HTTP ${res.status}）`);
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    throw new Error('版本清单解析失败，请稍后重试');
+  }
+  if (!isValidManifest(raw)) throw new Error('版本清单格式无效');
+  return raw;
+}
+
+export function toUpdateError(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
+}

@@ -2,10 +2,14 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { create } from 'zustand';
 import { useGameStore } from '../store/gameStore';
 import {
+  APP_INFO_TIMEOUT_MS,
+  fetchManifest,
   isValidManifest,
   readSkipVersion,
   resolveManifestUrl,
   shouldPromptUpdate,
+  toUpdateError,
+  withTimeout,
   writeSkipVersion,
   type AppVersionManifest,
 } from '../utils/appUpdate';
@@ -41,6 +45,7 @@ export function isNativeAndroid(): boolean {
 }
 
 export type UpdateStatus = 'idle' | 'checking' | 'downloading' | 'need_permission' | 'error';
+export type CheckResult = 'updated' | 'up-to-date' | 'unavailable' | 'error';
 
 interface AppUpdaterState {
   manifest: AppVersionManifest | null;
@@ -49,7 +54,7 @@ interface AppUpdaterState {
   status: UpdateStatus;
   percent: number;
   error: string | null;
-  checkForUpdate(force?: boolean): Promise<'updated' | 'up-to-date' | 'unavailable' | 'error'>;
+  checkForUpdate(force?: boolean): Promise<CheckResult>;
   startDownload(): Promise<void>;
   openInstallSettings(): Promise<void>;
   installPending(): Promise<void>;
@@ -60,6 +65,8 @@ interface AppUpdaterState {
 
 let progressAttached = false;
 let cancelRequested = false;
+let inflightCheck: Promise<CheckResult> | null = null;
+let inflightForce = false;
 
 function attachProgressListener(): void {
   if (progressAttached) return;
@@ -82,28 +89,47 @@ export const useAppUpdaterStore = create<AppUpdaterState>((set, get) => ({
 
   async checkForUpdate(force = false) {
     if (!isNativeAndroid()) return 'unavailable';
-    set({ status: 'checking', error: null });
-    try {
-      attachProgressListener();
-      const current = await Updater.getAppInfo();
-      const base = (import.meta.env.BASE_URL ?? '/') || '/';
-      const manifestUrl = resolveManifestUrl(isNativeAndroid(), base);
-      const res = await fetch(`${manifestUrl}?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`版本清单读取失败（HTTP ${res.status}）`);
-      const raw: unknown = await res.json();
-      if (!isValidManifest(raw)) throw new Error('版本清单格式无效');
-      const prompt = shouldPromptUpdate(raw, current.versionCode, force ? null : readSkipVersion());
-      set({ current, manifest: raw, modalOpen: prompt, status: 'idle', percent: 0 });
-      if (prompt) {
-        useGameStore.getState().closeModal();
-        useGameStore.getState().toast(`发现新版本 v${raw.versionName}，可在更新弹窗中安装`, 'gold');
-        return 'updated';
-      }
-      return 'up-to-date';
-    } catch (e) {
-      set({ status: 'error', error: e instanceof Error ? e.message : '检查更新失败' });
+    if (get().status === 'downloading') {
+      set({ error: '正在下载更新，请先完成或取消当前下载' });
       return 'error';
     }
+    if (inflightCheck) {
+      if (force && !inflightForce) {
+        // 启动时的静默检查尚未结束：等它完成后按手动语义（忽略已跳过版本）重新检查一次
+        return inflightCheck.then(() => get().checkForUpdate(true));
+      }
+      return inflightCheck;
+    }
+    inflightForce = force;
+    const run = (async (): Promise<CheckResult> => {
+      set({ status: 'checking', error: null });
+      try {
+        attachProgressListener();
+        const current = await withTimeout(Updater.getAppInfo(), APP_INFO_TIMEOUT_MS, '读取当前版本超时，请重试');
+        if (!current || !Number.isInteger(current.versionCode) || current.versionCode <= 0) {
+          throw new Error('无法读取当前安装版本，请重新打开应用后再试');
+        }
+        const base = (import.meta.env.BASE_URL ?? '/') || '/';
+        const manifest = await fetchManifest(resolveManifestUrl(isNativeAndroid(), base));
+        if (!isValidManifest(manifest)) throw new Error('版本清单格式无效');
+        const prompt = shouldPromptUpdate(manifest, current.versionCode, force ? null : readSkipVersion());
+        set({ current, manifest, modalOpen: prompt, status: 'idle', percent: 0 });
+        if (prompt) {
+          useGameStore.getState().closeModal();
+          useGameStore.getState().toast(`发现新版本 v${manifest.versionName}，可在更新弹窗中安装`, 'gold');
+          return 'updated';
+        }
+        return 'up-to-date';
+      } catch (e) {
+        set({ status: 'error', error: toUpdateError(e, '检查更新失败') });
+        return 'error';
+      }
+    })().finally(() => {
+      inflightCheck = null;
+      inflightForce = false;
+    });
+    inflightCheck = run;
+    return run;
   },
 
   async startDownload() {
@@ -180,8 +206,11 @@ export const useAppUpdaterStore = create<AppUpdaterState>((set, get) => ({
 }));
 
 /** 启动后静默检查一次，并在从安装权限设置页返回时继续安装 */
+let updaterInitialized = false;
 export function initAppUpdater(): void {
+  if (updaterInitialized) return;
   if (!isNativeAndroid()) return;
+  updaterInitialized = true;
   void useAppUpdaterStore.getState().checkForUpdate();
   void import('@capacitor/app')
     .then(({ App }) => App.addListener('appStateChange', ({ isActive }) => {

@@ -1,11 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchManifest,
   fmtBytes,
   isNewerVersion,
   isValidManifest,
   readSkipVersion,
   shouldPromptUpdate,
   SKIP_VERSION_KEY,
+  TIMEOUT_MESSAGE,
+  toUpdateError,
+  withTimeout,
   writeSkipVersion,
   type AppVersionManifest,
   resolveManifestUrl,
@@ -80,5 +84,60 @@ describe('安卓应用内更新版本清单校验', () => {
     expect(resolveManifestUrl(false, '/')).toBe('/version.json');
     expect(resolveManifestUrl(false, '/sub')).toBe('/sub/version.json');
     expect(resolveManifestUrl(false, '/sub/')).toBe('/sub/version.json');
+  });
+
+  it('fetchManifest 成功解析合法清单并附带防缓存时间戳', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(manifest), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const got = await fetchManifest('https://game.tutw.cn/version.json');
+      expect(got.versionName).toBe('1.7.0');
+      expect(got.versionCode).toBe(8);
+      const calledUrl = String((fetchMock.mock.calls as unknown[][])[0][0]);
+      expect(calledUrl).toMatch(/^https:\/\/game\.tutw\.cn\/version\.json\?t=\d+$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('fetchManifest 对 HTTP 错误、坏 JSON、非法清单与网络异常给出清晰提示', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    await expect(fetchManifest('https://game.tutw.cn/version.json')).rejects.toThrow('版本清单读取失败（HTTP 503）');
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>bad</html>', { status: 200 })));
+    await expect(fetchManifest('https://game.tutw.cn/version.json')).rejects.toThrow('版本清单解析失败');
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ versionName: 'x' }), { status: 200 })));
+    await expect(fetchManifest('https://game.tutw.cn/version.json')).rejects.toThrow('版本清单格式无效');
+
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(fetchManifest('https://game.tutw.cn/version.json')).rejects.toThrow('网络异常，无法连接更新服务器');
+    vi.unstubAllGlobals();
+  });
+
+  it('withTimeout / fetchManifest 超时会拒绝并返回可读提示', async () => {
+    vi.useFakeTimers();
+    try {
+      const never = new Promise<never>(() => {});
+      const p = withTimeout(never, 500);
+      const assertion = expect(p).rejects.toThrow(TIMEOUT_MESSAGE);
+      await vi.advanceTimersByTimeAsync(500);
+      await assertion;
+
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+      const q = fetchManifest('https://game.tutw.cn/version.json', 300);
+      const assertion2 = expect(q).rejects.toThrow(TIMEOUT_MESSAGE);
+      await vi.advanceTimersByTimeAsync(300);
+      await assertion2;
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('toUpdateError 保留 Error 消息并兜底非 Error 值', () => {
+    expect(toUpdateError(new Error('自定义错误'), '兜底')).toBe('自定义错误');
+    expect(toUpdateError('oops', '兜底')).toBe('兜底');
+    expect(toUpdateError(new Error(''), '兜底')).toBe('兜底');
   });
 });

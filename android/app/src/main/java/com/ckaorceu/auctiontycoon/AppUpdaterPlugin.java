@@ -9,6 +9,7 @@ import android.provider.Settings;
 import android.util.Log;
 
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -45,8 +46,11 @@ public class AppUpdaterPlugin extends Plugin {
         try {
             var pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
             ret.put("versionName", pi.versionName == null ? "" : pi.versionName);
-            ret.put("versionCode", (int) pi.getLongVersionCode());
-        } catch (Exception e) {
+            // PackageInfoCompat 兼容 API 24-27（直接调 getLongVersionCode 在 Android 7/8 会抛 NoSuchMethodError）
+            ret.put("versionCode", (int) PackageInfoCompat.getLongVersionCode(pi));
+        } catch (Throwable e) {
+            // 捕获 Throwable 而非 Exception，避免 NoSuchMethodError 等 Error 让插件调用永远不返回
+            Log.e("AppUpdater", "getAppInfo failed", e);
             ret.put("versionName", "");
             ret.put("versionCode", 0);
         }

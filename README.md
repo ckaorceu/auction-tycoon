@@ -99,8 +99,8 @@
   - 1 局结算后房主可发起「再来一局」，沿用同房成员、累计净收益与钱包补底。
 - **本地多标签演示测试**：未配置 `VITE_SUPABASE_*` 时打开大厅「联机」弹窗，用本地演示身份登录建房；另开 1~3 个标签页用不同邮箱登录并输入同一 6 位房间码即可同房对战（基于 localStorage + Web Locks 运行同一套 `RoomService` 与投影代码）。
 - **正式部署（阶段 2）**：
-  1. 新建独立 Supabase 项目，设置 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`（见 `.env.example`，切勿把 `service_role` 放入前端变量）。
-  2. 运行 `SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... node scripts/deploy-multiplayer.mjs`（自动执行 SQL 迁移、打包部署 `mp-room` 并冒烟）。若希望注册即登，在 Auth → Providers → Email 中关闭 `Confirm email`（或在注册后点邮箱确认链接）。
+  1. 新建独立 Supabase 项目，设置 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_ANON_KEY`（见 `.env.example`，`VITE_SUPABASE_ANON_KEY` 兼容新版 `sb_publishable_...` 公钥或旧版 `anon` JWT；切勿把 `sb_secret_...` / `service_role` 放入前端变量）。
+  2. 运行 `SUPABASE_ACCESS_TOKEN=sbp_... SUPABASE_PROJECT_REF=... node scripts/deploy-multiplayer.mjs`（自动执行 SQL 迁移、从 Management API 读取公钥写入 `.env.local`、按官方 `metadata` 规范打包部署 `mp-room`、关闭网关 `verify_jwt` 并由函数内部调 `/auth/v1/user` 拒绝匿名用户，最后跑 401 冒烟）。后端 `sb_secret_` 由运行时 `SUPABASE_SECRET_KEYS` 自动注入且请求只放 `apikey` 头，轮换密钥后自动生效。若希望注册即登，在 Auth → Providers → Email 中关闭 `Confirm email`（或在注册后点邮箱确认链接）。
   3. Vercel 环境变量配置同名两个变量并重新部署；安卓 APK 在构建时注入相同环境变量后重打即可与网页同房对战。
 
 ## 0.8 公共快速匹配与轻联机挑战排行榜（同在 `feat/online-supabase` 分支）

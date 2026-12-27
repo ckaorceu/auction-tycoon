@@ -1,0 +1,4 @@
+[functions.mp-room]
+# 函数内部已通过 Supabase Auth /auth/v1/user 严格校验正式账号 JWT（并拒绝匿名用户）。
+# 关闭网关旧 JWT 校验可避免网关误拦非对称签名密钥或 sb_publishable_ apikey 请求。
+verify_jwt = false

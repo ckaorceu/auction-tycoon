@@ -12,12 +12,16 @@ export class SupabaseRestRepo implements MpRepository {
   ) {}
 
   private headers(extra?: Record<string, string>): Record<string, string> {
-    return {
+    const headers: Record<string, string> = {
       apikey: this.serviceRoleKey,
-      Authorization: `Bearer ${this.serviceRoleKey}`,
       'Content-Type': 'application/json',
-      ...(extra ?? {}),
     };
+    // 新版 sb_secret_ 不是 JWT，放 Authorization: Bearer 会被 PostgREST 当 JWT 解析而报 401；
+    // 官方要求只放 apikey 请求头（旧版 service_role JWT 仍需同时放 Bearer）。
+    if (!this.serviceRoleKey.startsWith('sb_')) {
+      headers.Authorization = `Bearer ${this.serviceRoleKey}`;
+    }
+    return { ...headers, ...(extra ?? {}) };
   }
 
   private async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {

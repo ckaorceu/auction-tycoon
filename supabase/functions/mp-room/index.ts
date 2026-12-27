@@ -41,9 +41,34 @@ async function verifyFormalUser(req: Request, supabaseUrl: string, anonKey: stri
   return { uid: user.id };
 }
 
+function readJsonMap(raw: string | undefined): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(obj).filter(([, v]) => typeof v === 'string' && v.length > 0)) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
-const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+// 优先用运行时自动注入的新版密钥（轮换后自动跟随更新），兼容旧版 service_role / anon JWT
+const secretMap = readJsonMap(Deno.env.get('SUPABASE_SECRET_KEYS'));
+const pubMap = readJsonMap(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS'));
+const SERVICE_ROLE =
+  secretMap.default ??
+  Object.values(secretMap)[0] ??
+  Deno.env.get('SUPABASE_SECRET_KEY') ??
+  Deno.env.get('MP_SERVER_SECRET_KEY') ??
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ??
+  '';
+const ANON_KEY =
+  pubMap.default ??
+  Object.values(pubMap)[0] ??
+  Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ??
+  Deno.env.get('MP_SERVER_API_KEY') ??
+  Deno.env.get('SUPABASE_ANON_KEY') ??
+  '';
 
 const repo = new SupabaseRestRepo(SUPABASE_URL, SERVICE_ROLE);
 const service = new RoomService(repo);

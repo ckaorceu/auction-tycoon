@@ -1,5 +1,6 @@
 import { computeStartPrice } from '../engine/auction';
-import { MAX_ROUNDS, VENUES } from '../engine/constants';
+import { MAX_ROUNDS, SHARED_CLUE_DURATION_MS, VENUES } from '../engine/constants';
+import { useCluePhaseClock } from '../hooks/useCluePhaseClock';
 import { useGameStore } from '../store/gameStore';
 import { fmtCompact, fmtMoney } from '../utils/format';
 import { GradeChip } from './ClueCard';
@@ -12,6 +13,7 @@ export function ClueSharedPanel() {
   const game = useGameStore((s) => s.game);
   const tryEarlyBidHuman = useGameStore((s) => s.tryEarlyBidHuman);
   const skipShared = useGameStore((s) => s.skipShared);
+  const { seconds, pct } = useCluePhaseClock(SHARED_CLUE_DURATION_MS);
   if (!game) return null;
 
   const venue = VENUES[game.venue];
@@ -32,7 +34,14 @@ export function ClueSharedPanel() {
         <span>
           本局投入 <b><CoinIcon size={13} />{fmtCompact(spent)}</b>
         </span>
-        <span className="r">全场免费 · 可用 {fmtCompact(human.coins)}</span>
+        <span className="r">
+          <b className={`clue-cd-inline${seconds <= 8 ? ' is-low' : ''}`}>⏱ {seconds}s</b> · 全场免费 · 可用 {fmtCompact(human.coins)}
+        </span>
+      </div>
+      <div className="clue-phase-cd is-shared" aria-label="公共线索倒计时">
+        <div className="clue-phase-cd-track">
+          <div className={`clue-phase-cd-fill${seconds <= 8 ? ' is-low' : ''}`} style={{ width: `${pct}%` }} />
+        </div>
       </div>
 
       {shared ? (

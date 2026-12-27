@@ -24,20 +24,28 @@ function botPlay(seed: number, style: 'greedy' | 'passive'): ChallengeDecision[]
     list.push(d);
   };
   go({ type: 'startClues' });
+  let finalActions = 0;
   for (let guard = 0; guard < 300 && sim.phase !== 'SETTLEMENT'; guard++) {
     if (sim.phase === 'CLUE_PERSONAL') {
-      if (style === 'greedy' && sim.game.personal.offers[0]) go({ type: 'buyPersonal', offerId: sim.game.personal.offers[0].id });
+      if (sim.game.personal.boughtOfferId) go({ type: 'skipPersonal' });
+      else if (style === 'greedy' && sim.game.personal.offers[0]) go({ type: 'buyPersonal', offerId: sim.game.personal.offers[0].id });
       else go({ type: 'skipPersonal' });
     } else if (sim.phase === 'CLUE_SHARED') go({ type: 'continueShared' });
     else if (sim.phase === 'EARLY_BID') go({ type: 'ackEarly' });
-    else if (sim.phase === 'CLUE_AUCTION') go({ type: 'clueTick' });
-    else if (sim.phase === 'FINAL_AUCTION') {
+    else if (sim.phase === 'CLUE_AUCTION') {
+      if ((sim.game.clueAuction?.ticks ?? 0) >= 2) go({ type: 'phaseTimeout' });
+      else go({ type: 'clueTick' });
+    } else if (sim.phase === 'FINAL_AUCTION') {
       const fa = sim.game.finalAuction!;
       const me = sim.game.players.find((p) => p.isHuman)!;
-      if (style === 'greedy' && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+      if (finalActions >= 4) go({ type: 'finalTimeout' });
+      else if (style === 'greedy' && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+        finalActions += 1;
         go({ type: 'finalBid', amount: nextMinBid(fa) });
-      } else if (fa.highBidderId !== HUMAN_ID) go({ type: 'finalPass' });
-      else go({ type: 'aiFinalStep' });
+      } else {
+        finalActions += 1;
+        go({ type: 'aiFinalStep' });
+      }
     } else if (sim.phase === 'REVEAL') go({ type: 'goSettlement' });
   }
   return list;

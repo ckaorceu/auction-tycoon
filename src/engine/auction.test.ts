@@ -116,19 +116,18 @@ describe('auction 最终拍卖引擎', () => {
     expect(fa.pricePaid).toBe(fa.currentPrice);
   });
 
-  it('无人出价：连续不跟价达到兜底上限即流拍；直接超时强制落槌也流拍', () => {
+  it('官方规则：连续「不跟价」不再触发提前落槌，仅超时强制落槌（forceFinish）结束', () => {
     let fa = newAuction(1_800_000);
-    for (let i = 0; i < 4; i++) fa = applyFinalPass(fa, ORDER[i]!, RICH);
-    expect(fa.finished).toBe(true);
+    for (let i = 0; i < 8; i++) fa = applyFinalPass(fa, ORDER[i % 4]!, RICH);
+    expect(fa.finished).toBe(false);
     expect(fa.winnerId).toBeNull();
-    expect(fa.pricePaid).toBe(0);
-    expect(fa.totalBids).toBe(0);
-    expect(fa.consecutivePasses).toBe(4);
+    expect(fa.consecutivePasses).toBe(8);
 
     let f2 = newAuction(1_800_000);
     f2 = forceFinish(f2);
     expect(f2.finished).toBe(true);
     expect(f2.winnerId).toBeNull();
+    expect(f2.pricePaid).toBe(0);
   });
 
   it('非永久不跟价不淘汰：跳过仍可随时出价；新出价后连续不跟价计数清零', () => {

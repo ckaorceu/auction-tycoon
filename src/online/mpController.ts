@@ -791,31 +791,42 @@ class MpController {
     }
   }
 
+  private pushAutoChallengeDecision(d: ChallengeDecision): void {
+    if (!this.challengeSim) return;
+    const r = applyChallengeDecision(this.challengeSim, d, Date.now());
+    if (!r.ok) return;
+    this.challengeSim = r.sim;
+    this.challengeDecisions.push(d);
+    useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+    if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
+  }
+
   private tickChallengeLocal(): void {
     if (!this.challengeSim || this.challengeSubmitting) return;
     const sim = this.challengeSim;
     const now = Date.now();
-    if (sim.phase === 'CLUE_AUCTION' && now - this.challengeLastAutoAt >= 1150) {
-      this.challengeLastAutoAt = now;
-      const r = applyChallengeDecision(sim, { type: 'clueTick' }, now);
-      if (r.ok) {
-        this.challengeSim = r.sim;
-        this.challengeDecisions.push({ type: 'clueTick' });
-        useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
-        if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
+
+    // 线索三阶段：固定倒计时结束自动推进（轻联机重放记录为 phaseTimeout 决策）
+    if (sim.phase === 'CLUE_PERSONAL' || sim.phase === 'CLUE_SHARED' || sim.phase === 'CLUE_AUCTION') {
+      if (sim.game.phaseDeadline != null && now >= sim.game.phaseDeadline) {
+        this.pushAutoChallengeDecision({ type: 'phaseTimeout' });
+        return;
+      }
+      if (sim.phase === 'CLUE_AUCTION' && now - this.challengeLastAutoAt >= 1400) {
+        this.challengeLastAutoAt = now;
+        this.pushAutoChallengeDecision({ type: 'clueTick' });
       }
       return;
     }
+
     if (sim.phase === 'FINAL_AUCTION' && sim.game.finalAuction && !sim.game.finalAuction.finished) {
-      if (now - this.challengeLastAutoAt >= 850) {
+      if (sim.game.turnDeadline !== null && now >= sim.game.turnDeadline) {
+        this.pushAutoChallengeDecision({ type: 'finalTimeout' });
+        return;
+      }
+      if (now - this.challengeLastAutoAt >= 900) {
         this.challengeLastAutoAt = now;
-        const r = applyChallengeDecision(sim, { type: 'aiFinalStep' }, now);
-        if (r.ok) {
-          this.challengeSim = r.sim;
-          this.challengeDecisions.push({ type: 'aiFinalStep' });
-          useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
-          if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
-        }
+        this.pushAutoChallengeDecision({ type: 'aiFinalStep' });
       }
     }
   }

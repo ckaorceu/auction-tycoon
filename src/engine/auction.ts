@@ -1,4 +1,4 @@
-import { BID_CHANCES, FINAL_PASS_CLOSE_LIMIT, WAN } from './constants';
+import { BID_CHANCES, WAN } from './constants';
 import type { FinalAuctionState, Money, MoneyRange, PlayerId } from './types';
 
 /** 起拍价 = 公开估值区间下限 × 60%，向下取整到 1 万 */
@@ -113,8 +113,9 @@ function finish(state: FinalAuctionState): FinalAuctionState {
 
 function checkEarlyClose(state: FinalAuctionState, coinsByPlayer: Record<PlayerId, Money>): FinalAuctionState {
   if (state.finished) return state;
+  // 官方规则：倒计时结束时最高有效报价者得标；仅当除领先者外全场再无任何可出价挑战者时提前锁定结果。
+  // 「不跟价」（非永久 pass）不再累计触发提前落槌。
   if (contenderIds(state, coinsByPlayer).length === 0) return finish(state);
-  if (state.consecutivePasses >= FINAL_PASS_CLOSE_LIMIT) return finish(state);
   return state;
 }
 

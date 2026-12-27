@@ -21,6 +21,10 @@ export const BID_CHANCES = 5;
 export const FINAL_AUCTION_DURATION_MS = 30_000;
 export const HUMAN_TURN_MS = FINAL_AUCTION_DURATION_MS;
 export const AI_TURN_DELAY_MS = 950;
+/** 线索收集三阶段的统一阶段时限（官方规则：各阶段均有时间限制，倒计时结束自动推进） */
+export const PERSONAL_CLUE_DURATION_MS = 45_000;
+export const SHARED_CLUE_DURATION_MS = 25_000;
+export const CLUE_AUCTION_DURATION_MS = 40_000;
 /** 玩家可用余额的破产保护下限（不影响累计硬币排名） */
 export const MIN_COINS_FLOOR = 1_500_000;
 

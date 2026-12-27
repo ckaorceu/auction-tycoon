@@ -17,6 +17,8 @@ export interface MpSeatDoc {
 export interface MpPersonalEntry {
   offers: ClueOffer[];
   boughtOfferId: string | null;
+  /** 个人候选替换补抽用的递增序号，保证不透明报价单 ID 永不重复 */
+  offerSeq?: number;
 }
 
 /** 服务端权威全量房间文档（仅存于 mp_room_secrets.doc，客户端永不直接读取） */

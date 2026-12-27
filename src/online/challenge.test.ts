@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextMinBid, canPlayerAct } from '../engine/auction';
-import { HUMAN_ID } from '../engine/constants';
+import { HUMAN_ID, VENUES } from '../engine/constants';
 import type { VenueId } from '../engine/types';
 import {
   applyChallengeDecision,
@@ -23,11 +23,14 @@ function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { 
 
   push({ type: 'startClues' });
   let guard = 0;
+  let finalActions = 0;
   while (sim.phase !== 'SETTLEMENT' && guard++ < 300) {
     const g = sim.game;
     switch (sim.phase) {
       case 'CLUE_PERSONAL': {
-        if (aggressive) {
+        if (g.personal.boughtOfferId) {
+          push({ type: 'skipPersonal' }); // 已买入 → 玩家自点「继续」进入公共线索
+        } else if (aggressive) {
           const affordable = g.personal.offers.find((o) => o.price <= g.players.find((p) => p.isHuman)!.coins * 0.2);
           if (affordable) push({ type: 'buyPersonal', offerId: affordable.id });
           else push({ type: 'skipPersonal' });
@@ -44,28 +47,32 @@ function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { 
         push({ type: 'ackEarly' });
         break;
       case 'CLUE_AUCTION': {
-        if (aggressive && g.clueAuction && (g.clueAuction.ticks ?? 0) < 2) {
+        if (aggressive && g.clueAuction && (g.clueAuction.ticks ?? 0) < 1) {
           const myLead = g.clueAuction.lots.find((l) => l.leaderId === HUMAN_ID);
           const target = !myLead ? g.clueAuction.lots.find((l) => l.leaderId !== HUMAN_ID) : undefined;
           const me = g.players.find((p) => p.isHuman)!;
-          const minNeed = target ? (target.currentBid === 0 ? target.price : target.currentBid + 50_000) : 0;
+          const minNeed = target ? (target.currentBid === 0 ? target.price : target.currentBid + VENUES[venue].clueStep) : 0;
           if (target && me.coins >= minNeed) {
             push({ type: 'clueBid', lotId: target.id });
             break;
           }
         }
-        push({ type: 'clueTick' });
+        if (g.clueAuction && (g.clueAuction.ticks ?? 0) >= 3) push({ type: 'phaseTimeout' });
+        else push({ type: 'clueTick' });
         break;
       }
       case 'FINAL_AUCTION': {
         const fa = g.finalAuction!;
         const me = g.players.find((p) => p.isHuman)!;
-        if (aggressive && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
-          push({ type: 'finalBid', amount: nextMinBid(fa) });
-        } else if (fa.highBidderId !== HUMAN_ID) {
-          push({ type: 'finalPass' });
+        if (finalActions < 4) {
+          finalActions += 1;
+          if (aggressive && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+            push({ type: 'finalBid', amount: nextMinBid(fa) });
+          } else {
+            push({ type: 'aiFinalStep' });
+          }
         } else {
-          push({ type: 'aiFinalStep' });
+          push({ type: 'finalTimeout' });
         }
         break;
       }

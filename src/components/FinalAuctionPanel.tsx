@@ -79,8 +79,14 @@ export function FinalAuctionPanel() {
       if (e.key === ' ') {
         if (isButton) return;
         e.preventDefault();
-        setAmountStr(String(nextMinBid(f)));
-        playSound('click');
+        // 官方规则：「最低出价」直接以当前允许的最小加价额出价
+        const amount = nextMinBid(f);
+        const chk = validateFinalBid(f, selfId, amount, h.coins);
+        if (chk.ok) st.humanFinalBid(amount);
+        else {
+          st.toast(chk.reason, 'danger');
+          playSound('lose');
+        }
         return;
       }
       if (e.key === 'Enter') {
@@ -210,14 +216,14 @@ export function FinalAuctionPanel() {
             <button
               type="button"
               className="ic-pill-btn ic-min-btn"
-              title="填入当前最低合法出价（快捷键：空格）"
+              disabled={!validateFinalBid(fa, myId, min, human.coins).ok}
+              title={`最低出价：直接以当前最小加价额 ${fmtMoney(min)} 出价（快捷键：空格）`}
               onClick={(e) => {
-                setAmountStr(String(min));
                 e.currentTarget.blur();
-                playSound('click');
+                humanFinalBid(min);
               }}
             >
-              最低
+              {compact ? '最低' : '最低出价'}
             </button>
           </div>
           <button
@@ -268,7 +274,7 @@ export function FinalAuctionPanel() {
       ) : iAmLeader && !fa.finished ? (
         <div className="fa-waiting ic-fa-waiting is-leader-hold">
           <span className="ic-turn-tag">♛ 你以 {fmtCompact(fa.currentPrice)} 领先全场</span>
-          <p className="fa-wait-note">保持到倒计时结束即可得标；其他人被顶掉后可随时反超。</p>
+          <p className="fa-wait-note">保持到倒计时结束即得标；被反超后可立即再出价。</p>
         </div>
       ) : (
         <div className="fa-waiting ic-fa-waiting">

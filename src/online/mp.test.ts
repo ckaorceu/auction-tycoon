@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clueTextForFact } from '../engine/clues';
 import { computeStartPrice } from '../engine/auction';
 import type { MpDoc } from './mpTypes';
-import { CLUE_IDLE_FINALIZE_MS, ONLINE_BANKROLL, ONLINE_TTL_MS } from './mpFlow';
+import { CLUE_HARD_TIMEOUT_MS, ONLINE_BANKROLL, ONLINE_TTL_MS } from './mpFlow';
 import { MemoryMpRepository } from './memoryRepo';
 import { RoomService } from './roomService';
 
@@ -79,13 +79,16 @@ describe('联机服务端：防作弊白名单投影', () => {
     expect(Object.keys(gB.knowledge)).toEqual(['p2']);
     // factId 全部脱敏为占位，不能通过 factId 反推藏品编号
     for (const o of gB.personal.offers) expect(o.factId).toBe('redacted');
-    // 未定位的藏品价值全部归零、格子为空
+    // 未定位的藏品价值全部归零、只下发 1 格公开锚点用于编号牌对位（不泄露 w×h）
     for (const it of gB.box.items) {
       const k = gB.knowledge['p2']?.[it.id];
       const located = Boolean(k?.cells && k.cells.length > 0);
       if (!located) {
         expect(it.value).toBe(0);
-        expect(it.cells).toEqual([]);
+        expect(it.cells).toHaveLength(1);
+        expect(it.w).toBe(1);
+        expect(it.h).toBe(1);
+        expect(it.catalogId).toBe(0);
       }
     }
     // 全量 JSON 字符串中找不到 A 私买的线索正文，也找不到未买候选的 factId
@@ -117,8 +120,8 @@ describe('联机服务端：防作弊白名单投影', () => {
         // 如果是第 1 回合先共享推进到珍贵线索再快速过到第 2 回合
         if (sh.snapshot!.game!.round < 2) {
           for (const u of env.users) await env.svc.performAction(u, env.roomId, 'continueShared', {});
-          // 珍贵线索静默落槌：推进时钟超过 5 秒
-          env.advance(CLUE_IDLE_FINALIZE_MS + 50);
+          // 珍贵线索按阶段倒计时结束：推进时钟超过固定阶段时限
+          env.advance(CLUE_HARD_TIMEOUT_MS + 50);
           await env.svc.tick(env.users[0]!, env.roomId);
         } else {
           break;

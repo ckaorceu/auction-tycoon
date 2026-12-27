@@ -46,6 +46,8 @@ export interface PersistedGame {
   finalAuction: FinalAuctionState | null;
   /** 玩家回合倒计时截止时间戳（毫秒）；非玩家回合为 null */
   turnDeadline: number | null;
+  /** 线索收集三阶段（个人/公共/珍贵）的阶段截止时间；联机由服务端下发 */
+  phaseDeadline?: number | null;
   /** 最终拍卖已推进的步数（同时作为 AI 随机流标签） */
   stepCount: number;
   log: LogEntry[];

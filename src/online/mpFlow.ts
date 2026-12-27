@@ -20,6 +20,7 @@ import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
   applyFactToKnowledge,
+  canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
   drawPreciousLots,
@@ -34,11 +35,14 @@ import {
   AI_PARAMS,
   BID_CHANCES,
   CATEGORY_IDS,
+  CLUE_AUCTION_DURATION_MS,
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
   FINAL_AUCTION_DURATION_MS,
   MAX_ROUNDS,
+  PERSONAL_CLUE_DURATION_MS,
   PERSONAS,
+  SHARED_CLUE_DURATION_MS,
   VENUES,
 } from '../engine/constants';
 import { deriveRng } from '../engine/rng';
@@ -75,12 +79,12 @@ export const ONLINE_BANKROLL: Record<VenueId, Money> = {
 
 export const ONLINE_TTL_MS = 15_000; // 超过 15 秒无心跳视为离线
 export const MATCH_TIMEOUT_MS = 12_000; // MATCH 界面最多停留 12 秒自动开始线索
-export const PERSONAL_TIMEOUT_MS = 45_000; // 个人线索最长选购 45 秒
-export const SHARED_OPEN_MS = 14_000; // R1 共享公示 14 秒
-export const SHARED_TIMEOUT_MS = 25_000; // R2~R4 含抢拍窗口 25 秒
+export const PERSONAL_TIMEOUT_MS = PERSONAL_CLUE_DURATION_MS; // 个人线索最长选购 45 秒
+export const SHARED_OPEN_MS = SHARED_CLUE_DURATION_MS; // 共享公示 25 秒（含抢拍窗口）
+export const SHARED_TIMEOUT_MS = SHARED_CLUE_DURATION_MS; // R2~R4 共享公示 25 秒
 export const EARLY_TIMEOUT_MS = 9_000; // 提前竞拍结果展示 9 秒后自动进入最终拍卖
-export const CLUE_IDLE_FINALIZE_MS = 5_000; // 珍贵线索全场 5 秒无人加价自动落槌
-export const CLUE_HARD_TIMEOUT_MS = 45_000; // 珍贵线索硬上限 45 秒
+/** 珍贵线索固定阶段倒计时（40 秒），出价不顺延总截止时间；倒计时结束或全场锁定无法再出价时结算 */
+export const CLUE_HARD_TIMEOUT_MS = CLUE_AUCTION_DURATION_MS;
 export const CLUE_TICK_MS = 1_150; // AI 线索竞拍节拍
 export const AI_ACT_DELAY_MS = 850; // 最终拍卖 AI 行动节拍（与单机一致）
 export const OFFLINE_PASS_GRACE_MS = 3_000; // 离线真人在最终拍卖 3 秒被动跳过
@@ -431,14 +435,23 @@ function startPersonalPhase(doc: MpDoc, round: number, now: number): void {
       knowledge: { ...g.knowledge, [p.id]: applyFactToKnowledge(g.box, g.knowledge[p.id] ?? {}, fact.id) },
       pool: removeFactsFromPool(g.pool, [fact.id]),
     };
-    g = pushLog(g, 'clue', `${labelOf(g, p.id)} 购入${offerLogLine(offer)}线索（花费 ${moneyText(offer.price)}，内容保密）`, round);
+    // 官方规则：其他竞拍者只能看到个人线索的品级（绝不写线索类型 kind）
+    g = pushLog(g, 'clue', `${labelOf(g, p.id)} 购入 1 条【${CLUE_GRADE_LABEL[offer.grade]}】线索（花费 ${moneyText(offer.price)}，内容仅本人可见）`, round);
   }
 
   // 2) 真人席位各自抽取独立候选（存服务端 onlinePersonal，投影时只发本人那份）
   for (const seat of doc.seats) {
     if (!seat.isHuman) continue;
-    const offers = drawPersonalOffers(g.pool, g.knowledge[seat.playerId] ?? {}, g.venue, deriveRng(g.seed, 'mp-human-offers', round, seat.playerId), 3);
-    doc.onlinePersonal[seat.playerId] = { offers, boughtOfferId: null };
+    let seq = 0;
+    const offers = drawPersonalOffers(
+      g.pool,
+      g.knowledge[seat.playerId] ?? {},
+      g.venue,
+      deriveRng(g.seed, 'mp-human-offers', round, seat.playerId),
+      3,
+      { makeId: () => `personal-${++seq}` },
+    );
+    doc.onlinePersonal[seat.playerId] = { offers, boughtOfferId: null, offerSeq: seq };
   }
 
   g = { ...g, round, personal: { offers: [], boughtOfferId: null }, shared: null, clueAuction: null };
@@ -475,6 +488,45 @@ function enterSharedPhase(doc: MpDoc, now: number): void {
 function tryAdvancePersonal(doc: MpDoc, now: number, force: boolean): void {
   if (humansAllReady(doc) || force || (doc.phaseDeadline !== null && now >= doc.phaseDeadline)) {
     enterSharedPhase(doc, now);
+  }
+}
+
+/**
+ * 候选补抽刷新：已被他人买走或已公示（不在 pool 中）的候选绝不作为灰卡留在列表里，
+ * 而是立即从剩余线索池换一条「该玩家尚未掌握」的新事实补满，维持最多 3 条可买候选。
+ */
+function refillOnlinePersonalOffers(doc: MpDoc): void {
+  const g = doc.game;
+  if (!g) return;
+  const poolSet = new Set(g.pool.map((f) => f.id));
+  const factMap = new Map(g.box.facts.map((f) => [f.id, f]));
+  for (const seat of doc.seats) {
+    if (!seat.isHuman) continue;
+    const entry = doc.onlinePersonal[seat.playerId];
+    if (!entry || entry.boughtOfferId) continue;
+    const known = g.knowledge[seat.playerId] ?? {};
+    const kept = entry.offers.filter((o) => {
+      if (!poolSet.has(o.factId)) return false;
+      const f = factMap.get(o.factId);
+      return f ? !knowsFact(known, f) : false;
+    });
+    let seq = entry.offerSeq ?? kept.length;
+    const missing = 3 - kept.length;
+    if (missing > 0) {
+      const excludeIds = new Set(kept.map((o) => o.factId));
+      const fresh = drawPersonalOffers(
+        g.pool,
+        known,
+        g.venue,
+        deriveRng(g.seed, 'mp-offer-refill', g.round, seat.playerId, seq, g.stepCount),
+        missing,
+        { excludeIds, makeId: () => `personal-${++seq}` },
+      );
+      entry.offers = [...kept, ...fresh];
+    } else {
+      entry.offers = kept;
+    }
+    entry.offerSeq = seq;
   }
 }
 
@@ -533,7 +585,7 @@ function enterClueAuctionPhase(doc: MpDoc, now: number): void {
     finished: false,
   };
   g = { ...g, clueAuction: auction };
-  g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 珍贵线索拍卖（全场 ${Math.round(CLUE_IDLE_FINALIZE_MS / 1000)} 秒无人加价自动落槌）——`);
+  g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 珍贵线索拍卖（阶段倒计时 ${Math.round(CLUE_HARD_TIMEOUT_MS / 1000)} 秒；倒计时结束或全部锁定无法再出价时结算）——`);
   if (auction.lots.length === 0) {
     g = pushLog(g, 'system', '线索池已见底，本回合没有珍贵线索可供竞拍');
     doc.game = g;
@@ -559,6 +611,10 @@ function enterClueAuctionPhase(doc: MpDoc, now: number): void {
   setPhase(doc, 'CLUE_AUCTION', now + CLUE_HARD_TIMEOUT_MS);
   doc.clueLastBidAt = now;
   doc.nextActAt = now + CLUE_TICK_MS;
+  // 若开场后所有标的都已被锁定且没有任何人能再提出有效加价，直接按「全部成交」提前结束
+  if (!canAnyoneBidOnClues(g.clueAuction ?? auction, g.venue, g.players)) {
+    finishClueAuction(doc, now);
+  }
 }
 
 function finishClueAuction(doc: MpDoc, now: number): void {
@@ -771,11 +827,11 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
         pool: removeFactsFromPool(g.pool, [fact.id]),
       };
       entry.boughtOfferId = offer.id;
-      g = pushLog(g, 'clue', `${me.name} 购入${offerLogLine(offer)}线索（花费 ${moneyText(offer.price)}，内容仅本人可见）`);
+      // 官方规则：公共日志只暴露个人线索品级，不暴露类型与正文
+      g = pushLog(g, 'clue', `${me.name} 购入 1 条【${CLUE_GRADE_LABEL[offer.grade]}】线索（花费 ${moneyText(offer.price)}，内容仅本人可见）`);
       next.game = g;
-      // 买完后自动视为本轮就绪
-      if (!next.phaseReady.includes(playerId)) next.phaseReady.push(playerId);
-      tryAdvancePersonal(next, now, false);
+      // 官方规则：买线索与点「继续」是两步——买下后留在本阶段展示正文，由玩家自点继续或倒计时结束推进
+      refillOnlinePersonalOffers(next);
       return { ok: true, doc: next };
     }
     case 'skipPersonal': {
@@ -827,7 +883,10 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
       }
       next.game = g;
       next.clueLastBidAt = now;
-      next.phaseDeadline = Math.max(next.phaseDeadline ?? 0, now + CLUE_HARD_TIMEOUT_MS);
+      // 官方规则：出价不延长阶段总倒计时；若此价后所有标的全部锁定且无人可再出价则立即结算
+      if (!canAnyoneBidOnClues(g.clueAuction!, g.venue, g.players)) {
+        finishClueAuction(next, now);
+      }
       return { ok: true, doc: next };
     }
     case 'finalBid': {
@@ -910,14 +969,16 @@ export function tickRoom(doc: MpDoc, now: number): { doc: MpDoc; changed: boolea
       if (next.phaseDeadline !== null && now >= next.phaseDeadline) enterFinalAuction(next, true, now);
       break;
     case 'CLUE_AUCTION': {
-      const idleDone = next.clueLastBidAt !== null && now - next.clueLastBidAt >= CLUE_IDLE_FINALIZE_MS;
       const hardDone = next.phaseDeadline !== null && now >= next.phaseDeadline;
-      if (idleDone || hardDone) {
+      if (hardDone || (next.game && !canAnyoneBidOnClues(next.game.clueAuction!, next.game.venue, next.game.players))) {
         finishClueAuction(next, now);
         break;
       }
       if (next.nextActAt !== null && now >= next.nextActAt) {
         stepClueMarketAiOnce(next, now);
+        if (next.phase === 'CLUE_AUCTION' && next.game?.clueAuction && !canAnyoneBidOnClues(next.game.clueAuction, next.game.venue, next.game.players)) {
+          finishClueAuction(next, now);
+        }
       }
       break;
     }
@@ -952,10 +1013,10 @@ function shouldTickMutate(doc: MpDoc, now: number): boolean {
     case 'REVEAL':
       return doc.phaseDeadline !== null && now >= doc.phaseDeadline;
     case 'CLUE_AUCTION': {
-      const idleDone = doc.clueLastBidAt !== null && now - doc.clueLastBidAt >= CLUE_IDLE_FINALIZE_MS;
       const hardDone = doc.phaseDeadline !== null && now >= doc.phaseDeadline;
       const aiDue = doc.nextActAt !== null && now >= doc.nextActAt;
-      return idleDone || hardDone || aiDue;
+      const locked = Boolean(doc.game?.clueAuction && !canAnyoneBidOnClues(doc.game.clueAuction!, doc.game.venue, doc.game.players));
+      return hardDone || aiDue || locked;
     }
     case 'FINAL_AUCTION': {
       const fa = doc.game?.finalAuction;

@@ -506,7 +506,7 @@ describe('gameStore 状态机：提前竞拍、最终拍卖与结算', () => {
     expect(parsed.status).toBe('ok');
     const loaded = parsed.save!;
     expect(loaded.phase).toBe('CLUE_SHARED');
-    expect(loaded.game).toEqual(save.game);
+    expect({ ...loaded.game!, phaseDeadline: null }).toEqual({ ...save.game!, phaseDeadline: null });
 
     use.getState().bootstrapFromSave(loaded);
     const s = use.getState();
@@ -671,13 +671,17 @@ describe('自检修复回归：实时扣费守恒、退出本场与自动线索�
         expect(use.getState().game!.clueAuction!.quietRounds).toBe(0);
       }
       const beforeRound = use.getState().game!.round;
-      let ticks = 0;
-      while (use.getState().phase === 'CLUE_AUCTION' && ticks < 40) {
+      // 前两轮 AI 静默也不得提前秒关（除非开场即已全部锁定且无人可出价）
+      use.getState().stepClueAuctionMarket();
+      if (use.getState().phase === 'CLUE_AUCTION') {
         use.getState().stepClueAuctionMarket();
-        ticks += 1;
+        expect(use.getState().phase).toBe('CLUE_AUCTION');
+        // 阶段倒计时到点后无需手动点按钮即自动收尾
+        const dl = use.getState().game!.phaseDeadline!;
+        expect(typeof dl).toBe('number');
+        use.getState().tickCluePhase(dl + 5);
       }
       expect(use.getState().phase).not.toBe('CLUE_AUCTION');
-      expect(ticks).toBeLessThanOrEqual(30);
       // 进入下一回合或提前竞拍锁定 / 最终拍卖
       expect(['CLUE_PERSONAL', 'FINAL_AUCTION', 'EARLY_BID']).toContain(use.getState().phase);
       if (use.getState().phase === 'CLUE_PERSONAL') {

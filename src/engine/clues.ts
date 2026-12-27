@@ -123,17 +123,57 @@ export function offerFromFact(fact: ClueFact, opaqueId: string, venueId: VenueId
   return { id: opaqueId, factId: fact.id, kind: fact.kind, grade, price: VENUES[venueId].cluePrices[grade] };
 }
 
-/** 个人线索候选：从线索池抽 3 条该玩家尚未掌握的事实 */
+/**
+ * 个人线索候选：从线索池抽该玩家尚未掌握的事实（已购买/已公示的已不在 pool 中，天然不会再出现）。
+ * 优先抽取「不同藏品 + 不同类型」的候选组合，避免 3 条候选全挤在同一藏品或同一类型上。
+ * 支持 excludeIds（补抽替换时避开已展示事实）与 makeId（生成唯一不透明报价单 ID）。
+ */
 export function drawPersonalOffers(
   pool: ClueFact[],
   knowledge: Knowledge,
   venueId: VenueId,
   rng: Rng,
   count = 3,
+  opts?: { excludeIds?: ReadonlySet<string>; makeId?: (index: number) => string },
 ): ClueOffer[] {
-  const candidates = pool.filter((f) => !knowsFact(knowledge, f));
-  const picked = rng.shuffle(candidates).slice(0, count);
-  return picked.map((f, i) => offerFromFact(f, `personal-${i + 1}`, venueId));
+  const candidates = pool.filter((f) => !knowsFact(knowledge, f) && !(opts?.excludeIds?.has(f.id) ?? false));
+  const shuffled = rng.shuffle(candidates);
+  const picked: ClueFact[] = [];
+  const usedItems = new Set<number>();
+  const usedKinds = new Set<ClueKind>();
+
+  // 第一轮：同时满足新藏品 + 新类型；第二轮：仅新藏品；第三轮：池子见底时补齐
+  for (const mode of ['both', 'item', 'any'] as const) {
+    for (const f of shuffled) {
+      if (picked.length >= count) break;
+      if (picked.includes(f)) continue;
+      if (mode === 'both' && (usedItems.has(f.itemId) || usedKinds.has(f.kind))) continue;
+      if (mode === 'item' && usedItems.has(f.itemId)) continue;
+      picked.push(f);
+      usedItems.add(f.itemId);
+      usedKinds.add(f.kind);
+    }
+    if (picked.length >= count) break;
+  }
+
+  return picked.slice(0, count).map((f, i) => offerFromFact(f, opts?.makeId ? opts.makeId(i) : `personal-${i + 1}`, venueId));
+}
+
+/** 官方规则：珍贵线索是否还有任何玩家能提出有效加价（正在领先某条的人不能切换也不能自加价） */
+export function canAnyoneBidOnClues(
+  auction: ClueAuctionState,
+  venueId: VenueId,
+  players: { id: PlayerId; coins: Money }[],
+): boolean {
+  if (auction.finished) return false;
+  for (const p of players) {
+    if (playerLeadingLot(auction, p.id)) continue; // 正在领先某条线索 → 无法提出任何新报价
+    for (const lot of auction.lots) {
+      if (lot.leaderId === p.id) continue;
+      if (lotMinBid(venueId, lot) <= p.coins) return true;
+    }
+  }
+  return false;
 }
 
 /** 共享线索：优先公示「所有玩家都还不知道」的事实 */

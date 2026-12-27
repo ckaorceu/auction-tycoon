@@ -73,8 +73,8 @@ describe('valuation 估值区间', () => {
       k = applyFactToKnowledge(box, k, fact.id);
       const next = estimateRange(venue, box.items.length, k);
       expect(rangeContains(ref, next)).toBe(true);
-      // 线索平移允许小幅波动（实测最大 1.179 倍），绝不允许大幅扩张
-      expect(widthOf(next)).toBeLessThanOrEqual(widthOf(prev) * 1.2 + WAN);
+      // 线索平移允许小幅波动（截尾分位模型实测单步最高约 1.30 倍），绝不允许大幅扩张
+      expect(widthOf(next)).toBeLessThanOrEqual(widthOf(prev) * 1.35 + WAN);
       if (widthOf(next) > widthOf(prev)) widenedSteps += 1;
       prev = next;
     }

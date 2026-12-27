@@ -384,6 +384,7 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): Persisted
     clueAuction,
     finalAuction,
     turnDeadline: null,
+    phaseDeadline: null,
     stepCount: Math.max(0, intOr(raw.stepCount, 0)),
     log,
     logSeq: Math.max(0, intOr(raw.logSeq, log.length)),

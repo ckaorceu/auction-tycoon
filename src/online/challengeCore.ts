@@ -21,6 +21,7 @@ import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
   applyFactToKnowledge,
+  canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
   drawPreciousLots,
@@ -35,11 +36,15 @@ import {
   AI_PARAMS,
   BID_CHANCES,
   CATEGORY_IDS,
+  CLUE_AUCTION_DURATION_MS,
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
+  FINAL_AUCTION_DURATION_MS,
   HUMAN_ID,
   MAX_ROUNDS,
+  PERSONAL_CLUE_DURATION_MS,
   PERSONAS,
+  SHARED_CLUE_DURATION_MS,
   VENUES,
 } from '../engine/constants';
 import { deriveRng } from '../engine/rng';
@@ -87,6 +92,8 @@ export type ChallengeDecision =
   | { type: 'finalPass' }
   | { type: 'finalExit' }
   | { type: 'aiFinalStep' }
+  | { type: 'phaseTimeout' }
+  | { type: 'finalTimeout' }
   | { type: 'goSettlement' };
 
 export const CHALLENGE_DECISION_TYPES = new Set<ChallengeDecision['type']>([
@@ -103,6 +110,8 @@ export const CHALLENGE_DECISION_TYPES = new Set<ChallengeDecision['type']>([
   'finalPass',
   'finalExit',
   'aiFinalStep',
+  'phaseTimeout',
+  'finalTimeout',
   'goSettlement',
 ]);
 
@@ -366,7 +375,8 @@ function runOneMarketRound(g: PersistedGame): { game: PersistedGame; done: boole
   const quietRounds = changed ? 0 : (auction.quietRounds ?? 0) + 1;
   auction = { ...auction, quietRounds, ticks };
   g = { ...g, clueAuction: auction, stepCount: Math.max(g.stepCount + 1, step) };
-  const done = quietRounds >= 2 || ticks >= 24;
+  // 官方规则：不按 AI 静默轮数提前结束，只在全场标的锁定且无人可再出价时提前结算
+  const done = !canAnyoneBidOnClues(auction, g.venue, g.players);
   return { game: g, done };
 }
 
@@ -496,8 +506,7 @@ export interface ChallengeApplyResult {
   sim: ChallengeSim;
 }
 
-/** 纯函数推进一帧挑战状态（客户端与服务器重放共用同一入口） */
-export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision, now = 0): ChallengeApplyResult {
+function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, now = 0): ChallengeApplyResult {
   const fail = (error: string): ChallengeApplyResult => ({ ok: false, error, sim: prev });
   if (!d || typeof d !== 'object' || !CHALLENGE_DECISION_TYPES.has(d.type)) return fail('非法决策类型');
 
@@ -529,8 +538,8 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
       );
       g = { ...g, knowledge: { ...g.knowledge, [HUMAN_ID]: applyFactToKnowledge(g.box, g.knowledge[HUMAN_ID] ?? {}, fact.id) }, pool: removeFactsFromPool(g.pool, [fact.id]), personal: { ...g.personal, boughtOfferId: offer.id } };
       g = pushLog(g, 'clue', `你 购入${offerLine(offer)}线索（花费 ${moneyText(offer.price)}）：${clueTextForFact(g.box, fact)}`);
-      const r = enterSharedPhase(g);
-      sim.game = r.game; sim.phase = r.phase;
+      // 官方规则：买下后留在当前阶段看清线索正文，由玩家点「继续」或阶段倒计时结束再推进
+      sim.game = { ...g, phaseDeadline: now + PERSONAL_CLUE_DURATION_MS };
       return { ok: true, sim };
     }
     case 'skipPersonal': {
@@ -549,9 +558,20 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
       sim.game = r.game; sim.phase = r.phase;
       return { ok: true, sim };
     }
-    case 'continueShared': {
+    case 'continueShared':
+    case 'phaseTimeout': {
+      if (d.type === 'phaseTimeout' && sim.phase === 'CLUE_PERSONAL') {
+        const r = enterSharedPhase(g);
+        sim.game = r.game; sim.phase = r.phase;
+        return { ok: true, sim };
+      }
+      if (d.type === 'phaseTimeout' && sim.phase === 'CLUE_AUCTION') {
+        const f = finishClueAuction(g);
+        sim.game = f.game; sim.phase = f.phase;
+        return { ok: true, sim };
+      }
       if (sim.phase !== 'CLUE_SHARED') return fail('当前不在共享线索阶段');
-      let cur = g;
+      const cur = g;
       if (cur.round >= 2 && !cur.earlyBid.used) {
         for (const p of cur.players) {
           if (p.isHuman) continue;
@@ -652,6 +672,14 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
       sim.game = r.game; sim.phase = r.phase;
       return { ok: true, sim };
     }
+    case 'finalTimeout': {
+      if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction || g.finalAuction.finished) return fail('当前不在最终拍卖');
+      let fg: PersistedGame = { ...g, finalAuction: forceFinish(g.finalAuction), stepCount: g.stepCount + 1 };
+      fg = pushLog(fg, 'system', '⏰ 最终拍卖倒计时结束，全场最高报价成交');
+      const r = afterFinal(fg, now);
+      sim.game = r.game; sim.phase = r.phase;
+      return { ok: true, sim };
+    }
     case 'goSettlement': {
       if (sim.phase !== 'REVEAL') return fail('当前不在揭晓阶段');
       const r = doSettlement(g);
@@ -661,6 +689,32 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
     default:
       return fail('未知决策');
   }
+}
+
+/** 纯函数推进一帧挑战状态（客户端与服务器重放共用同一入口；阶段时钟按 now 写入但从不参与重放判定，保证确定性） */
+export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision, now = 0): ChallengeApplyResult {
+  const r = applyChallengeDecisionInner(prev, d, now);
+  if (!r.ok) return r;
+  const outSim = r.sim;
+  let game = outSim.game;
+  const dur = outSim.phase === 'CLUE_PERSONAL'
+    ? PERSONAL_CLUE_DURATION_MS
+    : outSim.phase === 'CLUE_SHARED'
+      ? SHARED_CLUE_DURATION_MS
+      : outSim.phase === 'CLUE_AUCTION'
+        ? CLUE_AUCTION_DURATION_MS
+        : null;
+  const phaseChanged = prev.phase !== outSim.phase || prev.game.round !== outSim.game.round;
+  if (dur !== null) {
+    game = { ...game, phaseDeadline: phaseChanged ? now + dur : (game.phaseDeadline ?? now + dur) };
+  } else {
+    game = { ...game, phaseDeadline: null };
+  }
+  if (outSim.phase === 'FINAL_AUCTION' && game.finalAuction && !game.finalAuction.finished) {
+    // 从 prev 继承原截止时刻，避免每次 AI 步进把 30 秒倒计时重置续杯
+    game = { ...game, turnDeadline: prev.phase === 'FINAL_AUCTION' ? (prev.game.turnDeadline ?? now + FINAL_AUCTION_DURATION_MS) : now + FINAL_AUCTION_DURATION_MS };
+  }
+  return { ok: true, sim: { ...outSim, game } };
 }
 
 export interface ReplayScoreResult {

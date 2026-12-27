@@ -1,16 +1,18 @@
-import { CLUE_GRADE_LABEL, CLUE_KIND_LABEL, HUMAN_ID, VENUES } from '../engine/constants';
+import { CLUE_AUCTION_DURATION_MS, CLUE_GRADE_LABEL, CLUE_KIND_LABEL, HUMAN_ID, VENUES } from '../engine/constants';
 import { lotMinBid } from '../engine/clues';
+import { useCluePhaseClock } from '../hooks/useCluePhaseClock';
 import { useGameStore } from '../store/gameStore';
 import { fmtCompact, fmtMoney } from '../utils/format';
 import { ClueEmblemTile, CoinIcon } from './IndustrialBits';
 
-/** 阶段三：珍贵线索拍卖（每条线索同时只能有 1 个有效报价 / 每人只能领先 1 条 / 领先期间不可切换） */
+/** 阶段三：珍贵线索拍卖（官方规则：公开品级与类型、每人最多领先 1 条、领先不可切换、倒计时结束或全部锁定后成交） */
 export function ClueAuctionPanel() {
   const onlineActive = useGameStore((s) => s.onlineActive);
   const openModal = useGameStore((s) => s.openModal);
   const game = useGameStore((s) => s.game);
   const humanClueBid = useGameStore((s) => s.humanClueBid);
   const endClueAuction = useGameStore((s) => s.endClueAuction);
+  const { seconds, pct } = useCluePhaseClock(CLUE_AUCTION_DURATION_MS);
   if (!game || !game.clueAuction) return null;
 
   const auction = game.clueAuction;
@@ -29,6 +31,16 @@ export function ClueAuctionPanel() {
         <span className="r">步长 {fmtCompact(venue.clueStep)} · 可用 {fmtCompact(human.coins)}</span>
       </div>
 
+      <div className="clue-phase-cd is-bid" aria-label="珍贵线索倒计时">
+        <div className="clue-phase-cd-row">
+          <span>竞价倒计时（结束按最高报价成交）</span>
+          <b className={seconds <= 10 ? 'is-low' : ''}>{seconds}s</b>
+        </div>
+        <div className="clue-phase-cd-track">
+          <div className={`clue-phase-cd-fill${seconds <= 10 ? ' is-low' : ''}`} style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+
       <div className="ic-offer-list">
         {auction.lots.map((lot) => {
           const min = lotMinBid(game.venue, lot);
@@ -39,8 +51,8 @@ export function ClueAuctionPanel() {
           let reason = '';
           let shortReason = '';
           if (myLead) {
-            reason = '你正在该线索上领先：若不再被加价，数秒内自动成交';
-            shortReason = '领先保护';
+            reason = '你正在该线索上领先：保持到倒计时结束即由你竞得（领先期间不能切换其他标的）';
+            shortReason = '领先中';
           } else if (otherLead) {
             reason = `你正在领先其它线索，领先期间不能切换（${CLUE_GRADE_LABEL[leadingLot!.grade]}·${CLUE_KIND_LABEL[leadingLot!.kind]}）`;
             shortReason = '不可切换';
@@ -83,7 +95,7 @@ export function ClueAuctionPanel() {
       </div>
 
       <div className="ic-quota-line">
-        {onlineActive ? '全场 5 秒无人加价自动落槌 · 出价重置计时' : `自动竞价中 · 静默 ${auction.quietRounds ?? 0}/2 轮`}
+        品级与类型全场公开 · 正文仅拍得者可见 · 被超价后可立即重新选择标的
       </div>
       <div className="ic-bottom-single">
         {onlineActive ? (
@@ -91,7 +103,7 @@ export function ClueAuctionPanel() {
             查看我的线索记录 ({Object.keys(game.knowledge[myId] ?? {}).length})
           </button>
         ) : (
-          <button type="button" className="ic-pill-btn lime" onClick={() => endClueAuction()}>
+          <button type="button" className="ic-pill-btn lime" onClick={() => endClueAuction()} title="不等倒计时结束，立即按当前最高报价结算这 3 条线索">
             立即按当前报价结算 »
           </button>
         )}

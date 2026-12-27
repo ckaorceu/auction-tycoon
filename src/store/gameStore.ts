@@ -27,6 +27,7 @@ import { generateBlindBox } from '../engine/blindbox';
 import {
   applyClueBid,
   applyFactToKnowledge,
+  canAnyoneBidOnClues,
   clueTextForFact,
   drawPersonalOffers,
   drawPreciousLots,
@@ -39,13 +40,16 @@ import {
 } from '../engine/clues';
 import {
   BID_CHANCES,
+  CLUE_AUCTION_DURATION_MS,
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
   FINAL_AUCTION_DURATION_MS,
   HUMAN_ID,
   MAX_ROUNDS,
+  PERSONAL_CLUE_DURATION_MS,
   PERSONAS,
   SEASON_GAMES,
+  SHARED_CLUE_DURATION_MS,
   VENUES,
 } from '../engine/constants';
 import { performCheckin } from '../engine/checkin';
@@ -155,6 +159,8 @@ export interface GameStoreState {
   /** 最近结算 / 赛季结算新解锁、尚未展示给玩家的成就 */
   pendingUnlocks: string[];
   modal: ModalKind;
+  /** 单机线索阶段倒计时在弹窗暂停时保存的剩余毫秒数 */
+  clueTimerPausedLeft: number | null;
   onlineActive: boolean;
   onlineMeta: MpOnlineMeta | null;
   onlineClockOffset: number;
@@ -192,8 +198,10 @@ export interface GameStoreActions {
   humanFinalPass(): void;
   /** 退出本场最终竞价（不再参与本件盲盒出价，分红规则不受影响） */
   humanExitAuction(): void;
-  /** 推进一轮珍贵线索自动竞价（AI 依次决定是否加价；连续静默自动收尾） */
+  /** 推进一轮珍贵线索自动竞价（AI 按节拍出价；仅在倒计时结束或全场锁定无法再出价时收尾） */
   stepClueAuctionMarket(): void;
+  /** 单机线索三阶段倒计时到点检查 */
+  tickCluePhase(now: number): void;
   ensureHumanTimer(now: number): void;
   clearHumanTimer(): void;
   tickTimer(now: number): void;
@@ -264,6 +272,23 @@ function logClueOfferLine(offer: Pick<ClueOffer, 'grade' | 'kind'>): string {
 interface BuiltGame {
   game: PersistedGame;
   phase: Phase;
+}
+
+function cluePhaseDurationMs(phase: Phase): number | null {
+  if (phase === 'CLUE_PERSONAL') return PERSONAL_CLUE_DURATION_MS;
+  if (phase === 'CLUE_SHARED') return SHARED_CLUE_DURATION_MS;
+  if (phase === 'CLUE_AUCTION') return CLUE_AUCTION_DURATION_MS;
+  return null;
+}
+
+/** 阶段切换后统一写入对应线索阶段截止时间（非线索阶段清空） */
+function builtPhaseState(res: BuiltGame): { game: PersistedGame; phase: Phase; clueTimerPausedLeft: null } {
+  const ms = cluePhaseDurationMs(res.phase);
+  return {
+    game: { ...res.game, phaseDeadline: ms !== null ? Date.now() + ms : null },
+    phase: res.phase,
+    clueTimerPausedLeft: null,
+  };
 }
 
 function createGameState(params: {
@@ -385,7 +410,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
     g = pushLog(
       g,
       'clue',
-      `${personaLabel(p)} 购入 1 条${logClueOfferLine(offer)}线索（花费 ${fmtMoney(offer.price)}，内容保密）`,
+      `${personaLabel(p)} 购入 1 条【${CLUE_GRADE_LABEL[offer.grade]}】线索（花费 ${fmtMoney(offer.price)}，内容仅本人可见）`,
       round,
     );
   }
@@ -622,6 +647,7 @@ function buildInitialState(): GameStoreState {
     slotRevision: 0,
     pendingUnlocks: [],
     modal: null,
+    clueTimerPausedLeft: null,
     onlineActive: false,
     onlineMeta: null,
     onlineClockOffset: 0,
@@ -654,14 +680,18 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   bootstrapFromSave(save) {
     const now = Date.now();
     const src = save ?? createDefaultSave(now);
+    const nextPhase: Phase = save ? src.phase : 'MENU';
+    const nextGame = save ? src.game : null;
     setSoundMuted(src.settings.muted);
     set({
       hydrated: true,
       lastLoadStatus: save ? 'ok' : 'empty',
       today: dateKey(new Date(now)),
-      phase: save ? src.phase : 'MENU',
+      phase: nextPhase,
       season: src.season,
-      game: save ? src.game : null,
+      game: nextGame && nextGame.phaseDeadline == null && cluePhaseDurationMs(nextPhase) !== null
+        ? { ...nextGame, phaseDeadline: now + cluePhaseDurationMs(nextPhase)! }
+        : nextGame,
       daily: src.daily,
       achievements: src.achievements,
       best: src.best,
@@ -675,12 +705,30 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   },
 
   openModal(kind) {
-    set({ modal: kind });
+    const s = get();
+    if (!s.onlineActive && !s.challengeActive && s.game?.phaseDeadline != null && s.clueTimerPausedLeft === null) {
+      set({
+        modal: kind,
+        clueTimerPausedLeft: Math.max(0, s.game.phaseDeadline - Date.now()),
+        game: { ...s.game, phaseDeadline: null },
+      });
+    } else {
+      set({ modal: kind });
+    }
     playSound('click');
   },
 
   closeModal() {
-    set({ modal: null });
+    const s = get();
+    if (s.clueTimerPausedLeft !== null && s.game) {
+      set({
+        modal: null,
+        game: { ...s.game, phaseDeadline: Date.now() + s.clueTimerPausedLeft },
+        clueTimerPausedLeft: null,
+      });
+    } else {
+      set({ modal: null, clueTimerPausedLeft: null });
+    }
   },
 
   applyOnlineSnapshot({ game, phase, meta }) {
@@ -796,7 +844,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.onlineActive || s.challengeActive) { onlineBridge?.dispatch('startClues'); return; }
     if (s.phase !== 'MATCH' || !s.game) return;
     const res = enterPersonalPhase(s.game, 1);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('click');
   },
 
@@ -856,7 +904,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.onlineActive || s.challengeActive) { onlineBridge?.dispatch('skipPersonal'); return; }
     if (s.phase !== 'CLUE_PERSONAL' || !s.game) return;
     const res = enterSharedPhase(s.game);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('click');
   },
 
@@ -896,7 +944,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       return;
     }
     const res = executeEarlyBid(g, human.id);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('lock');
   },
 
@@ -924,7 +972,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         const will = decideEarlyBid(obs, deriveRng(g.seed, 'ai-early', g.round, p.id));
         if (will) {
           const res = executeEarlyBid(g, p.id);
-          set({ game: res.game, phase: res.phase });
+          set(builtPhaseState(res));
           playSound('lock');
           return;
         }
@@ -932,7 +980,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     }
 
     const res = enterClueAuctionPhase(g);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('click');
   },
 
@@ -941,7 +989,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.onlineActive || s.challengeActive) { onlineBridge?.dispatch('ackEarly'); return; }
     if (s.phase !== 'EARLY_BID' || !s.game) return;
     const res = startFinalAuctionPhase(s.game, true);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('gavel');
   },
 
@@ -977,6 +1025,9 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     g = { ...g, stepCount: g.stepCount + 1 };
     set({ game: g });
     playSound('bidPulse');
+    if (!canAnyoneBidOnClues(auction, g.venue, g.players)) {
+      get().endClueAuction();
+    }
   },
 
   stepClueAuctionMarket() {
@@ -1028,17 +1079,36 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     g = { ...g, clueAuction: auction, stepCount: Math.max(g.stepCount + 1, step) };
     if (changed) playSound('bidPulse');
 
-    if (quietRounds >= 2 || ticks >= 24) {
-      g = pushLog(
-        g,
-        'system',
-        quietRounds >= 2 ? '连续两轮 AI 均未再加价，本轮珍贵线索竞价自动收尾' : '线索竞价轮数达到上限，自动结束本轮竞价',
-      );
+    // 官方规则：不再按「AI 两轮静默」提前秒收摊；仅当全场所有标的都被领先锁定且无人再能出价时提前结束
+    if (!canAnyoneBidOnClues(auction, g.venue, g.players)) {
+      g = pushLog(g, 'system', '全部珍贵线索均已锁定且其他竞拍者无法再加价，提前结算本阶段');
       set({ game: g });
       get().endClueAuction();
       return;
     }
     set({ game: g });
+  },
+
+  tickCluePhase(now) {
+    const s = get();
+    if (s.onlineActive || s.challengeActive || s.modal !== null || !s.game) return;
+    const g = s.game;
+    if (g.phaseDeadline == null || now < g.phaseDeadline) return;
+
+    if (s.phase === 'CLUE_PERSONAL') {
+      const human = g.players.find((p) => p.id === (g.selfId ?? HUMAN_ID));
+      const prefix = g.personal.boughtOfferId ? '已购入线索，倒计时结束自动进入公共线索' : `${human ? '本轮未选购线索' : ''}个人线索倒计时结束，视为跳过`;
+      const nextG = pushLog({ ...g, phaseDeadline: null }, 'system', `⏰ ${prefix}`);
+      const res = enterSharedPhase(nextG);
+      set(builtPhaseState(res));
+      playSound('click');
+    } else if (s.phase === 'CLUE_SHARED') {
+      set({ game: pushLog({ ...g, phaseDeadline: null }, 'system', '⏰ 公共线索公示倒计时结束，自动推进') });
+      get().skipShared();
+    } else if (s.phase === 'CLUE_AUCTION') {
+      set({ game: pushLog(g, 'system', '⏰ 珍贵线索拍卖倒计时结束，按当前最高有效报价结算') });
+      get().endClueAuction();
+    }
   },
 
   endClueAuction() {
@@ -1108,7 +1178,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       stepCount: g.stepCount + 1,
     };
     const res = advanceAfterClueAuction(g);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('click');
   },
 
@@ -1147,7 +1217,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       }),
     );
     const res = afterFinalAction(g);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('bidPulse');
     if (res.phase === 'REVEAL') playSound('gavel');
   },
@@ -1163,7 +1233,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
     g = pushLog(g, 'pass', '你 暂不跟价');
     const res = afterFinalAction(g);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('pass');
     if (res.phase === 'REVEAL') playSound('gavel');
   },
@@ -1179,7 +1249,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
     g = pushLog(g, 'pass', '你 退出本场最终竞价（不再参与本件盲盒出价；若成交价超出身价仍可获得分红）');
     const res = afterFinalAction(g);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('pass');
     if (res.phase === 'REVEAL') playSound('gavel');
   },
@@ -1210,7 +1280,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     let g: PersistedGame = { ...g0, finalAuction: nextFa, stepCount: g0.stepCount + 1, turnDeadline: null };
     g = pushLog(g, 'system', '⏰ 最终拍卖倒计时结束，最高有效报价者得标');
     const res = afterFinalAction(g);
-    set({ game: res.game, phase: res.phase });
+    set(builtPhaseState(res));
     playSound('gavel');
   },
 
@@ -1258,7 +1328,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         g = { ...g, finalAuction: nextFa };
         g = pushLog(g, decision.flavor === 'bluff' ? 'bluff' : 'bid', text);
         const res = afterFinalAction(g);
-        set({ game: res.game, phase: res.phase });
+        set(builtPhaseState(res));
         playSound('bidPulse');
         if (res.phase === 'REVEAL') playSound('gavel');
         return;

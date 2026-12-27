@@ -10,7 +10,9 @@ import type { ItemKnowledge, Knowledge, Money, MoneyRange, VenueId } from './typ
  * - 集齐更多线索 → 候选集合变小 → 分布与区间显著收窄。
  */
 
-export const CONFIDENCE_Z = 2.2;
+export const CONFIDENCE_Z = 1.8;
+/** 截尾上限分位：削平图鉴里少数 400 万天价长尾对整盒方差的放大，让每条品质/轮廓线索都能灵敏收窄区间 */
+export const WINSOR_CAP_Q = 0.92;
 
 export interface Moments {
   mean: number;
@@ -115,6 +117,34 @@ export interface BoxMoments {
   hardHi: Money;
 }
 
+/** 单件截尾矩（按品质先验权重求候选 q92 加权分位，把高于它的价格按该分位计权），硬边界 min/max 仍用真实值 */
+function itemWinsorMoments(venueId: VenueId, k: ItemKnowledge | undefined): Moments {
+  const cands = candidateCatalogForKnowledge(venueId, k);
+  const list = cands.map((c) => ({ p: c.price, w: candidateWeight(venueId, c, Boolean(k?.quality)) })).sort((a, b) => a.p - b.p);
+  const tot = list.reduce((s, x) => s + x.w, 0);
+  let cap = list.length > 0 ? list[list.length - 1]!.p : 0;
+  let acc = 0;
+  for (const x of list) {
+    acc += x.w;
+    if (tot > 0 && acc / tot >= WINSOR_CAP_Q) {
+      cap = x.p;
+      break;
+    }
+  }
+  let wSum = 0;
+  let m1 = 0;
+  let m2 = 0;
+  for (const x of list) {
+    const p = Math.min(x.p, cap);
+    wSum += x.w;
+    m1 += x.w * p;
+    m2 += x.w * p * p;
+  }
+  if (wSum <= 0) return { mean: 0, variance: 0 };
+  const mean = m1 / wSum;
+  return { mean, variance: Math.max(0, m2 / wSum - mean * mean) };
+}
+
 export function boxMoments(venueId: VenueId, itemCount: number, knowledge: Knowledge): BoxMoments {
   let mean = 0;
   let variance = 0;
@@ -122,7 +152,7 @@ export function boxMoments(venueId: VenueId, itemCount: number, knowledge: Knowl
   let hardHi = 0;
   for (let i = 1; i <= itemCount; i++) {
     const k = knowledge[i];
-    const m = itemMoments(venueId, k);
+    const m = itemWinsorMoments(venueId, k);
     mean += m.mean;
     variance += m.variance;
     const hard = itemRange(venueId, k);

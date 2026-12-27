@@ -1,7 +1,7 @@
 import { clueTextForFact } from '../engine/clues';
 import type { Phase } from '../engine/types';
 import type { PersistedGame } from '../store/types';
-import { CLUE_IDLE_FINALIZE_MS, isOnlineSeat } from './mpFlow';
+import { isOnlineSeat } from './mpFlow';
 import type { MpDoc, MpOnlineMeta, MpSeatPublic, MpSnapshot } from './mpTypes';
 
 function clone<T>(v: T): T {
@@ -14,13 +14,23 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
   if (!full) return null;
   const revealAll = doc.phase === 'REVEAL' || doc.phase === 'SETTLEMENT';
   const ownKnowledge = full.knowledge[viewerPlayerId] ?? {};
-  const poolIds = new Set(full.pool.map((f) => f.id));
 
-  // 1) 藏品列表：未揭晓时仅「已被我轮廓定位」的藏品保留真实信息，其余只给无真值占位
+  // 1) 藏品列表：未揭晓时下发「编号牌公开锚点格 cells[0]」供箱内编号对位，但绝不暴露完整 w×h 轮廓与真值
   const items = full.box.items.map((it) => {
     const located = Boolean(ownKnowledge[it.id]?.cells && ownKnowledge[it.id]!.cells!.length > 0);
     if (revealAll || located) return clone(it);
-    return { id: it.id, catalogId: 0, name: '', category: 'tactical' as const, quality: 'C' as const, cells: [], w: 0, h: 0, size: 0, value: 0 };
+    return {
+      id: it.id,
+      catalogId: 0,
+      name: '',
+      category: 'tactical' as const,
+      quality: 'C' as const,
+      cells: it.cells[0] !== undefined ? [it.cells[0]] : [],
+      w: 1,
+      h: 1,
+      size: 1,
+      value: 0,
+    };
   });
 
   // 2) 我购入的个人线索预计算文本（替代客户端查 factId 反推）
@@ -78,7 +88,7 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
             kind: o.kind,
             grade: o.grade,
             price: o.price,
-            soldOut: o.id !== entry.boughtOfferId && !poolIds.has(o.factId),
+            soldOut: false, // 服务端已在他人购买时自动换新补满，不会留下「被买走」灰卡
           })),
           boughtOfferId: entry.boughtOfferId,
         }
@@ -92,6 +102,7 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
       : null,
     finalAuction: full.finalAuction ? clone(full.finalAuction) : null,
     turnDeadline: full.turnDeadline, // 相对服务端 deadline，客户端只用来显示倒计时
+    phaseDeadline: doc.phaseDeadline,
     stepCount: 0,
     log: clone(full.log), // 服务端写入时已保证日志无私线索正文
     logSeq: full.logSeq,
@@ -120,11 +131,6 @@ export function buildSnapshotForViewer(doc: MpDoc, viewerPlayerId: string, now: 
   const humanIdSet = new Set(humanSeats.map((s) => s.playerId));
   const readyIds = doc.phaseReady.filter((id) => humanIdSet.has(id));
 
-  const clueIdleRemainingMs =
-    doc.phase === 'CLUE_AUCTION' && doc.clueLastBidAt !== null
-      ? Math.max(0, CLUE_IDLE_FINALIZE_MS - (now - doc.clueLastBidAt))
-      : null;
-
   const meta: MpOnlineMeta = {
     roomId: doc.roomId,
     code: doc.code,
@@ -142,7 +148,6 @@ export function buildSnapshotForViewer(doc: MpDoc, viewerPlayerId: string, now: 
     readyCount: readyIds.length,
     humanCount: humanSeats.length,
     iAmReady: readyIds.includes(viewerPlayerId),
-    clueIdleRemainingMs,
   };
 
   return {

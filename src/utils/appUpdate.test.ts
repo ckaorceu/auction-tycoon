@@ -8,6 +8,8 @@ import {
   SKIP_VERSION_KEY,
   writeSkipVersion,
   type AppVersionManifest,
+  resolveManifestUrl,
+  ANDROID_VERSION_MANIFEST_URL,
 } from './appUpdate';
 
 const manifest: AppVersionManifest = {
@@ -70,5 +72,13 @@ describe('安卓应用内更新版本清单校验', () => {
     expect(isValidManifest({})).toBe(false);
     expect(fmtBytes(7035538)).toBe('6.7 MB');
     expect(fmtBytes(51200)).toBe('50 KB');
+  });
+
+  it('安卓原生从线上域名读取更新清单，网页端走站点相对路径', () => {
+    expect(ANDROID_VERSION_MANIFEST_URL).toBe('https://game.tutw.cn/version.json');
+    expect(resolveManifestUrl(true, '/')).toBe('https://game.tutw.cn/version.json');
+    expect(resolveManifestUrl(false, '/')).toBe('/version.json');
+    expect(resolveManifestUrl(false, '/sub')).toBe('/sub/version.json');
+    expect(resolveManifestUrl(false, '/sub/')).toBe('/sub/version.json');
   });
 });

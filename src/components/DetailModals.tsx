@@ -53,7 +53,7 @@ export function SettleDetailModal() {
   const myId = game.selfId ?? HUMAN_ID;
   return (
     <ModalShell title="本局收支逐项明细" icon="📊" onClose={close} wide>
-      <div className="table-wrap">
+      <div className="table-wrap settle-full-wrap">
         <table className="settle-table settle-table-full">
           <thead>
             <tr>

@@ -420,3 +420,242 @@
     padding: 2px 8px;
   }
 }
+
+/* ==================== 全量弹窗 / 页面裁切补漏（v1.7.3） ==================== */
+
+/* 1) 弹窗 grid 轨道固定为可用内容宽度：避免 98vw + 安全区 padding 把卡片顶出屏幕右侧 */
+.modal-backdrop {
+  grid-template-columns: minmax(0, 1fr);
+}
+.modal-card,
+.modal-card.is-wide {
+  max-width: 100%;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .modal-backdrop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal-card,
+  .modal-card.is-wide {
+    width: 100%;
+    max-width: 940px;
+  }
+}
+
+/* 2) 赛季结算 / 每日挑战结算页：矮横屏允许整页纵向滚动，按钮与说明不再被 .app 裁掉 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .screen.season-screen {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 4px 12px calc(14px + var(--native-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+  .season-screen .season-hero {
+    padding: 2px 0 10px;
+  }
+  .season-screen .season-hero h1 {
+    font-size: clamp(20px, 5vw, 30px);
+    margin: 4px 0 6px;
+    letter-spacing: 2px;
+  }
+  .season-screen .season-sub {
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .season-screen .season-board {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .season-screen .season-rank,
+  .season-screen .season-card {
+    padding: 10px 12px;
+  }
+  .season-screen .season-actions {
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .season-screen .daily-result-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .season-screen .result-card {
+    padding: 8px 10px;
+  }
+  .season-screen .result-card b {
+    font-size: 17px;
+  }
+  .season-screen .season-reset-note,
+  .season-screen .season-best-note {
+    margin-top: 8px;
+  }
+}
+
+/* 3) 结算逐项明细 9 列表格：窄屏允许横向滚动，数字不再被单元格裁掉 */
+.table-wrap.settle-full-wrap {
+  overflow-x: auto;
+  overflow-y: visible;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.settle-table-full {
+  min-width: 680px;
+}
+.settle-table-full td,
+.settle-table-full th {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+/* 4) 最终拍卖：矮屏压缩控件间距，避免最底部「加价步长」提示被裁 2px */
+@media (orientation: landscape) and (max-height: 400px) {
+  .ic-fa-controls {
+    gap: 4px;
+  }
+  .ic-fa-validate {
+    flex: none;
+    font-size: 9px;
+    line-height: 1.2;
+  }
+}
+
+/* 5) 安卓更新弹窗：矮横屏压缩日志与间距，首屏即可看到全部操作按钮（长日志在框内滚动） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .upd-card {
+    gap: 6px;
+  }
+  .upd-version-row {
+    padding: 5px 9px;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .upd-notes h3 {
+    margin-bottom: 3px;
+    font-size: 11px;
+  }
+  .upd-notes pre {
+    max-height: 64px;
+    padding: 5px 8px;
+    font-size: 10.5px;
+    line-height: 1.42;
+  }
+  .upd-meta {
+    font-size: 10px;
+  }
+  .upd-progress-label {
+    margin-top: 3px;
+    font-size: 10.5px;
+  }
+  .upd-permission,
+  .upd-error {
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .upd-actions {
+    gap: 6px;
+  }
+  .upd-actions .btn {
+    min-height: 26px;
+    height: 26px;
+    padding: 2px 9px;
+    font-size: 11px;
+  }
+  .upd-hint {
+    font-size: 10px;
+    line-height: 1.35;
+  }
+}
+
+/* 6) 赛季结算排名副标题在矮横屏双栏下换行，避免出现省略号截断 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .season-screen .rank-sub {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.35;
+    font-size: 10.5px;
+  }
+  .season-screen .rank-row {
+    padding: 6px 8px;
+    gap: 8px;
+  }
+  .season-screen .rank-list {
+    gap: 5px;
+  }
+  .season-screen .section-title {
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+}
+
+/* 7) 最终拍卖底部校验提示：覆盖既有 !important，压缩后完整落在面板内 */
+@media (orientation: landscape) and (max-height: 400px) {
+  .ic-side-screen .final-panel .ic-fa-controls {
+    gap: 2px !important;
+    padding-top: 0 !important;
+  }
+  .ic-side-screen .final-panel .ic-fa-validate {
+    flex: 0 0 auto;
+    font-size: 9px !important;
+    line-height: 1.15 !important;
+  }
+}
+
+/* 8) 弹窗在四向安全区 + 矮屏下始终完整落于可视区：grid 行也约束为可用高度 */
+.modal-backdrop {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.modal-card,
+.modal-card.is-wide {
+  width: min(560px, 100%);
+  max-width: 100%;
+  max-height: 100%;
+}
+.modal-card.is-wide {
+  width: min(780px, 100%);
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .modal-card,
+  .modal-card.is-wide {
+    width: 100%;
+    max-width: 940px;
+    max-height: 100%;
+  }
+}
+
+/* 9) 矮横屏菜单装饰水印不再探出屏幕底部（纯装饰，避免把页面撑出纵向溢出） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ic-menu .ic-watermark {
+    display: none;
+  }
+}
+
+/* 10) 结算/宽侧栏时左侧盲盒格子变窄：格内价值去掉左右内缩并缩小字号，5 位金额（15.6万 / 1,350）完整显示 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ic-grid-chassis .box-cell .cell-value {
+    left: 0;
+    right: 0;
+    padding: 0 1px;
+    text-overflow: clip;
+  }
+  .ic-grid-chassis .box-cell.is-tiny .cell-value {
+    font-size: 7.5px;
+    line-height: 11px;
+    letter-spacing: -0.25px;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 700px) {
+  .ic-grid-chassis .box-cell.is-tiny .cell-value {
+    font-size: 7px;
+    line-height: 11px;
+    letter-spacing: -0.3px;
+  }
+}

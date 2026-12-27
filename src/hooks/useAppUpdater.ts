@@ -4,6 +4,7 @@ import { useGameStore } from '../store/gameStore';
 import {
   isValidManifest,
   readSkipVersion,
+  resolveManifestUrl,
   shouldPromptUpdate,
   writeSkipVersion,
   type AppVersionManifest,
@@ -86,8 +87,8 @@ export const useAppUpdaterStore = create<AppUpdaterState>((set, get) => ({
       attachProgressListener();
       const current = await Updater.getAppInfo();
       const base = (import.meta.env.BASE_URL ?? '/') || '/';
-      const prefix = base.endsWith('/') ? base : `${base}/`;
-      const res = await fetch(`${prefix}version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const manifestUrl = resolveManifestUrl(isNativeAndroid(), base);
+      const res = await fetch(`${manifestUrl}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`版本清单读取失败（HTTP ${res.status}）`);
       const raw: unknown = await res.json();
       if (!isValidManifest(raw)) throw new Error('版本清单格式无效');

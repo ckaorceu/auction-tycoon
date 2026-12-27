@@ -63,3 +63,12 @@ export function fmtBytes(bytes?: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** 安卓原生 WebView 的页面由本地安装包提供，更新清单必须走线上域名才能发现新版本 */
+export const ANDROID_VERSION_MANIFEST_URL = 'https://game.tutw.cn/version.json';
+
+export function resolveManifestUrl(isNative: boolean, baseUrl: string): string {
+  if (isNative) return ANDROID_VERSION_MANIFEST_URL;
+  const prefix = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  return `${prefix}version.json`;
+}

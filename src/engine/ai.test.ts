@@ -97,9 +97,9 @@ describe('ai AI 估值与心理上限', () => {
   });
 
   it('收藏家对已知的心仪品类估值 +20%；敌意只在玩家领先时抬高出价上限', () => {
-    const knowledge: Knowledge = { 1: { category: 'jewelry', quality: 'Z' } };
+    const knowledge: Knowledge = { 1: { category: 'jewel', quality: 'Z' } };
     const nangong = makeObs({ persona: 'nangong', knowledge });
-    const collector = makeObs({ persona: 'collector', selfId: 'collector', knowledge, favoriteCategory: 'jewelry' });
+    const collector = makeObs({ persona: 'collector', selfId: 'collector', knowledge, favoriteCategory: 'jewel' });
     expect(knowsFavorite(collector)).toBe(true);
     expect(aiEstimate(collector).value).toBeGreaterThan(aiEstimate(nangong).value);
 
@@ -115,9 +115,9 @@ describe('ai AI 估值与心理上限', () => {
   it('线索越多 AI 估值越精确：区间变窄但不读取真值', () => {
     const empty = makeObs({ knowledge: {} });
     const labeled: Knowledge = {
-      1: { category: 'digital', quality: 'S' },
-      2: { category: 'books', quality: 'B' },
-      3: { category: 'painting', quality: 'A' },
+      1: { category: 'audio', quality: 'S' },
+      2: { category: 'collect', quality: 'B' },
+      3: { category: 'tactical', quality: 'A' },
     };
     const informed = makeObs({ knowledge: labeled });
     const r1 = aiEstimate(empty).range;

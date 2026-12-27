@@ -1,4 +1,4 @@
-import { actorIdOf, hasPassedOut } from '../engine/auction';
+import { hasPassedOut } from '../engine/auction';
 import { HUMAN_ID } from '../engine/constants';
 import { PERSONAS } from '../engine/constants';
 import type { PersonaId } from '../engine/types';
@@ -19,7 +19,7 @@ export function PlayersPanel({ forceFull = false }: { forceFull?: boolean }) {
   const fa = game.finalAuction;
   const ca = game.clueAuction;
   const inFinal = phase === 'FINAL_AUCTION' || phase === 'REVEAL' || phase === 'SETTLEMENT';
-  const actor = phase === 'FINAL_AUCTION' && fa && !fa.finished ? actorIdOf(fa) : null;
+  const actor: string | null = null;
   const winnerId = phase === 'REVEAL' || phase === 'SETTLEMENT' ? (game.settlement?.winnerId ?? fa?.winnerId ?? null) : null;
 
   return (

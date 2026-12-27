@@ -6,13 +6,14 @@ import {
   decidePersonalClue,
 } from '../engine/ai';
 import {
-  actorIdOf,
   alignAuctionTurn,
   applyFinalBid,
   applyFinalPass,
   canPlayerAct,
   computeStartPrice,
   createFinalAuction,
+  forceFinish,
+  hasPassedOut,
   validateFinalBid,
 } from '../engine/auction';
 import { generateBlindBox } from '../engine/blindbox';
@@ -35,7 +36,7 @@ import {
   CATEGORY_IDS,
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
-  HUMAN_TURN_MS,
+  FINAL_AUCTION_DURATION_MS,
   MAX_ROUNDS,
   PERSONAS,
   VENUES,
@@ -623,7 +624,7 @@ function enterFinalAuction(doc: MpDoc, withEarlyBidder: boolean, now: number): v
   let fa: FinalAuctionState = createFinalAuction(orderOf(g), startPrice, BID_CHANCES);
   const coins = coinsMapOf(g);
   g = { ...g, clueAuction: null, shared: null, personal: { offers: [], boughtOfferId: null } };
-  g = pushLog(g, 'system', `—— 最终拍卖开始！起拍价 ${moneyText(startPrice)}；每人 ${BID_CHANCES} 次出价机会 ——`);
+  g = pushLog(g, 'system', `—— 最终拍卖开始！起拍价 ${moneyText(startPrice)}；30 秒自由出价，每人最多 ${BID_CHANCES} 次，倒计时结束最高有效报价者得标 ——`);
 
   if (withEarlyBidder && g.earlyBid.used && g.earlyBid.by) {
     const byId = g.earlyBid.by;
@@ -633,67 +634,50 @@ function enterFinalAuction(doc: MpDoc, withEarlyBidder: boolean, now: number): v
     }
   }
   fa = alignAuctionTurn(fa, coins);
-  doc.game = { ...g, finalAuction: fa, turnDeadline: null, stepCount: g.stepCount + 1 };
-  setPhase(doc, 'FINAL_AUCTION', null);
+  const deadline = now + FINAL_AUCTION_DURATION_MS;
+  doc.game = { ...g, finalAuction: fa, turnDeadline: fa.finished ? null : deadline, stepCount: g.stepCount + 1 };
+  setPhase(doc, 'FINAL_AUCTION', deadline);
+  doc.nextActAt = fa.finished ? null : now + AI_ACT_DELAY_MS;
   afterFinalTurn(doc, now);
 }
 
 function afterFinalTurn(doc: MpDoc, now: number): void {
-  let g = doc.game!;
+  const g = doc.game!;
   const fa = g.finalAuction!;
   if (fa.finished) {
     const winner = fa.winnerId ? g.players.find((p) => p.id === fa.winnerId) : undefined;
-    g = winner
+    const nextG = winner
       ? pushLog(g, 'gavel', `🔨 落槌！${labelOf(g, winner.id)} 以 ${moneyText(fa.pricePaid)} 拍得盲盒（全场共 ${fa.totalBids} 次有效出价）`)
       : pushLog(g, 'gavel', '🔨 落槌！无人应价，本场流拍');
-    doc.game = { ...g, turnDeadline: null };
+    doc.game = { ...nextG, turnDeadline: null };
     doc.nextActAt = null;
     setPhase(doc, 'REVEAL', now + REVEAL_TIMEOUT_MS);
     return;
   }
-  const actor = actorIdOf(fa);
-  const seat = doc.seats.find((s) => s.playerId === actor);
-  if (seat && seat.isHuman) {
-    const online = isOnlineSeat(seat, now);
-    doc.game = { ...g, turnDeadline: now + (online ? HUMAN_TURN_MS : OFFLINE_PASS_GRACE_MS) };
-    doc.nextActAt = null;
-  } else {
-    doc.game = { ...g, turnDeadline: null };
-    doc.nextActAt = now + AI_ACT_DELAY_MS;
-  }
+  // 自由竞价：保持 30 秒全局倒计时不变，AI 按节拍行动
+  doc.nextActAt = now + AI_ACT_DELAY_MS;
 }
 
 function stepFinalAiOnce(doc: MpDoc, now: number): void {
   let g = doc.game!;
   const fa = g.finalAuction!;
-  const actor = actorIdOf(fa);
-  if (!actor) return;
-
   const coins = coinsMapOf(g);
-  const check = canPlayerAct(fa, actor, coins[actor] ?? 0);
+  const aiIds = g.players.filter((p) => !p.isHuman && canPlayerAct(fa, p.id, coins[p.id] ?? 0).can).map((p) => p.id);
   g = { ...g, stepCount: g.stepCount + 1 };
-
-  if (!check.can) {
-    g = { ...g, finalAuction: applyFinalPass(fa, actor, coins, true) };
-    g = pushLog(g, 'pass', `${labelOf(g, actor)} ${check.reason === 'is-leader' ? '已领先，无需出价' : '本轮自动放弃'}`);
+  if (aiIds.length === 0) {
     doc.game = g;
     afterFinalTurn(doc, now);
     return;
   }
+  const actor = aiIds[(g.stepCount - 1) % aiIds.length]!;
 
   const decision = decideFinalBid(aiObs(g, actor, { finalAuction: fa }), deriveRng(g.seed, 'mp-final-step', g.stepCount, actor));
   if (decision.type === 'bid') {
     const nextFa = applyFinalBid(fa, actor, decision.amount, coins);
-    if (nextFa === fa) {
-      g = { ...g, finalAuction: applyFinalPass(fa, actor, coins) };
-      g = pushLog(g, 'pass', `${labelOf(g, actor)} 本轮不出价`);
-    } else {
+    if (nextFa !== fa) {
       g = { ...g, finalAuction: nextFa };
       g = pushLog(g, decision.flavor === 'bluff' ? 'bluff' : 'bid', `${labelOf(g, actor)} 出价 ${moneyText(decision.amount)}${decision.flavor === 'bluff' ? '（大额加价）' : ''}`);
     }
-  } else {
-    g = { ...g, finalAuction: applyFinalPass(fa, actor, coins) };
-    g = pushLog(g, 'pass', `${labelOf(g, actor)} 本轮不出价`);
   }
   doc.game = g;
   afterFinalTurn(doc, now);
@@ -850,7 +834,6 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
       if (next.phase !== 'FINAL_AUCTION' || !g || !g.finalAuction) return fail('当前不在最终拍卖阶段');
       const fa = g.finalAuction;
       if (fa.finished) return fail('拍卖已结束');
-      if (actorIdOf(fa) !== playerId) return fail('还没轮到你出价');
       const amount = Math.round(Number(payload.amount));
       const me = g.players.find((p) => p.id === playerId)!;
       if (!Number.isFinite(amount)) return fail('金额格式不正确');
@@ -872,9 +855,11 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
     }
     case 'finalPass': {
       if (next.phase !== 'FINAL_AUCTION' || !g || !g.finalAuction) return fail('当前不在最终拍卖阶段');
-      if (g.finalAuction.finished || actorIdOf(g.finalAuction) !== playerId) return fail('还没轮到你');
-      g = { ...g, finalAuction: applyFinalPass(g.finalAuction, playerId, coinsMapOf(g)), stepCount: g.stepCount + 1, turnDeadline: null };
-      g = pushLog(g, 'pass', `${seat.nickname} 本轮不出价（跳过本次）`);
+      if (g.finalAuction.finished || hasPassedOut(g.finalAuction, playerId) || g.finalAuction.highBidderId === playerId) {
+        return fail('当前状态无需跳过（领先时请等待倒计时结束落槌）');
+      }
+      g = { ...g, finalAuction: applyFinalPass(g.finalAuction, playerId, coinsMapOf(g)), stepCount: g.stepCount + 1 };
+      g = pushLog(g, 'pass', `${seat.nickname} 暂不跟价`);
       next.game = g;
       afterFinalTurn(next, now);
       return { ok: true, doc: next };
@@ -882,8 +867,8 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
     case 'finalExit': {
       if (next.phase !== 'FINAL_AUCTION' || !g || !g.finalAuction) return fail('当前不在最终拍卖阶段');
       const fa = g.finalAuction;
-      if (fa.finished || actorIdOf(fa) !== playerId || fa.highBidderId === playerId) return fail('当前状态不能退出（领先者请保持领先等待落槌）');
-      g = { ...g, finalAuction: applyFinalPass(fa, playerId, coinsMapOf(g), true), stepCount: g.stepCount + 1, turnDeadline: null };
+      if (fa.finished || hasPassedOut(fa, playerId) || fa.highBidderId === playerId) return fail('当前状态不能退出（领先者请保持领先等待落槌）');
+      g = { ...g, finalAuction: applyFinalPass(fa, playerId, coinsMapOf(g), true), stepCount: g.stepCount + 1 };
       g = pushLog(g, 'pass', `${seat.nickname} 退出本场最终竞价（仍可参与超出身价分红）`);
       next.game = g;
       afterFinalTurn(next, now);
@@ -939,15 +924,11 @@ export function tickRoom(doc: MpDoc, now: number): { doc: MpDoc; changed: boolea
     case 'FINAL_AUCTION': {
       const fa = next.game?.finalAuction;
       if (fa && !fa.finished) {
-        const actor = actorIdOf(fa);
-        if (!actor) break;
-        const seat = next.seats.find((s) => s.playerId === actor);
-        if (seat && seat.isHuman && next.game!.turnDeadline !== null && now >= next.game!.turnDeadline) {
-          const g0 = next.game!;
-          next.game = { ...g0, finalAuction: applyFinalPass(fa, actor, coinsMapOf(g0)), stepCount: g0.stepCount + 1, turnDeadline: null };
-          next.game = pushLog(next.game, 'pass', `⏰ ${seat.nickname} 超时未出价，本轮视为跳过`);
+        if (next.game!.turnDeadline !== null && now >= next.game!.turnDeadline) {
+          next.game = { ...next.game!, finalAuction: forceFinish(fa), stepCount: next.game!.stepCount + 1 };
+          next.game = pushLog(next.game, 'system', '⏰ 最终拍卖倒计时结束，全场最高报价成交');
           afterFinalTurn(next, now);
-        } else if (next.nextActAt !== null && now >= next.nextActAt && (!seat || !seat.isHuman)) {
+        } else if (next.nextActAt !== null && now >= next.nextActAt) {
           stepFinalAiOnce(next, now);
         }
       }
@@ -979,12 +960,9 @@ function shouldTickMutate(doc: MpDoc, now: number): boolean {
     case 'FINAL_AUCTION': {
       const fa = doc.game?.finalAuction;
       if (!fa || fa.finished) return false;
-      const actorId = actorIdOf(fa);
-      const actorSeat = doc.seats.find((s) => s.playerId === actorId);
-      if (actorSeat?.isHuman && doc.game?.turnDeadline !== null && doc.game?.turnDeadline !== undefined && now >= (doc.game.turnDeadline ?? Infinity)) {
-        return true;
-      }
-      return !actorSeat?.isHuman && doc.nextActAt !== null && now >= doc.nextActAt;
+      const timeUp = doc.game?.turnDeadline !== null && doc.game?.turnDeadline !== undefined && now >= doc.game.turnDeadline;
+      const aiDue = doc.nextActAt !== null && now >= doc.nextActAt;
+      return timeUp || aiDue;
     }
     default:
       return false;

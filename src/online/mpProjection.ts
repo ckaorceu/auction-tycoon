@@ -20,7 +20,7 @@ export function projectGameForViewer(doc: MpDoc, viewerPlayerId: string): Persis
   const items = full.box.items.map((it) => {
     const located = Boolean(ownKnowledge[it.id]?.cells && ownKnowledge[it.id]!.cells!.length > 0);
     if (revealAll || located) return clone(it);
-    return { id: it.id, category: 'books' as const, quality: 'B' as const, cells: [], size: 1 as const, value: 0 };
+    return { id: it.id, catalogId: 0, name: '', category: 'tactical' as const, quality: 'C' as const, cells: [], w: 0, h: 0, size: 0, value: 0 };
   });
 
   // 2) 我购入的个人线索预计算文本（替代客户端查 factId 反推）

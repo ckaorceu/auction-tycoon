@@ -1,7 +1,7 @@
 import { sanitizeAchievements } from '../engine/achievements';
 import { defaultCheckin, normalizeCheckin } from '../engine/checkin';
 import { buildFacts } from '../engine/blindbox';
-import { HUMAN_ID, PERSONA_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
+import { CATEGORY_IDS, HUMAN_ID, PERSONA_IDS, QUALITY_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
 import { freshSeed } from '../engine/rng';
 import { createSeason } from '../engine/season';
 import type {
@@ -20,7 +20,7 @@ import type {
 import { DEFAULT_SETTINGS, type PersistedGame, type SaveData } from './types';
 
 export const SAVE_KEY = 'auction-tycoon-save-v1';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -215,9 +215,11 @@ function isBoxLike(raw: unknown): raw is Record<string, unknown> {
   for (const it of raw.items) {
     if (!isObj(it)) return false;
     if (typeof it.id !== 'number' || typeof it.value !== 'number') return false;
-    if (typeof it.category !== 'string' || typeof it.quality !== 'string') return false;
+    if (typeof it.category !== 'string' || !CATEGORY_IDS.includes(it.category as never)) return false;
+    if (typeof it.quality !== 'string' || !QUALITY_IDS.includes(it.quality as never)) return false;
+    if (typeof it.catalogId !== 'number' || typeof it.name !== 'string') return false;
     if (!Array.isArray(it.cells) || it.cells.length === 0) return false;
-    if (it.size !== 1 && it.size !== 2 && it.size !== 4) return false;
+    if (typeof it.size !== 'number' || !Number.isInteger(it.size) || it.size < 1) return false;
   }
   return true;
 }
@@ -238,10 +240,14 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): Persisted
   const boxRaw = raw.box as Record<string, unknown>;
   const items = (boxRaw.items as Record<string, unknown>[]).map((it) => ({
     id: it.id as number,
+    catalogId: it.catalogId as number,
+    name: it.name as string,
     category: it.category as PersistedGame['box']['items'][number]['category'],
     quality: it.quality as PersistedGame['box']['items'][number]['quality'],
     cells: (it.cells as number[]).filter((c) => typeof c === 'number'),
-    size: it.size as 1 | 2 | 4,
+    w: intOr(it.w, 1),
+    h: intOr(it.h, 1),
+    size: it.size as number,
     value: it.value as number,
   }));
   const factsRaw = Array.isArray(boxRaw.facts) ? boxRaw.facts : null;
@@ -331,6 +337,9 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null): Persisted
           order: faOrder,
           turnIndex: intOr(rawFa.turnIndex, 0),
           bidsUsed,
+          bestBids: isObj(rawFa.bestBids)
+            ? Object.fromEntries(faOrder.map((id) => [id, numOr(rawFa.bestBids?.[id], 0)]))
+            : Object.fromEntries(faOrder.map((id) => [id, id === rawFa.highBidderId ? numOr(rawFa.currentPrice, 0) : 0])),
           passedOut,
           bidChances: intOr(rawFa.bidChances, 5),
           consecutivePasses: intOr(rawFa.consecutivePasses, 0),

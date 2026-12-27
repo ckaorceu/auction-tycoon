@@ -1,4 +1,4 @@
-import { actorIdOf, hasPassedOut } from '../engine/auction';
+import { hasPassedOut } from '../engine/auction';
 import { HUMAN_ID, PERSONAS } from '../engine/constants';
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
@@ -19,7 +19,7 @@ export function PlayerRail() {
   const fa = game.finalAuction;
   const ca = game.clueAuction;
   const inFinal = phase === 'FINAL_AUCTION' || phase === 'REVEAL' || phase === 'SETTLEMENT';
-  const actor = phase === 'FINAL_AUCTION' && fa && !fa.finished ? actorIdOf(fa) : null;
+  const actor: string | null = null;
 
   return (
     <aside className="ic-seat-rail" aria-label="竞拍席席位">

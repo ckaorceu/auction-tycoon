@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { actorIdOf, canPlayerAct, nextMinBid } from '../engine/auction';
+import { canPlayerAct, computeStartPrice, nextMinBid } from '../engine/auction';
 import { knowsFact, lotMinBid, validateClueBid } from '../engine/clues';
 import { HUMAN_ID, VENUES } from '../engine/constants';
 import { createSeason } from '../engine/season';
@@ -40,29 +40,28 @@ function driveToFinalAuction(maxSteps = 80): void {
   throw new Error(`未能进入最终拍卖，当前阶段：${use.getState().phase}`);
 }
 
-function driveFinal(policy: HumanPolicy, maxSteps = 260): void {
+function driveFinal(policy: HumanPolicy, maxSteps = 80): void {
   for (let i = 0; i < maxSteps; i++) {
     const s = use.getState();
     if (s.phase !== 'FINAL_AUCTION') return;
     const g = s.game!;
     const fa = g.finalAuction!;
     if (fa.finished) return;
-    const actor = actorIdOf(fa);
-    if (actor === HUMAN_ID) {
-      const human = g.players.find((p) => p.isHuman)!;
-      const can = canPlayerAct(fa, actor, human.coins);
-      const min = nextMinBid(fa);
-      const used = fa.bidsUsed[HUMAN_ID] ?? 0;
-      if (can.can && policy({ min, fa, humanCoins: human.coins, humanBidsUsed: used }) === 'bid') {
-        s.humanFinalBid(min);
-      } else {
-        s.humanFinalPass();
-      }
-    } else {
-      s.stepFinalAuction();
+    const human = g.players.find((p) => p.isHuman)!;
+    const can = canPlayerAct(fa, HUMAN_ID, human.coins);
+    if (can.can && policy({ min: nextMinBid(fa), fa, humanCoins: human.coins, humanBidsUsed: fa.bidsUsed[HUMAN_ID] ?? 0 }) === 'bid') {
+      s.humanFinalBid(nextMinBid(fa));
+      continue;
+    }
+    s.stepFinalAuction();
+    if (i % 3 === 2) {
+      const cur = use.getState();
+      if (cur.phase === 'FINAL_AUCTION' && cur.game?.turnDeadline != null) cur.tickTimer(cur.game.turnDeadline + 1);
     }
   }
-  throw new Error('最终拍卖未在安全步数内结束');
+  const end = use.getState();
+  if (end.phase === 'FINAL_AUCTION' && end.game?.turnDeadline != null) end.tickTimer(end.game.turnDeadline + 1);
+  if (use.getState().phase === 'FINAL_AUCTION') throw new Error('最终拍卖未在安全步数内结束');
 }
 
 const alwaysBid: HumanPolicy = ({ min, humanCoins, humanBidsUsed }) =>
@@ -105,8 +104,8 @@ describe('gameStore 状态机：入场与线索回合', () => {
       // 入场费实时从钱包扣除
       expect(p.coins).toBe(3_000_000 - VENUES.mass.entryFee);
     }
-    expect(g.box.items.length).toBeGreaterThanOrEqual(6);
-    expect(g.box.items.length).toBeLessThanOrEqual(9);
+    expect(g.box.items.length).toBeGreaterThanOrEqual(VENUES.mass.itemCountRange[0]);
+    expect(g.box.items.length).toBeLessThanOrEqual(VENUES.mass.itemCountRange[1]);
     expect(g.log.length).toBeGreaterThanOrEqual(3);
     // 对局种子可复现
     expect(g.seed).toBeGreaterThan(0);
@@ -248,7 +247,7 @@ describe('gameStore 状态机：提前竞拍、最终拍卖与结算', () => {
     const human0 = g0.players.find((p) => p.isHuman)!;
     const fee = VENUES.mass.earlyBidFees[2]!;
     expect(fee).toBe(150_000);
-    const startPrice = 840_000; // 140 万 × 60%
+    const startPrice = computeStartPrice(VENUES.mass.refRange);
 
     s0.tryEarlyBidHuman();
     let s = use.getState();
@@ -285,46 +284,42 @@ describe('gameStore 状态机：提前竞拍、最终拍卖与结算', () => {
     expect(fa.pricePaid).toBe(0);
     expect(fa.bidsUsed[HUMAN_ID]).toBe(1); // 自动出价消耗 1 次机会
     expect(fa.finished).toBe(false);
-    expect(fa.turnIndex).toBe(1); // 下一席行动
-    expect(g.turnDeadline).toBeNull();
+    expect(canPlayerAct(fa, HUMAN_ID, human.coins)).toEqual({ can: false, reason: 'is-leader' }); // 领先者不能自加价
+    expect(canPlayerAct(fa, g.players.find((p) => !p.isHuman)!.id, 3_000_000).can).toBe(true); // 非领先 AI 无需等回合即可出价
+    expect(typeof g.turnDeadline).toBe('number'); // 30 秒全局倒计时已开启
   });
 
-  it('未提前竞拍时：最终拍卖由玩家先手；超时判负放弃；出价校验（最低加价 / 余额 / 次数）生效', () => {
-    // 找到一颗「没有 AI 提前竞拍」的种子，确保玩家先手且无人预先出价
+  it('未提前竞拍时：自由竞价开局无领先者，30 秒全局倒计时落槌；出价校验（最低加价 / 余额 / 次数）生效', () => {
     let seeded = false;
     for (let seed = 1; seed <= 80 && !seeded; seed++) {
       startFresh('mass', seed);
       driveToFinalAuction();
       const g = use.getState().game!;
-      seeded = g.earlyBid.used === false && g.finalAuction !== null && actorIdOf(g.finalAuction) === HUMAN_ID;
+      seeded = g.earlyBid.used === false && g.finalAuction !== null && g.finalAuction.highBidderId === null;
     }
     expect(seeded).toBe(true);
     let s = use.getState();
     let g = s.game!;
     let fa = g.finalAuction!;
-    expect(fa.startPrice).toBe(840_000);
-    expect(actorIdOf(fa)).toBe(HUMAN_ID);
+    const start = computeStartPrice(VENUES.mass.refRange);
+    expect(fa.startPrice).toBe(start);
+    expect(fa.highBidderId).toBeNull();
     expect(typeof g.turnDeadline).toBe('number');
+    const globalDeadline = g.turnDeadline!;
 
-    // 低于起拍价被拒绝
-    s.humanFinalBid(800_000);
+    s.humanFinalBid(start - 10_000);
     expect(use.getState().game!.finalAuction!.totalBids).toBe(0);
-    // 合法出价
-    s.humanFinalBid(840_000);
+    s.humanFinalBid(start);
     s = use.getState();
     g = s.game!;
     fa = g.finalAuction!;
     expect(fa.highBidderId).toBe(HUMAN_ID);
     expect(fa.bidsUsed[HUMAN_ID]).toBe(1);
     expect(s.phase).toBe('FINAL_AUCTION');
+    expect(g.turnDeadline).toBe(globalDeadline); // 出价不重置全局倒计时
+    s.humanFinalBid(start + 100_000);
+    expect(use.getState().game!.finalAuction!.totalBids).toBe(1); // 自加价被拒
 
-    // 不等 AI 行动直接触发超时（如果现在仍轮到玩家）
-    if (actorIdOf(fa) === HUMAN_ID && s.game!.turnDeadline !== null) {
-      const before = fa.consecutivePasses;
-      s.tickTimer(s.game!.turnDeadline + 1);
-      fa = use.getState().game!.finalAuction!;
-      expect(fa.consecutivePasses).toBeGreaterThan(before);
-    }
     driveFinal(alwaysBid);
     s = use.getState();
     g = s.game!;
@@ -644,22 +639,18 @@ describe('自检修复回归：实时扣费守恒、退出本场与自动线索�
       startFresh('mass', seed);
       driveToFinalAuction();
       const g = use.getState().game!;
-      seeded = g.earlyBid.used === false && g.finalAuction !== null && actorIdOf(g.finalAuction) === HUMAN_ID;
+      seeded = g.earlyBid.used === false && g.finalAuction !== null;
     }
     expect(seeded).toBe(true);
-    // 先由玩家出一次价？不：首轮直接退出本场（尚未领先，允许退出）
+    const bidsBefore = use.getState().game!.finalAuction!.bidsUsed[HUMAN_ID] ?? 0;
     use.getState().humanExitAuction();
-    let s = use.getState();
-    let fa = s.game!.finalAuction!;
-    if (s.phase === 'FINAL_AUCTION') {
-      expect(fa.passedOut).toContain(HUMAN_ID);
-      // 连续推进 AI 直至结束，验证整个过程中 actor 永远不是玩家（除非结束）
-      for (let i = 0; i < 80 && use.getState().phase === 'FINAL_AUCTION'; i++) {
-        const cur = use.getState().game!.finalAuction!;
-        if (!cur.finished) expect(actorIdOf(cur)).not.toBe(HUMAN_ID);
-        use.getState().stepFinalAuction();
-      }
+    const sExit = use.getState();
+    if (sExit.phase === 'FINAL_AUCTION') {
+      expect(sExit.game!.finalAuction!.passedOut).toContain(HUMAN_ID);
+      sExit.humanFinalBid(nextMinBid(sExit.game!.finalAuction!)); // 退出后出价被拒
+      expect(use.getState().game!.finalAuction!.bidsUsed[HUMAN_ID]).toBe(bidsBefore);
     }
+    driveFinal(alwaysPass);
     expect(use.getState().phase).toBe('REVEAL');
     use.getState().goSettlement();
     expect(use.getState().phase).toBe('SETTLEMENT');

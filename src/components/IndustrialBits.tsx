@@ -39,15 +39,17 @@ export function GavelIcon({ size = 34 }: { size?: number }) {
 }
 
 export const CLUE_KIND_COLOR: Record<ClueKind, string> = {
+  identity: '#f5b84b',
   quality: '#9fd0f5',
   footprint: '#7be08c',
   category: '#d58bff',
 };
 
 const KIND_DESC: Record<ClueKind, string> = {
+  identity: '直接揭示 1 件藏品完整名称与真值',
   quality: '1 件藏品的品质等级',
   category: '1 件藏品所属品类',
-  footprint: '1 件藏品占格轮廓',
+  footprint: '1 件藏品位置与宽×高轮廓',
 };
 
 export function clueKindDesc(kind: ClueKind): string {
@@ -63,7 +65,11 @@ export function ClueEmblemTile({ kind, grade, hint }: { kind: ClueKind; grade: C
   return (
     <div className="ic-clue-tile" style={{ ['--ic-clue-color' as string]: color }} aria-hidden="true">
       <div className="ic-clue-emblem">
-        {kind === 'quality' ? (
+        {kind === 'identity' ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
+            <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor" />
+          </svg>
+        ) : kind === 'quality' ? (
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
             <path d="M12 2.5 21 12l-9 9.5L3 12z" />
             <path d="M12 7.5 16.5 12 12 16.5 7.5 12z" fill="currentColor" />

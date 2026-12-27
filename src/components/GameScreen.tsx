@@ -16,7 +16,7 @@ import { SettlementPanel } from './SettlementPanel';
 export function GameScreen() {
   const phase = useGameStore((s) => s.phase);
   const compact = useCompactLandscape();
-  const wideSide = phase === 'REVEAL' || phase === 'SETTLEMENT';
+  const wideSide = phase === 'SETTLEMENT';
 
   return (
     <motion.main

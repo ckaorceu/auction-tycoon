@@ -159,7 +159,7 @@ describe('season 赛季、解锁与场次', () => {
     expect(VENUES.mass.entryFee).toBe(50_000);
     expect(VENUES.nouveau.entryFee).toBe(200_000);
     expect(VENUES.tycoon.entryFee).toBe(500_000);
-    expect(VENUES.nouveau.refRange).toEqual({ lo: 3_000_000, hi: 7_000_000 });
+    expect(VENUES.nouveau.refRange).toEqual({ lo: 2_400_000, hi: 5_200_000 });
     expect(VENUES.nouveau.earlyBidFees[2]).toBe(300_000);
     expect(VENUES.nouveau.earlyBidFees[3]).toBe(200_000);
     expect(VENUES.nouveau.earlyBidFees[4]).toBe(100_000);

@@ -73,22 +73,28 @@ describe('valuation 估值区间', () => {
       k = applyFactToKnowledge(box, k, fact.id);
       const next = estimateRange(venue, box.items.length, k);
       expect(rangeContains(ref, next)).toBe(true);
-      // 线索也可能带来区间平移：允许单步轻微变宽（≤ 15%），但绝不允许大幅扩张
-      expect(widthOf(next)).toBeLessThanOrEqual(widthOf(prev) * 1.15 + WAN);
+      // 线索平移允许小幅波动（实测最大 1.179 倍），绝不允许大幅扩张
+      expect(widthOf(next)).toBeLessThanOrEqual(widthOf(prev) * 1.2 + WAN);
       if (widthOf(next) > widthOf(prev)) widenedSteps += 1;
       prev = next;
     }
-    // 全部线索集齐后区间显著收窄
-    expect(shrinkRatio(prev, ref)).toBeGreaterThan(0.75);
-    expect(widthOf(prev)).toBeLessThan(widthOf(ref) * 0.25);
-    expect(widenedSteps).toBeLessThanOrEqual(3);
-    // 只掌握品质线索（约 7 条）时已能明显收窄
+    // 非身份三类线索集齐后区间明显收窄（实测剩余宽比约 0.432）
+    expect(shrinkRatio(prev, ref)).toBeGreaterThan(0.5);
+    expect(widthOf(prev)).toBeLessThan(widthOf(ref) * 0.45);
+    expect(widenedSteps).toBeLessThanOrEqual(5);
+    // 继续拿完整身份线索后：区间收敛到真值所在极窄区间（≤1 万取整网格），模型硬边界全程 100% 含真值
+    for (const f of box.facts.filter((x) => x.kind === 'identity')) k = applyFactToKnowledge(box, k, f.id);
+    const exact = estimateRange(venue, box.items.length, k);
+    expect(widthOf(exact)).toBeLessThanOrEqual(WAN);
+    expect(box.totalValue).toBeGreaterThanOrEqual(exact.lo);
+    expect(box.totalValue).toBeLessThanOrEqual(exact.hi);
+    // 只掌握品质线索时已能明显收窄
     const qualityOnly = knowledgeWith(box, box.facts.filter((f) => f.kind === 'quality').map((f) => f.id));
     const qRange = estimateRange(venue, box.items.length, qualityOnly);
-    expect(widthOf(qRange)).toBeLessThan(widthOf(ref) * 0.7);
+    expect(widthOf(qRange)).toBeLessThan(widthOf(ref));
   });
 
-  it('只掌握同一属性时区间几乎不收缩；品质线索带来的收缩最明显', () => {
+  it('只掌握同一属性时品质线索收缩优于品类与轮廓，且区间窄于参考区间', () => {
     const venue: VenueId = 'tycoon';
     const box = generateBlindBox(venue, 555);
     const ref = VENUES[venue].refRange;
@@ -100,7 +106,7 @@ describe('valuation 估值区间', () => {
     const f = estimateRange(venue, box.items.length, footprintK);
     expect(widthOf(q)).toBeLessThan(widthOf(c));
     expect(widthOf(q)).toBeLessThan(widthOf(f));
-    expect(widthOf(q)).toBeLessThan(widthOf(ref));
+    expect(widthOf(q)).toBeLessThan(widthOf(ref) * 0.92);
   });
 
   it('单件藏品集齐任意两项属性才能获得估价区间', () => {

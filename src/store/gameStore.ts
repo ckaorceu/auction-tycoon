@@ -12,13 +12,14 @@ import {
   decidePersonalClue,
 } from '../engine/ai';
 import {
-  actorIdOf,
   alignAuctionTurn,
   applyFinalBid,
   applyFinalPass,
   canPlayerAct,
   computeStartPrice,
   createFinalAuction,
+  forceFinish,
+  hasPassedOut,
   nextMinBid,
   validateFinalBid,
 } from '../engine/auction';
@@ -40,8 +41,8 @@ import {
   BID_CHANCES,
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
+  FINAL_AUCTION_DURATION_MS,
   HUMAN_ID,
-  HUMAN_TURN_MS,
   MAX_ROUNDS,
   PERSONAS,
   SEASON_GAMES,
@@ -546,7 +547,7 @@ function startFinalAuctionPhase(input: PersistedGame, withEarlyBidder: boolean):
   g = pushLog(
     g,
     'system',
-    `—— 最终拍卖开始！起拍价 ${fmtMoney(startPrice)}；每人 ${BID_CHANCES} 次出价机会，按阶梯加价 ——`,
+    `—— 最终拍卖开始！起拍价 ${fmtMoney(startPrice)}；30 秒自由出价，每人最多 ${BID_CHANCES} 次，倒计时结束最高有效报价者得标 ——`,
   );
 
   if (withEarlyBidder && g.earlyBid.used && g.earlyBid.by) {
@@ -596,14 +597,8 @@ function afterFinalAction(input: PersistedGame): BuiltGame {
     return { game: g, phase: 'REVEAL' };
   }
 
-  let deadline: number | null = null;
-  const actor = actorIdOf(fa);
-  if (actor === HUMAN_ID) {
-    const human = findPlayer(g, HUMAN_ID);
-    if (human && canPlayerAct(fa, human.id, human.coins).can) {
-      deadline = Date.now() + HUMAN_TURN_MS;
-    }
-  }
+  // 自由竞价：全局倒计时只初始化一次，后续出价不重置总倒计时
+  const deadline = g.turnDeadline ?? Date.now() + FINAL_AUCTION_DURATION_MS;
   return { game: { ...g, turnDeadline: deadline }, phase: 'FINAL_AUCTION' };
 }
 
@@ -1128,10 +1123,6 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (fa.finished) return;
     const human = g.players.find((p) => p.isHuman);
     if (!human) return;
-    if (actorIdOf(fa) !== human.id) {
-      s.toast('还没轮到你出价，请稍候', 'info');
-      return;
-    }
     const check = validateFinalBid(fa, human.id, amount, human.coins);
     if (!check.ok) {
       s.toast(check.reason, 'danger');
@@ -1167,11 +1158,10 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     let g: PersistedGame = s.game;
     const fa: FinalAuctionState = s.game.finalAuction;
-    if (fa.finished) return;
-    if (actorIdOf(fa) !== HUMAN_ID) return;
+    if (fa.finished || hasPassedOut(fa, HUMAN_ID) || fa.highBidderId === HUMAN_ID) return;
     const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g));
     g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
-    g = pushLog(g, 'pass', '你 本轮不出价（跳过本次；若再次轮到你且机会未用完仍可出价）');
+    g = pushLog(g, 'pass', '你 暂不跟价');
     const res = afterFinalAction(g);
     set({ game: res.game, phase: res.phase });
     playSound('pass');
@@ -1183,8 +1173,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.onlineActive || s.challengeActive) { onlineBridge?.dispatch('finalExit'); return; }
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     const fa = s.game.finalAuction;
-    if (fa.finished || actorIdOf(fa) !== HUMAN_ID || fa.highBidderId === HUMAN_ID) return;
-    let g: PersistedGame = { ...s.game, turnDeadline: null };
+    if (fa.finished || hasPassedOut(fa, HUMAN_ID) || fa.highBidderId === HUMAN_ID) return;
+    let g: PersistedGame = s.game;
     const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g), true);
     g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1 };
     g = pushLog(g, 'pass', '你 退出本场最终竞价（不再参与本件盲盒出价；若成交价超出身价仍可获得分红）');
@@ -1199,10 +1189,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     const fa = s.game.finalAuction;
     if (fa.finished || s.game.turnDeadline !== null) return;
-    if (actorIdOf(fa) !== HUMAN_ID) return;
-    const human = s.game.players.find((p) => p.isHuman);
-    if (!human || !canPlayerAct(fa, human.id, human.coins).can) return;
-    set({ game: { ...s.game, turnDeadline: now + HUMAN_TURN_MS } });
+    set({ game: { ...s.game, turnDeadline: now + FINAL_AUCTION_DURATION_MS } });
   },
 
   clearHumanTimer() {
@@ -1219,54 +1206,34 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (fa.finished) return;
     const deadline = g0.turnDeadline;
     if (deadline === null || now < deadline) return;
-    if (actorIdOf(fa) !== HUMAN_ID) {
-      set({ game: { ...g0, turnDeadline: null } });
-      return;
-    }
-    let g = g0;
-    const nextFa = applyFinalPass(fa, HUMAN_ID, coinsMapOf(g));
-    g = { ...g, finalAuction: nextFa, stepCount: g.stepCount + 1, turnDeadline: null };
-    g = pushLog(g, 'pass', '⏰ 倒计时结束，你未在时限内出价，视为本轮不出价');
+    const nextFa = forceFinish(fa);
+    let g: PersistedGame = { ...g0, finalAuction: nextFa, stepCount: g0.stepCount + 1, turnDeadline: null };
+    g = pushLog(g, 'system', '⏰ 最终拍卖倒计时结束，最高有效报价者得标');
     const res = afterFinalAction(g);
     set({ game: res.game, phase: res.phase });
-    playSound('pass');
-    if (res.phase === 'REVEAL') playSound('gavel');
+    playSound('gavel');
   },
 
   stepFinalAuction() {
     const s = get();
     if (s.phase !== 'FINAL_AUCTION' || !s.game || !s.game.finalAuction) return;
     let g: PersistedGame = s.game;
-    let fa: FinalAuctionState = s.game.finalAuction;
+    const fa: FinalAuctionState = s.game.finalAuction;
     if (fa.finished) return;
-    const actor = actorIdOf(fa);
-    if (!actor) return;
-    const p = findPlayer(g, actor);
-    if (!p) return;
-    const coins = coinsMapOf(g);
-    const check = canPlayerAct(fa, actor, coins[actor] ?? 0);
-    if (actor === HUMAN_ID && check.can) return; // 等待玩家自行操作（倒计时由 UI 驱动）
-
-    g = { ...g, stepCount: g.stepCount + 1 };
-
-    if (!check.can) {
-      fa = applyFinalPass(fa, actor, coins, true);
-      const why =
-        check.reason === 'is-leader'
-          ? '已领先，无需出价'
-          : check.reason === 'no-chances'
-            ? '出价机会已用完，自动放弃'
-            : check.reason === 'insufficient-coins'
-              ? '余额不足以应价，自动放弃'
-              : '自动放弃';
-      g = pushLog(g, 'pass', `${personaLabel(p)} ${why}`);
-      g = { ...g, finalAuction: fa };
-      const res = afterFinalAction(g);
-      set({ game: res.game, phase: res.phase });
-      if (res.phase === 'REVEAL') playSound('gavel');
+    const now = Date.now();
+    if (g.turnDeadline !== null && now >= g.turnDeadline) {
+      get().tickTimer(now);
       return;
     }
-
+    const coins = coinsMapOf(g);
+    const aiIds = g.players.filter((p) => !p.isHuman && canPlayerAct(fa, p.id, coins[p.id] ?? 0).can).map((p) => p.id);
+    g = { ...g, stepCount: g.stepCount + 1 };
+    if (aiIds.length === 0) {
+      set({ game: g });
+      return;
+    }
+    const actor = aiIds[(g.stepCount - 1) % aiIds.length]!;
+    const p = findPlayer(g, actor)!;
     const obs = buildAiObservation({
       aiId: actor,
       venue: g.venue,
@@ -1279,51 +1246,26 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       finalAuction: fa,
     });
     const decision = decideFinalBid(obs, deriveRng(g.seed, 'final-step', g.stepCount));
-    const label = personaLabel(p);
 
     if (decision.type === 'bid') {
       const nextFa = applyFinalBid(fa, actor, decision.amount, coins);
-      if (nextFa === fa) {
-        fa = applyFinalPass(fa, actor, coins);
-        g = pushLog(g, 'pass', `${label} 本轮不出价`);
-      } else {
-        fa = nextFa;
+      if (nextFa !== fa) {
         let text: string;
-        if (decision.flavor === 'bluff') {
-          text = `【南宫型】${p.name} 大额加价至 ${fmtMoney(decision.amount)}（起势诈唬，试图震慑全场）`;
-        } else if (decision.flavor === 'chase') {
-          text = `【收藏家型】${p.name} 出价 ${fmtMoney(decision.amount)}（为心仪品类出手）`;
-        } else if (decision.flavor === 'starter') {
-          text = `${label} 出价 ${fmtMoney(decision.amount)}（起拍价）`;
-        } else {
-          text = `${label} 出价 ${fmtMoney(decision.amount)}`;
-        }
+        if (decision.flavor === 'bluff') text = `【南宫型】${p.name} 大额加价至 ${fmtMoney(decision.amount)}（起势诈唬）`;
+        else if (decision.flavor === 'chase') text = `【收藏家型】${p.name} 出价 ${fmtMoney(decision.amount)}（为心仪品类出手）`;
+        else if (decision.flavor === 'starter') text = `${personaLabel(p)} 出价 ${fmtMoney(decision.amount)}（起拍价）`;
+        else text = `${personaLabel(p)} 出价 ${fmtMoney(decision.amount)}`;
+        g = { ...g, finalAuction: nextFa };
         g = pushLog(g, decision.flavor === 'bluff' ? 'bluff' : 'bid', text);
+        const res = afterFinalAction(g);
+        set({ game: res.game, phase: res.phase });
+        playSound('bidPulse');
+        if (res.phase === 'REVEAL') playSound('gavel');
+        return;
       }
-    } else {
-      fa = applyFinalPass(fa, actor, coins);
-      let why: string;
-      switch (decision.reason) {
-        case 'cap':
-          why = '本轮不出价（价格已超过其心理上限）';
-          break;
-        case 'hold':
-          why = '按兵不动，等待时机（留住出价机会）';
-          break;
-        case 'conservative':
-          why = '本轮不出价（价格逼近其 75% 估值上限）';
-          break;
-        default:
-          why = '本轮不出价';
-      }
-      g = pushLog(g, 'pass', `${label} ${why}`);
     }
-
-    g = { ...g, finalAuction: fa };
-    const res = afterFinalAction(g);
-    set({ game: res.game, phase: res.phase });
-    playSound(decision.type === 'bid' ? 'bidPulse' : 'pass');
-    if (res.phase === 'REVEAL') playSound('gavel');
+    // AI 日常观望不提前清场（保持 30 秒全局倒计时推进），只刷新节拍
+    set({ game: g });
   },
 
   /* ------------------------------ 结算 ------------------------------ */

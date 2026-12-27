@@ -17,108 +17,90 @@ export const START_COINS = 3_000_000;
 export const SEASON_GAMES = 8;
 export const MAX_ROUNDS = 4;
 export const BID_CHANCES = 5;
-export const HUMAN_TURN_MS = 20_000;
-export const AI_TURN_DELAY_MS = 850;
+/** 最终拍卖自由竞价总时长（30 秒，倒计时结束最高有效报价者得标） */
+export const FINAL_AUCTION_DURATION_MS = 30_000;
+export const HUMAN_TURN_MS = FINAL_AUCTION_DURATION_MS;
+export const AI_TURN_DELAY_MS = 950;
 /** 玩家可用余额的破产保护下限（不影响累计硬币排名） */
 export const MIN_COINS_FLOOR = 1_500_000;
 
-/** 盲盒网格 */
-export const GRID_ROWS = 3;
-export const GRID_COLS = 4;
+/** 盲盒网格：7 列 × 6 行（42 格），可容纳图鉴真实 宽×高 矩形藏品 */
+export const GRID_ROWS = 6;
+export const GRID_COLS = 7;
 export const GRID_CELLS = GRID_ROWS * GRID_COLS;
-export const ITEM_COUNT_MIN = 6;
-export const ITEM_COUNT_MAX = 9;
+export const ITEM_COUNT_MIN = 8;
+export const ITEM_COUNT_MAX = 14;
+/** 自由竞价中连续无人加价达到此次数则提前落槌（防拖沓兜底；倒计时结束同样落槌） */
+export const FINAL_PASS_CLOSE_LIMIT = 4;
 
 export const HUMAN_ID: PlayerId = 'you';
 
-/* ------------------------------ 藏品模型常量 ------------------------------ */
+/* ------------------------------ 藏品模型常量（绝区零拍卖图鉴体系） ------------------------------ */
 
-export const CATEGORY_IDS: CategoryId[] = ['painting', 'porcelain', 'jewelry', 'books', 'digital'];
+export const CATEGORY_IDS: CategoryId[] = ['tactical', 'industrial', 'collect', 'daily', 'jewel', 'audio'];
 
 export const CATEGORY_NAME: Record<CategoryId, string> = {
-  painting: '油画',
-  porcelain: '瓷器',
-  jewelry: '珠宝',
-  books: '古籍',
-  digital: '数字艺术',
+  tactical: '战术装备',
+  industrial: '工业物资',
+  collect: '收藏纪念',
+  daily: '日用服饰',
+  jewel: '珠宝饰品',
+  audio: '音像文件',
 };
 
 export const CATEGORY_GLYPH: Record<CategoryId, string> = {
-  painting: '画',
-  porcelain: '瓷',
-  jewelry: '珠',
-  books: '籍',
-  digital: '数',
+  tactical: '武',
+  industrial: '工',
+  collect: '藏',
+  daily: '用',
+  jewel: '珠',
+  audio: '音',
 };
 
-/* 说明：以下乘数与品质基准经过数值模拟调优，保证「已知线索能明显收窄估值区间」：
- * - 品质未知时单件上界约 189 万（新贵场），全部品质线索集齐后整盒区间可收缩约 45%~60%；
- * - 全部线索集齐后区间收缩约 85%；任意新增线索都不会让区间变宽。 */
-
-/** 品类对价值的乘数（最小 0.92 / 最大 1.09） */
-export const CATEGORY_FACTORS: Record<CategoryId, number> = {
-  painting: 1.03,
-  porcelain: 1.0,
-  jewelry: 1.07,
-  books: 0.92,
-  digital: 1.09,
-};
-
-export const QUALITY_IDS: QualityId[] = ['B', 'A', 'Z', 'S'];
+export const QUALITY_IDS: QualityId[] = ['C', 'B', 'A', 'S', 'Z'];
 
 export const QUALITY_NAME: Record<QualityId, string> = {
+  C: 'C 级',
   B: 'B 级',
   A: 'A 级',
-  Z: 'Z 级',
   S: 'S 级',
+  Z: 'Z 级',
 };
 
 export const QUALITY_FULL_NAME: Record<QualityId, string> = {
-  B: 'B 级（普通）',
-  A: 'A 级（精良）',
-  Z: 'Z 级（珍稀）',
-  S: 'S 级（传世）',
+  C: 'C 级（普通）',
+  B: 'B 级（精良）',
+  A: 'A 级（珍稀）',
+  S: 'S 级（典藏）',
+  Z: 'Z 级（臻品）',
 };
 
-/** 品质基准价值（单位：万，按新贵场 scale = 1 计）：B 38 / A 60 / Z 95 / S 150 */
+/** 仅作无图鉴兜底时的品质均价参考（万元）；正常估值全部走图鉴真实候选价格 */
 export const QUALITY_VALUE: Record<QualityId, number> = {
-  B: 38,
-  A: 60,
-  Z: 95,
-  S: 150,
+  C: 1,
+  B: 3,
+  A: 12,
+  S: 28,
+  Z: 130,
 };
-
-/** 占格数对价值的乘数（最小 0.90 / 最大 1.10） */
-export const FOOTPRINT_FACTORS: Record<1 | 2 | 4, number> = {
-  1: 0.9,
-  2: 1.0,
-  4: 1.1,
-};
-
-/** 隐藏随机扰动区间（真值 = 基准 × 扰动，扰动 ∈ [EPS_MIN, EPS_MAX]） */
-export const EPS_MIN = 0.95;
-export const EPS_MAX = 1.05;
-
-/** 未知属性的取值范围（用于估值上下界） */
-export const Q_RANGE: [number, number] = [QUALITY_VALUE.B, QUALITY_VALUE.S];
-export const C_RANGE: [number, number] = [CATEGORY_FACTORS.books, CATEGORY_FACTORS.digital];
-export const F_RANGE: [number, number] = [FOOTPRINT_FACTORS[1], FOOTPRINT_FACTORS[4]];
 
 /* ------------------------------ 线索 ------------------------------ */
 
-export const CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint'];
+export const CLUE_KINDS: ClueKind[] = ['category', 'quality', 'footprint', 'identity'];
 
-/** 线索品级由线索类型决定：品类=寻常，轮廓=稀有，品质=珍稀 */
+/** 线索品级：品类=寻常，品质/轮廓=稀有，完整身份=珍稀 */
 export const CLUE_GRADE_OF: Record<ClueKind, ClueGrade> = {
   category: 'common',
+  quality: 'rare',
   footprint: 'rare',
-  quality: 'epic',
+  identity: 'epic',
 };
 
 export const CLUE_KIND_LABEL: Record<ClueKind, string> = {
   category: '品类线索',
   quality: '品质线索',
   footprint: '轮廓线索',
+  identity: '完整线索',
 };
 
 export const CLUE_GRADE_LABEL: Record<ClueGrade, string> = {
@@ -149,9 +131,11 @@ export interface VenueDef {
   tagline: string;
   tier: number;
   entryFee: number;
-  /** 价值缩放系数（新贵场 = 1） */
+  /** 兼容保留的参考缩放系数（图鉴模式下物品真值取图鉴标价，不再乘 scale） */
   scale: number;
   refRange: MoneyRange;
+  /** 盲盒投放藏品件数区间 [min, max] */
+  itemCountRange: [number, number];
   /** 第 2/3/4 回合发起提前竞拍的费用 */
   earlyBidFees: Record<number, number>;
   cluePrices: Record<ClueGrade, number>;
@@ -174,12 +158,13 @@ export const VENUES: Record<VenueId, VenueDef> = {
     tagline: '小赌怡情，练眼力也练心态',
     tier: 1,
     entryFee: 50_000,
-    scale: 0.5,
-    refRange: { lo: 1_400_000, hi: 3_400_000 },
+    scale: 1,
+    refRange: { lo: 1_200_000, hi: 3_200_000 },
+    itemCountRange: [10, 14],
     earlyBidFees: { 2: 150_000, 3: 100_000, 4: 50_000 },
     cluePrices: { common: 30_000, rare: 60_000, epic: 90_000 },
     clueStep: 30_000,
-    qualityWeights: { B: 0.5, A: 0.32, Z: 0.14, S: 0.04 },
+    qualityWeights: { C: 0.04, B: 0.28, A: 0.34, S: 0.28, Z: 0.06 },
     aiSkill: 0.82,
     unlockCumulative: 0,
     unlockNouveauGames: 0,
@@ -193,12 +178,13 @@ export const VENUES: Record<VenueId, VenueDef> = {
     tagline: '新钱登场，信息就是筹码',
     tier: 2,
     entryFee: 200_000,
-    scale: 1.0,
-    refRange: { lo: 3_000_000, hi: 7_000_000 },
+    scale: 1,
+    refRange: { lo: 2_400_000, hi: 5_200_000 },
+    itemCountRange: [9, 13],
     earlyBidFees: { 2: 300_000, 3: 200_000, 4: 100_000 },
     cluePrices: { common: 50_000, rare: 100_000, epic: 150_000 },
     clueStep: 50_000,
-    qualityWeights: { B: 0.42, A: 0.32, Z: 0.18, S: 0.08 },
+    qualityWeights: { C: 0.01, B: 0.18, A: 0.31, S: 0.36, Z: 0.14 },
     aiSkill: 1.0,
     unlockCumulative: 1_000_000,
     unlockNouveauGames: 0,
@@ -212,12 +198,13 @@ export const VENUES: Record<VenueId, VenueDef> = {
     tagline: '一锤定音，也可能一锤倾家',
     tier: 3,
     entryFee: 500_000,
-    scale: 2.2,
-    refRange: { lo: 7_000_000, hi: 15_000_000 },
+    scale: 1,
+    refRange: { lo: 4_800_000, hi: 9_800_000 },
+    itemCountRange: [9, 12],
     earlyBidFees: { 2: 600_000, 3: 400_000, 4: 200_000 },
     cluePrices: { common: 100_000, rare: 200_000, epic: 350_000 },
     clueStep: 100_000,
-    qualityWeights: { B: 0.34, A: 0.32, Z: 0.22, S: 0.12 },
+    qualityWeights: { C: 0, B: 0.07, A: 0.21, S: 0.38, Z: 0.34 },
     aiSkill: 1.15,
     unlockCumulative: 3_000_000,
     unlockNouveauGames: 3,

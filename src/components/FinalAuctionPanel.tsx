@@ -1,16 +1,15 @@
 import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import {
-  actorIdOf,
   bidsLeftFor,
   canPlayerAct,
-  contenderIds,
   hasPassedOut,
   incrementFor,
   nextMinBid,
+  rankFinalBids,
   validateFinalBid,
 } from '../engine/auction';
-import { HUMAN_ID, HUMAN_TURN_MS } from '../engine/constants';
+import { FINAL_AUCTION_DURATION_MS, HUMAN_ID } from '../engine/constants';
 import { playSound } from '../audio/sound';
 import { useGameStore } from '../store/gameStore';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
@@ -18,13 +17,14 @@ import { fmtClock, fmtCompact, fmtMoney, parseBidInput } from '../utils/format';
 import { Kbd } from './Kbd';
 import { CoinIcon } from './IndustrialBits';
 
-/** 最终拍卖：英式公开加价，5 次出价机会，20 秒回合倒计时，支持空格 / Enter / P */
+const MEDALS = ['1st', '2nd', '3rd', '4th'];
+
+/** 最终拍卖：参考官方 Page 4 的 1st~4th 实时报价榜 + 固定加减档按钮 + 倒计时结束最高有效报价者得标 */
 export function FinalAuctionPanel() {
   const game = useGameStore((s) => s.game);
   const humanFinalBid = useGameStore((s) => s.humanFinalBid);
   const humanFinalPass = useGameStore((s) => s.humanFinalPass);
   const humanExitAuction = useGameStore((s) => s.humanExitAuction);
-  const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
   const compact = useCompactLandscape();
   const onlineActive = useGameStore((s) => s.onlineActive);
   const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
@@ -32,26 +32,21 @@ export function FinalAuctionPanel() {
   const faLive = game?.finalAuction ?? null;
   const myId = game?.selfId ?? HUMAN_ID;
   const human = game?.players.find((p) => p.id === myId);
-  const actor = faLive && !faLive.finished ? actorIdOf(faLive) : null;
-  const myTurn = Boolean(faLive && !faLive.finished && actor === myId && human && canPlayerAct(faLive, actor, human.coins).can);
   const min = faLive ? nextMinBid(faLive) : 0;
+  const canBidNow = Boolean(faLive && !faLive.finished && human && canPlayerAct(faLive, myId, human.coins).can);
 
   const [amountStr, setAmountStr] = useState<string>(() => String(min));
   const [now, setNow] = useState<number>(() => Date.now());
   const [confirmExit, setConfirmExit] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const turnKey = faLive
-    ? `${faLive.turnIndex}:${faLive.totalBids}:${faLive.consecutivePasses}:${faLive.finished}:${(faLive.passedOut ?? []).length}`
-    : 'none';
+  const priceKey = faLive ? `${faLive.totalBids}:${faLive.currentPrice}:${faLive.highBidderId ?? 'none'}:${faLive.finished}` : 'none';
 
   useEffect(() => {
     setConfirmExit(false);
-    if (faLive && !faLive.finished && myTurn) {
-      setAmountStr(String(nextMinBid(faLive)));
-    }
+    if (faLive && !faLive.finished) setAmountStr(String(nextMinBid(faLive)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turnKey, myTurn]);
+  }, [priceKey]);
 
   useEffect(() => {
     if (!confirmExit) return;
@@ -60,11 +55,11 @@ export function FinalAuctionPanel() {
   }, [confirmExit]);
 
   useEffect(() => {
-    if (!myTurn) return;
+    if (!faLive || faLive.finished) return;
     setNow(Date.now());
     const iv = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(iv);
-  }, [myTurn, turnKey]);
+  }, [faLive?.finished, priceKey]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -73,10 +68,9 @@ export function FinalAuctionPanel() {
       if (st.phase !== 'FINAL_AUCTION' || st.modal !== null) return;
       const g = st.game;
       const f = g?.finalAuction;
-      const h = g?.players.find((p) => p.id === (g.selfId ?? HUMAN_ID));
-      if (!g || !f || !h || f.finished) return;
-      const selfId = g.selfId ?? HUMAN_ID;
-      if (actorIdOf(f) !== selfId) return;
+      const selfId = g?.selfId ?? HUMAN_ID;
+      const h = g?.players.find((p) => p.id === selfId);
+      if (!g || !f || !h || f.finished || f.highBidderId === selfId) return;
 
       const target = e.target as HTMLElement | null;
       const isButton = Boolean(target && (target.tagName === 'BUTTON' || target.closest('button') !== null));
@@ -100,9 +94,8 @@ export function FinalAuctionPanel() {
           return;
         }
         const check = validateFinalBid(f, selfId, amount, h.coins);
-        if (check.ok) {
-          st.humanFinalBid(amount);
-        } else {
+        if (check.ok) st.humanFinalBid(amount);
+        else {
           st.toast(check.reason, 'danger');
           playSound('lose');
         }
@@ -121,68 +114,81 @@ export function FinalAuctionPanel() {
   if (!game || !faLive || !human) return null;
   const fa = faLive;
 
-  const leader = fa.highBidderId ? game.players.find((p) => p.id === fa.highBidderId) : undefined;
-  const coinsByPlayer = Object.fromEntries(game.players.map((p) => [p.id, p.coins]));
-  const activeCompetitors = contenderIds(fa, coinsByPlayer).length;
-  const passedOutCount = (fa.passedOut ?? []).length;
+  const ranks = rankFinalBids(fa);
   const iPassedOut = hasPassedOut(fa, myId);
   const iAmLeader = fa.highBidderId === myId;
   const spent = human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid;
 
   const deadline = game.turnDeadline;
-  const remainMs = deadline !== null ? Math.max(0, deadline - (onlineActive ? now + onlineClockOffset : now)) : HUMAN_TURN_MS;
-  const remainPct = Math.max(0, Math.min(100, (remainMs / HUMAN_TURN_MS) * 100));
+  const remainMs = deadline !== null ? Math.max(0, deadline - (onlineActive ? now + onlineClockOffset : now)) : FINAL_AUCTION_DURATION_MS;
+  const remainPct = Math.max(0, Math.min(100, (remainMs / FINAL_AUCTION_DURATION_MS) * 100));
 
   const parsed = parseBidInput(amountStr);
   const check: { ok: true } | { ok: false; reason: string } =
-    parsed === null
-      ? { ok: false, reason: '金额格式不正确（例：230万）' }
-      : validateFinalBid(fa, myId, parsed, human.coins);
-  const waitingPlayer = game.players.find((p) => p.id === actor);
+    parsed === null ? { ok: false, reason: '金额格式不正确（例：230万）' } : validateFinalBid(fa, myId, parsed, human.coins);
+
+  const adjustBy = (delta: number) => {
+    const base = parsed !== null ? parsed : min;
+    const next = Math.max(min, Math.min(human.coins, Math.round(base + delta)));
+    setAmountStr(String(next));
+    playSound('click');
+  };
 
   return (
     <section className="panel phase-panel final-panel ic-phase" aria-label="最终拍卖">
       <div className="ic-invest-bar">
         <span>
-          本局投入 <b><CoinIcon size={13} />{fmtCompact(spent)}</b>
+          已投入 <b><CoinIcon size={12} />{fmtCompact(spent)}</b>
         </span>
-        <span className="r">机会 {bidsLeftFor(fa, myId)} / {fa.bidChances} · 仍可出价 {activeCompetitors} 人</span>
+        <span className="r">机会 {bidsLeftFor(fa, myId)}/{fa.bidChances}</span>
       </div>
 
-      <div className="ic-hammer-box">
-        <div className="ic-cur-label">
-          <span>{fa.highBidderId ? '当前最高出价' : '尚未有人出价（起拍价）'}</span>
-          <span>步长 {fmtCompact(incrementFor(fa.currentPrice))}</span>
-        </div>
-        <motion.div
-          key={`${fa.currentPrice}-${fa.highBidderId ?? 'none'}`}
-          className="ic-cur-val"
-          initial={reduceMotion ? false : { scale: 1.06, opacity: 0.6 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          title={fmtMoney(fa.currentPrice)}
-        >
-          <CoinIcon size={22} />
-          <span>{fmtCompact(fa.currentPrice)}</span>
-          {leader ? <em className="ic-leader-chip">{leader.id === myId ? '你' : leader.name} 领先</em> : null}
-        </motion.div>
-      </div>
-
-      {myTurn ? (
-        <div className="ic-fa-controls">
-          <div className="ic-fa-turn-row">
-            <span className="ic-turn-tag">轮到你出价</span>
-            <div className="fa-timer" role="timer" aria-label={`剩余思考时间 ${fmtClock(remainMs)}`}>
-              <div className="fa-timer-track">
-                <motion.div
-                  className={`fa-timer-fill${remainMs < 6000 ? ' is-low' : ''}`}
-                  initial={false}
-                  animate={{ width: `${remainPct}%` }}
-                  transition={{ duration: 0.2, ease: 'linear' }}
-                />
-              </div>
-              <span className={`fa-timer-text${remainMs < 6000 ? ' is-low' : ''}`}>{fmtClock(remainMs)}</span>
+      <div className="fa-rank-board" aria-label="实时报价排名">
+        {ranks.map((r, i) => {
+          const p = game.players.find((x) => x.id === r.playerId)!;
+          return (
+            <div
+              key={r.playerId}
+              className={`fa-rank-row rank-${i + 1}${r.isLeader ? ' is-top' : ''}${r.playerId === myId ? ' is-me' : ''}`}
+            >
+              <span className="fa-rank-medal">{MEDALS[i]}</span>
+              <span className="fa-rank-name">{r.playerId === myId ? '你' : p.name}</span>
+              <b className="fa-rank-bid">{r.amount > 0 ? fmtCompact(r.amount) : '未出价'}</b>
+              {r.isLeader ? <span className="fa-crown" aria-label="当前领先">♛</span> : null}
             </div>
+          );
+        })}
+      </div>
+
+      <div className="fa-countdown-row" aria-label="最终拍卖倒计时">
+        <span>{fa.highBidderId ? `最低应价 ${fmtCompact(min)}` : `起拍价 ${fmtCompact(min)}`}</span>
+        <span className={`fa-cd-num${remainMs < 8000 && deadline !== null ? ' is-low' : ''}`}>
+          {deadline !== null ? `⏱ ${fmtClock(remainMs)}` : '自由竞价中'}
+        </span>
+      </div>
+      {deadline !== null ? (
+        <div className="fa-timer-track fa-cd-track">
+          <motion.div
+            className={`fa-timer-fill${remainMs < 8000 ? ' is-low' : ''}`}
+            initial={false}
+            animate={{ width: `${remainPct}%` }}
+            transition={{ duration: 0.2, ease: 'linear' }}
+          />
+        </div>
+      ) : null}
+
+      {canBidNow && !fa.finished ? (
+        <div className="ic-fa-controls">
+          <div className="fa-step-btns" role="group" aria-label="调整报价">
+            <button type="button" className="fa-step-btn is-minus" onClick={() => adjustBy(-500_000)} title="减少 50 万">
+              -50万
+            </button>
+            <button type="button" className="fa-step-btn" onClick={() => adjustBy(500_000)} title="增加 50 万">
+              +50万
+            </button>
+            <button type="button" className="fa-step-btn" onClick={() => adjustBy(2_000_000)} title="增加 200 万">
+              +200万
+            </button>
           </div>
           <div className="ic-bid-input-row">
             <label className="ic-bid-input-wrap">
@@ -204,7 +210,7 @@ export function FinalAuctionPanel() {
             <button
               type="button"
               className="ic-pill-btn ic-min-btn"
-              title="填入最低合法出价（快捷键：空格）"
+              title="填入当前最低合法出价（快捷键：空格）"
               onClick={(e) => {
                 setAmountStr(String(min));
                 e.currentTarget.blur();
@@ -227,21 +233,12 @@ export function FinalAuctionPanel() {
             确认出价 {check.ok ? fmtCompact(parsed ?? min) : fmtCompact(min)}
           </button>
           <div className="ic-pass-exit-row">
-            <button
-              type="button"
-              className="ic-pill-btn"
-              title="跳过本轮出价；若再次轮到你且机会未用完仍可出价（快捷键 P）"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                humanFinalPass();
-              }}
-            >
-              跳过本轮{compact ? ' P' : ''}
+            <button type="button" className="ic-pill-btn" onClick={(e) => { e.currentTarget.blur(); humanFinalPass(); }} title="本轮暂不跟价">
+              不跟价{compact ? '' : ' P'}
             </button>
             <button
               type="button"
               className={`ic-pill-btn ic-exit-btn${confirmExit ? ' is-confirm' : ''}`}
-              title="彻底退出本件盲盒的最终竞价，之后不再轮到你出价（若超出身价仍可获得分红）"
               onClick={(e) => {
                 if (!confirmExit) {
                   setConfirmExit(true);
@@ -256,36 +253,35 @@ export function FinalAuctionPanel() {
             </button>
           </div>
           <div className={`ic-fa-validate${check.ok ? '' : ' is-bad'}`} role="status">
-            {check.ok ? (compact ? `最低应价 ${fmtCompact(min)}` : validateFullMsg(parsed, min, bidsLeftFor(fa, myId))) : check.reason}
+            {check.ok
+              ? compact
+                ? `加价步长 ${fmtCompact(incrementFor(fa.currentPrice))}`
+                : `将出价 ${fmtMoney(parsed ?? min)} · 剩 ${bidsLeftFor(fa, myId)} 次`
+              : check.reason}
           </div>
         </div>
-      ) : iPassedOut ? (
+      ) : iPassedOut && !fa.finished ? (
         <div className="fa-waiting ic-fa-waiting">
           <span className="ic-turn-tag is-muted">你已退出本场竞价</span>
-          <p className="fa-wait-note">
-            不再轮到你出价，落槌后自动揭晓结算；若最终成交价超过盲盒真实价值，你仍可分得红利。
-          </p>
+          <p className="fa-wait-note">等待倒计时结束落槌；若最终成交价超过盲盒价值，仍可分得红利。</p>
+        </div>
+      ) : iAmLeader && !fa.finished ? (
+        <div className="fa-waiting ic-fa-waiting is-leader-hold">
+          <span className="ic-turn-tag">♛ 你以 {fmtCompact(fa.currentPrice)} 领先全场</span>
+          <p className="fa-wait-note">保持到倒计时结束即可得标；其他人被顶掉后可随时反超。</p>
         </div>
       ) : (
         <div className="fa-waiting ic-fa-waiting">
-          <span className="ic-turn-tag">{waitingPlayer ? `${waitingPlayer.id === myId ? '你' : waitingPlayer.name} 正在决策…` : '等待落槌…'}</span>
-          <p className="fa-wait-note">
-            {iAmLeader
-              ? '你正领先最高价，无需再出价：其他人不再跟进即落槌。'
-              : `AI 正按估值与性格决策（已退出 ${passedOutCount} 人）。`}
-          </p>
+          <span className="ic-turn-tag">{fa.finished ? '本场已落槌' : '暂不可出价'}</span>
+          <p className="fa-wait-note">{fa.finished ? '正在进入揭晓…' : '出价次数已用完或余额不足最低应价，等待倒计时结束。'}</p>
         </div>
       )}
 
       {!compact ? (
         <p className="fa-kbd-hint">
-          <Kbd>空格</Kbd> 最低加价 · <Kbd>Enter</Kbd> 确认出价 · <Kbd>P</Kbd> 跳过本轮 ·「退出本场」彻底退出不再出价。
+          <Kbd>空格</Kbd> 最低出价 · <Kbd>Enter</Kbd> 确认出价 · 无需等回合，价高者得
         </p>
       ) : null}
     </section>
   );
-}
-
-function validateFullMsg(parsed: number | null, min: number, left: number): string {
-  return `将出价 ${fmtMoney(parsed ?? min)} · 消耗 1 次机会（剩 ${left} 次）`;
 }

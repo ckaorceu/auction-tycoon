@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorIdOf, nextMinBid, canPlayerAct } from '../engine/auction';
+import { nextMinBid, canPlayerAct } from '../engine/auction';
 import { HUMAN_ID } from '../engine/constants';
 import type { VenueId } from '../engine/types';
 import {
@@ -59,14 +59,11 @@ function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { 
       }
       case 'FINAL_AUCTION': {
         const fa = g.finalAuction!;
-        const actor = actorIdOf(fa);
         const me = g.players.find((p) => p.isHuman)!;
-        if (actor === HUMAN_ID && canPlayerAct(fa, HUMAN_ID, me.coins).can) {
-          if (aggressive && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
-            push({ type: 'finalBid', amount: nextMinBid(fa) });
-          } else {
-            push({ type: 'finalPass' });
-          }
+        if (aggressive && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+          push({ type: 'finalBid', amount: nextMinBid(fa) });
+        } else if (fa.highBidderId !== HUMAN_ID) {
+          push({ type: 'finalPass' });
         } else {
           push({ type: 'aiFinalStep' });
         }

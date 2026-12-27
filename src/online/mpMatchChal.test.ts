@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorIdOf, nextMinBid, canPlayerAct } from '../engine/auction';
+import { nextMinBid, canPlayerAct } from '../engine/auction';
 import { HUMAN_ID } from '../engine/constants';
 import { applyChallengeDecision, createChallengeSim, type ChallengeDecision, type ChallengeSim } from './challengeCore';
 import { MemoryMpRepository } from './memoryRepo';
@@ -34,10 +34,10 @@ function botPlay(seed: number, style: 'greedy' | 'passive'): ChallengeDecision[]
     else if (sim.phase === 'FINAL_AUCTION') {
       const fa = sim.game.finalAuction!;
       const me = sim.game.players.find((p) => p.isHuman)!;
-      if (actorIdOf(fa) === HUMAN_ID && canPlayerAct(fa, HUMAN_ID, me.coins).can) {
-        if (style === 'greedy' && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) go({ type: 'finalBid', amount: nextMinBid(fa) });
-        else go({ type: 'finalPass' });
-      } else go({ type: 'aiFinalStep' });
+      if (style === 'greedy' && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+        go({ type: 'finalBid', amount: nextMinBid(fa) });
+      } else if (fa.highBidderId !== HUMAN_ID) go({ type: 'finalPass' });
+      else go({ type: 'aiFinalStep' });
     } else if (sim.phase === 'REVEAL') go({ type: 'goSettlement' });
   }
   return list;

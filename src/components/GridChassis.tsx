@@ -7,7 +7,7 @@ import { fmtCompact, fmtMoney } from '../utils/format';
 import { BlindBoxGrid } from './BlindBoxGrid';
 import { CoinIcon } from './IndustrialBits';
 
-/** 中央浅灰金属盲盒设备舱：顶部压边估值铭牌 + 4×3 网格 + 底部收纳胶囊 */
+/** 中央浅灰金属盲盒设备舱：顶部压边估值铭牌 + 7×6 网格 + 底部收纳胶囊 */
 export function GridChassis() {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
@@ -45,7 +45,7 @@ export function GridChassis() {
         </div>
 
         <BlindBoxGrid />
-        <span className="ic-lot-sticker" aria-hidden="true">LOT · 4×3</span>
+        <span className="ic-lot-sticker" aria-hidden="true">LOT · 7×6</span>
       </div>
 
       <div className="ic-under-pills">

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { clueTextForFact } from '../engine/clues';
-import { actorIdOf } from '../engine/auction';
 import { computeStartPrice } from '../engine/auction';
 import type { MpDoc } from './mpTypes';
 import { CLUE_IDLE_FINALIZE_MS, ONLINE_BANKROLL, ONLINE_TTL_MS } from './mpFlow';
@@ -238,41 +237,28 @@ describe('联机服务端：CAS 并发原子性与房间规则', () => {
     const faSt = await env.svc.fetchState(env.users[0]!, env.roomId);
     expect(faSt.snapshot!.phase).toBe('FINAL_AUCTION');
 
-    // 让某个真人账户掉线直到轮到它
+    // 让 p2 直接处于掉线状态（自由竞价无轮流回合，验证全局过程中绝不替真人花钱）
     const offlineUid = env.users[1]!;
     const offlinePid = 'p2';
-    let guard = 0;
-    while (guard++ < 200) {
-      const doc = (await env.repo.get(env.roomId))!;
-      if (doc.phase !== 'FINAL_AUCTION') break;
-      const actor = actorIdOf(doc.game!.finalAuction!);
-      if (actor === offlinePid) break;
-      // 推进时钟让当前方行动
-      const p1online = actor === 'p1';
-      if (p1online) await env.svc.performAction(env.users[0]!, env.roomId, 'finalPass', {});
-      else {
-        // 将心跳刷到最新后拨到 AI/超时推进点
-        await env.repo.touchHeartbeat(env.roomId, 1, env.now());
-        env.advance(22_000);
-        await env.svc.tick(env.users[0]!, env.roomId);
-      }
-    }
     const beforeOutDoc = (await env.repo.get(env.roomId))!;
-    expect(beforeOutDoc.phase).toBe('FINAL_AUCTION');
     const p2Before = beforeOutDoc.game!.players.find((p) => p.id === offlinePid)!;
     const coinsBefore = p2Before.coins;
     const bidsBefore = beforeOutDoc.game!.finalAuction!.bidsUsed[offlinePid] ?? 0;
-
-    // 模拟掉线：把 lastSeenAt 设为 0 让服务端立即视其为离线
     await env.repo.commit(env.roomId, beforeOutDoc.version, {
       ...beforeOutDoc,
       version: beforeOutDoc.version + 1,
       seats: beforeOutDoc.seats.map((s) => (s.playerId === offlinePid ? { ...s, lastSeenAt: 0 } : s)),
-      game: { ...beforeOutDoc.game!, turnDeadline: env.now() + 3_000 },
     });
-    env.advance(ONLINE_TTL_MS); // 超过在线 TTL 与 3 秒宽限
-    await env.svc.tick(env.users[0]!, env.roomId);
-    const afterOutDoc = (await env.repo.get(env.roomId))!;
+
+    // 推进多轮 AI 节拍 + 超过 30 秒全局倒计时，服务端自动 tick 落槌
+    let afterOutDoc = (await env.repo.get(env.roomId))!;
+    for (let step = 0; step < 20 && afterOutDoc.phase === 'FINAL_AUCTION'; step++) {
+      await env.repo.touchHeartbeat(env.roomId, 1, env.now());
+      env.advance(step < 3 ? 1_200 : ONLINE_TTL_MS);
+      await env.svc.tick(env.users[0]!, env.roomId);
+      afterOutDoc = (await env.repo.get(env.roomId))!;
+    }
+    expect(afterOutDoc.phase).not.toBe('FINAL_AUCTION');
     const p2After = afterOutDoc.game!.players.find((p) => p.id === offlinePid)!;
     expect(p2After.coins).toBe(coinsBefore); // 掉线者没有花一分钱
     expect(afterOutDoc.game!.finalAuction!.bidsUsed[offlinePid] ?? 0).toBe(bidsBefore); // 没有替他消耗出价次数

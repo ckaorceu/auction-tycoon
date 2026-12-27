@@ -6,9 +6,11 @@
 export type Money = number;
 
 export type VenueId = 'mass' | 'nouveau' | 'tycoon';
-export type CategoryId = 'painting' | 'porcelain' | 'jewelry' | 'books' | 'digital';
-export type QualityId = 'B' | 'A' | 'Z' | 'S';
-export type ClueKind = 'category' | 'quality' | 'footprint';
+export type CategoryId = 'tactical' | 'industrial' | 'collect' | 'daily' | 'jewel' | 'audio';
+/** 官方五档品质，从低到高：C < B < A < S < Z */
+export type QualityId = 'C' | 'B' | 'A' | 'S' | 'Z';
+/** 线索类型：品类 / 品质 / 轮廓尺寸与位置 / 完整身份信息 */
+export type ClueKind = 'category' | 'quality' | 'footprint' | 'identity';
 export type ClueGrade = 'common' | 'rare' | 'epic';
 export type PersonaId = 'nangong' | 'kafka' | 'conservative' | 'collector';
 /** 玩家 ID：真人固定为 'you'，三名 AI 使用其 PersonaId */
@@ -35,14 +37,22 @@ export interface MoneyRange {
 /* ------------------------------ 盲盒 ------------------------------ */
 
 export interface BoxItem {
-  /** 藏品编号，从 1 开始，即线索中的「N 号藏品」 */
+  /** 盒内藏品编号，从 1 开始，即线索中的「N 号藏品」 */
   id: number;
+  /** 图鉴物资 ID */
+  catalogId: number;
+  /** 物资真实名称 */
+  name: string;
   category: CategoryId;
   quality: QualityId;
-  /** 占用的格子索引（0..11），按行优先编号：index = row * 4 + col */
+  /** 占用的格子索引（按行优先编号：index = row * GRID_COLS + col） */
   cells: number[];
-  size: 1 | 2 | 4;
-  /** 隐藏真实价值（元） */
+  /** 宽（横向格数）与高（纵向格数） */
+  w: number;
+  h: number;
+  /** 占格总数 w × h */
+  size: number;
+  /** 隐藏真实价值（元）= 图鉴标准价格 */
   value: Money;
 }
 
@@ -70,7 +80,12 @@ export interface ItemKnowledge {
   category?: CategoryId;
   quality?: QualityId;
   cells?: number[];
-  size?: 1 | 2 | 4;
+  size?: number;
+  /** 已知精确宽×高（轮廓线索定位后） */
+  w?: number;
+  h?: number;
+  /** 完整身份线索直接揭示图鉴 ID */
+  catalogId?: number;
 }
 /** 某玩家对盒内各藏品的已知信息（键为藏品编号） */
 export type Knowledge = Record<number, ItemKnowledge>;
@@ -120,8 +135,10 @@ export interface FinalAuctionState {
   highBidderId: PlayerId | null;
   /** 座位顺序（固定 4 人） */
   order: PlayerId[];
-  /** 当前应行动的座位下标 */
+  /** 自由竞价模式下为兼容保留字段；不再按 turnIndex 限制谁可出价 */
   turnIndex: number;
+  /** 每位玩家个人最高有效出价（用于 1st~4th 报价榜展示） */
+  bestBids?: Record<PlayerId, Money>;
   bidsUsed: Record<PlayerId, number>;
   /** 每位玩家每局出价机会上限（5） */
   bidChances: number;

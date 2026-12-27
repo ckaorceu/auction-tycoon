@@ -1,107 +1,63 @@
-import {
-  CATEGORY_FACTORS,
-  CATEGORY_IDS,
-  CLUE_GRADE_OF,
-  EPS_MAX,
-  EPS_MIN,
-  FOOTPRINT_FACTORS,
-  GRID_CELLS,
-  GRID_COLS,
-  GRID_ROWS,
-  ITEM_COUNT_MAX,
-  ITEM_COUNT_MIN,
-  QUALITY_IDS,
-  QUALITY_VALUE,
-  VENUES,
-  WAN,
-} from './constants';
+import { CATALOG_ITEMS, type CatalogItem } from '../data/catalogItems';
+import { CLUE_GRADE_OF, CLUE_KINDS, GRID_CELLS, GRID_COLS, GRID_ROWS, QUALITY_IDS, VENUES } from './constants';
 import { deriveRng, type Rng } from './rng';
-import type { BlindBox, BoxItem, CategoryId, ClueFact, ClueKind, QualityId, VenueId } from './types';
+import type { BlindBox, BoxItem, ClueFact, ClueKind, QualityId, VenueId } from './types';
 
-export interface Tile {
-  size: 1 | 2 | 4;
+const BY_QUALITY = new Map<QualityId, CatalogItem[]>(
+  QUALITY_IDS.map((q) => [q, CATALOG_ITEMS.filter((c) => c.quality === q)]),
+);
+
+function rectCells(r: number, c: number, w: number, h: number): number[] {
+  const cells: number[] = [];
+  for (let rr = r; rr < r + h; rr++) {
+    for (let cc = c; cc < c + w; cc++) cells.push(rr * GRID_COLS + cc);
+  }
+  return cells;
+}
+
+export interface Placement {
+  r: number;
+  c: number;
   cells: number[];
 }
 
-const SIZE_WEIGHT: Record<number, number> = { 4: 0.16, 2: 0.5, 1: 0.34 };
+/** 在网格箱中无重叠地摆放给定的图鉴矩形藏品；放不下返回 null */
+export function placeCatalogItems(rng: Rng, items: CatalogItem[]): Placement[] | null {
+  const used = new Array<boolean>(GRID_CELLS).fill(false);
+  const order = items
+    .map((it, idx) => ({ it, idx, area: it.w * it.h }))
+    .sort((a, b) => b.area - a.area || a.idx - b.idx);
+  const out: { idx: number; placement: Placement }[] = [];
 
-/**
- * 用回溯法把 4×3 网格完全铺满：每件藏品占 1 / 2 / 4 个连续格，
- * 4 格只能是 2×2 或 1×4，2 格只能是 1×2 或 2×1。
- */
-export function tileGrid(rng: Rng): Tile[] {
-  const used: boolean[] = new Array<boolean>(GRID_CELLS).fill(false);
-  const result: Tile[] = [];
-
-  const firstEmpty = (): number => {
-    for (let i = 0; i < GRID_CELLS; i++) {
-      if (!used[i]) return i;
+  for (const entry of order) {
+    const { w, h } = entry.it;
+    const spots: Placement[] = [];
+    for (let r = 0; r + h <= GRID_ROWS; r++) {
+      for (let c = 0; c + w <= GRID_COLS; c++) {
+        const cells = rectCells(r, c, w, h);
+        if (cells.every((cell) => !used[cell])) spots.push({ r, c, cells });
+      }
     }
-    return -1;
-  };
+    if (spots.length === 0) return null;
+    const chosen = rng.pick(spots);
+    for (const cell of chosen.cells) used[cell] = true;
+    out.push({ idx: entry.idx, placement: chosen });
+  }
 
-  const free = (cells: number[]): boolean => cells.every((c) => !used[c]);
-
-  const optionsAt = (idx: number): Tile[] => {
-    const r = Math.floor(idx / GRID_COLS);
-    const c = idx % GRID_COLS;
-    const at = (rr: number, cc: number): number => rr * GRID_COLS + cc;
-    const opts: Tile[] = [];
-
-    if (r + 1 < GRID_ROWS && c + 1 < GRID_COLS) {
-      const quad = [at(r, c), at(r, c + 1), at(r + 1, c), at(r + 1, c + 1)];
-      if (free(quad)) opts.push({ size: 4, cells: quad });
-    }
-    if (c + 3 < GRID_COLS) {
-      const row = [at(r, c), at(r, c + 1), at(r, c + 2), at(r, c + 3)];
-      if (free(row)) opts.push({ size: 4, cells: row });
-    }
-    if (c + 1 < GRID_COLS) {
-      const h = [at(r, c), at(r, c + 1)];
-      if (free(h)) opts.push({ size: 2, cells: h });
-    }
-    if (r + 1 < GRID_ROWS) {
-      const v = [at(r, c), at(r + 1, c)];
-      if (free(v)) opts.push({ size: 2, cells: v });
-    }
-    opts.push({ size: 1, cells: [at(r, c)] });
-    return opts;
-  };
-
-  const place = (cells: number[], v: boolean): void => {
-    for (const c of cells) used[c] = v;
-  };
-
-  const rec = (): boolean => {
-    const idx = firstEmpty();
-    if (idx < 0) return true;
-    const pool = optionsAt(idx);
-    while (pool.length > 0) {
-      const chosen = rng.weighted(pool.map((o) => [o, SIZE_WEIGHT[o.size] ?? 1] as const));
-      pool.splice(pool.indexOf(chosen), 1);
-      place(chosen.cells, true);
-      result.push(chosen);
-      if (rec()) return true;
-      result.pop();
-      place(chosen.cells, false);
-    }
-    return false;
-  };
-
-  rec();
-  return result;
+  // 按输入数组原始下标返回，保证 placements[i] 对应 picks[i]
+  out.sort((a, b) => a.idx - b.idx);
+  return out.map((x) => x.placement);
 }
 
 export function factIdOf(itemId: number, kind: ClueKind): string {
   return `${itemId}:${kind}`;
 }
 
-/** 由盒内藏品派生全部可售线索事实（每件藏品：品类 / 轮廓 / 品质 各一条） */
-export function buildFacts(items: BoxItem[]): ClueFact[] {
+/** 由盒内藏品派生全部可售线索事实（每件藏品：品类 / 品质 / 轮廓 / 完整身份 各一条） */
+export function buildFacts(items: Pick<BoxItem, 'id'>[]): ClueFact[] {
   const facts: ClueFact[] = [];
   for (const item of items) {
-    const kinds: ClueKind[] = ['category', 'footprint', 'quality'];
-    for (const kind of kinds) {
+    for (const kind of CLUE_KINDS) {
       facts.push({
         id: factIdOf(item.id, kind),
         kind,
@@ -113,111 +69,91 @@ export function buildFacts(items: BoxItem[]): ClueFact[] {
   return facts;
 }
 
-/** 把「万」为单位的数值四舍五入成「元」金额（至少 1 万） */
-export function roundWanToMoney(wan: number): number {
-  return Math.max(WAN, Math.round(wan) * WAN);
-}
-
-function sampleQuality(rng: Rng, venueId: VenueId): QualityId {
+/** 按场次品质权重随机抽取 n 件图鉴物资（允许同种物资多件出现） */
+function sampleCatalog(rng: Rng, venueId: VenueId, count: number): CatalogItem[] {
   const weights = VENUES[venueId].qualityWeights;
-  return rng.weighted(QUALITY_IDS.map((q) => [q, weights[q]] as const));
-}
-
-function buildItemsFromTiles(rng: Rng, tiles: Tile[], venueId: VenueId): BoxItem[] {
-  const venue = VENUES[venueId];
-  const raw = tiles.map((tile) => {
-    const category: CategoryId = rng.pick(CATEGORY_IDS);
-    const quality = sampleQuality(rng, venueId);
-    const eps = rng.range(EPS_MIN, EPS_MAX);
-    const valueWan = venue.scale * QUALITY_VALUE[quality] * CATEGORY_FACTORS[category] * FOOTPRINT_FACTORS[tile.size] * eps;
-    return {
-      id: 0,
-      category,
-      quality,
-      cells: tile.cells.slice().sort((a, b) => a - b),
-      size: tile.size,
-      value: roundWanToMoney(valueWan),
-    };
-  });
-  raw.sort((a, b) => (a.cells[0] ?? 0) - (b.cells[0] ?? 0));
-  raw.forEach((item, i) => {
-    item.id = i + 1;
-  });
-  return raw;
-}
-
-/** 兜底：把一组藏品按比例缩放到参考区间中值附近，并精确修正总额落在区间内 */
-function fitBoxToRange(box: BlindBox): BlindBox {
-  const { lo, hi } = box.refRange;
-  const target = Math.round((lo + hi) / 2 / WAN) * WAN;
-  const items = box.items.map((item) => ({ ...item }));
-  const rawTotal = items.reduce((s, it) => s + it.value, 0) || 1;
-  let total = 0;
-  for (const item of items) {
-    item.value = Math.max(WAN, Math.round((item.value * target) / rawTotal / WAN) * WAN);
-    total += item.value;
+  const entries = QUALITY_IDS.filter((q) => weights[q] > 0).map((q) => [q, weights[q]] as const);
+  const picked: CatalogItem[] = [];
+  for (let i = 0; i < count; i++) {
+    const q = rng.weighted(entries);
+    picked.push(rng.pick(BY_QUALITY.get(q)!));
   }
-  // 把误差摊到价值最高的藏品上
-  let diff = target - total;
-  if (diff !== 0) {
-    let richest = items[0]!;
-    for (const it of items) if (it.value > richest.value) richest = it;
-    const adjusted = Math.max(WAN, richest.value + diff);
-    diff = target - (total - richest.value + adjusted);
-    richest.value = adjusted;
-    if (diff !== 0) {
-      for (const it of items) {
-        if (it === richest) continue;
-        const v = Math.max(WAN, it.value + diff);
-        diff -= v - it.value;
-        it.value = v;
-        if (diff === 0) break;
-      }
-    }
-  }
-  const totalValue = items.reduce((s, it) => s + it.value, 0);
-  return { ...box, items, totalValue };
+  return picked;
 }
 
 /**
- * 生成一个盲盒：真值总额保证落在场次参考区间内，所有属性由 (seed, venue) 确定。
+ * 生成一个图鉴盲盒：全部属性由 (seed, venue) 确定。
+ * 每件藏品真值 = 图鉴标准标价，抽中并在 7×6 网格内无重叠摆放后，整盒总价落在场次参考区间内。
  */
 export function generateBlindBox(venueId: VenueId, seed: number): BlindBox {
   const venue = VENUES[venueId];
   const rng = deriveRng(seed, 'blindbox', venueId);
-  let lastCandidate: BlindBox | null = null;
+  let fallback: { picks: CatalogItem[]; placements: Placement[] } | null = null;
+  let bestDist = Number.POSITIVE_INFINITY;
 
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const tiles = tileGrid(rng);
-    if (tiles.length < ITEM_COUNT_MIN || tiles.length > ITEM_COUNT_MAX) continue;
-    const items = buildItemsFromTiles(rng, tiles, venueId);
-    const totalValue = items.reduce((s, it) => s + it.value, 0);
-    const box: BlindBox = {
-      venue: venueId,
-      seed,
-      items,
-      totalValue,
-      refRange: { lo: venue.refRange.lo, hi: venue.refRange.hi },
-      facts: buildFacts(items),
-    };
-    if (totalValue >= venue.refRange.lo && totalValue <= venue.refRange.hi) return box;
-    lastCandidate = box;
+  for (let attempt = 0; attempt < 320; attempt++) {
+    const targetCount = rng.int(venue.itemCountRange[0], venue.itemCountRange[1]);
+    const picks = sampleCatalog(rng, venueId, targetCount);
+    const placements = placeCatalogItems(rng, picks);
+    if (!placements) continue;
+
+    const total = picks.reduce((s, it) => s + it.price, 0);
+    if (total >= venue.refRange.lo && total <= venue.refRange.hi) {
+      return buildBoxFromPlacements(venueId, seed, picks, placements);
+    }
+    const mid = (venue.refRange.lo + venue.refRange.hi) / 2;
+    const dist = Math.abs(total - mid);
+    if (dist < bestDist) {
+      bestDist = dist;
+      fallback = { picks, placements };
+    }
   }
 
-  if (lastCandidate) return fitBoxToRange(lastCandidate);
+  // 极低概率兜底：不篡改任何图鉴标价，只把本盒参考区间扩到包含真值
+  if (fallback) {
+    const box = buildBoxFromPlacements(venueId, seed, fallback.picks, fallback.placements);
+    return {
+      ...box,
+      refRange: {
+        lo: Math.min(venue.refRange.lo, box.totalValue),
+        hi: Math.max(venue.refRange.hi, box.totalValue),
+      },
+    };
+  }
 
-  // 理论上不可达：把整个网格铺成 12 个 1 格藏品也能通过件数校验与缩放兜底
-  const fallbackTiles: Tile[] = Array.from({ length: GRID_CELLS }, (_, i) => ({ size: 1 as const, cells: [i] }));
-  const fallbackItems = buildItemsFromTiles(rng, fallbackTiles, venueId);
-  const box: BlindBox = {
+  // 理论不可达兜底：1×1 物件一定能放进网格
+  const tiny = CATALOG_ITEMS.filter((it) => it.w === 1 && it.h === 1);
+  const pool = tiny.length > 0 ? tiny : CATALOG_ITEMS.slice(0, 12);
+  const picks = Array.from({ length: 12 }, () => rng.pick(pool));
+  const placements = placeCatalogItems(rng, picks)!;
+  const box = buildBoxFromPlacements(venueId, seed, picks, placements);
+  return { ...box, refRange: { lo: Math.min(box.refRange.lo, box.totalValue), hi: Math.max(box.refRange.hi, box.totalValue) } };
+}
+
+function buildBoxFromPlacements(venueId: VenueId, seed: number, picks: CatalogItem[], placements: Placement[]): BlindBox {
+  const items: BoxItem[] = picks.map((cat, i) => {
+    const p = placements[i]!;
+    return {
+      id: i + 1,
+      catalogId: cat.id,
+      name: cat.name,
+      category: cat.category,
+      quality: cat.quality,
+      cells: p.cells.slice(),
+      w: cat.w,
+      h: cat.h,
+      size: cat.w * cat.h,
+      value: cat.price,
+    };
+  });
+  return {
     venue: venueId,
     seed,
-    items: fallbackItems,
-    totalValue: fallbackItems.reduce((s, it) => s + it.value, 0),
-    refRange: { lo: venue.refRange.lo, hi: venue.refRange.hi },
-    facts: buildFacts(fallbackItems),
+    items,
+    totalValue: items.reduce((s, it) => s + it.value, 0),
+    refRange: { ...VENUES[venueId].refRange },
+    facts: buildFacts(items),
   };
-  return fitBoxToRange(box);
 }
 
 /** 取盒内某件藏品（越界时抛错，便于尽早暴露数据错误） */

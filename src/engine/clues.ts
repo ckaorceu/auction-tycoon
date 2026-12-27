@@ -33,30 +33,42 @@ export function parseFactId(id: string): { itemId: number; kind: ClueKind } {
 }
 
 export function shapeLabel(cells: number[]): string {
-  if (cells.length <= 1) return '单格';
-  const rows = new Set(cells.map((c) => Math.floor(c / GRID_COLS)));
-  if (cells.length === 2) return rows.size === 1 ? '横排 2 格' : '竖排 2 格';
-  if (rows.size === 1) return '横排 4 格';
-  return '2×2 方块';
+  if (cells.length <= 1) return '1×1 单格';
+  const rows = cells.map((c) => Math.floor(c / GRID_COLS));
+  const cols = cells.map((c) => c % GRID_COLS);
+  const h = Math.max(...rows) - Math.min(...rows) + 1;
+  const w = Math.max(...cols) - Math.min(...cols) + 1;
+  return `${w}×${h}`;
 }
 
 /** 玩家是否已掌握某条事实 */
 export function knowsFact(knowledge: Knowledge, fact: { itemId: number; kind: ClueKind }): boolean {
   const ik = knowledge[fact.itemId];
   if (!ik) return false;
+  if (fact.kind === 'identity') return ik.catalogId !== undefined;
   if (fact.kind === 'category') return ik.category !== undefined;
   if (fact.kind === 'quality') return ik.quality !== undefined;
-  return ik.cells !== undefined && ik.size !== undefined;
+  return ik.cells !== undefined && ik.cells.length > 0;
 }
 
-/** 不可变地把一条线索写进知识（只新增该属性，不覆盖其他属性） */
+/** 不可变地把一条线索写进知识（只新增该属性，不覆盖其他属性；完整身份线索会补齐全部属性） */
 export function learnFact(knowledge: Knowledge, item: BoxItem, kind: ClueKind): Knowledge {
   const prev: ItemKnowledge = knowledge[item.id] ?? {};
   const next: ItemKnowledge = { ...prev };
-  if (kind === 'category') next.category = item.category;
+  if (kind === 'identity') {
+    next.catalogId = item.catalogId;
+    next.category = item.category;
+    next.quality = item.quality;
+    next.cells = item.cells.slice();
+    next.w = item.w;
+    next.h = item.h;
+    next.size = item.size;
+  } else if (kind === 'category') next.category = item.category;
   else if (kind === 'quality') next.quality = item.quality;
   else {
     next.cells = item.cells.slice();
+    next.w = item.w;
+    next.h = item.h;
     next.size = item.size;
   }
   return { ...knowledge, [item.id]: next };
@@ -80,7 +92,8 @@ export function footprintRangeLabel(cells: number[]): string {
 
 /** 某条线索对某件藏品的文案 */
 export function clueTextForItem(item: BoxItem, kind: ClueKind): string {
-  if (kind === 'category') return `${item.id} 号藏品是「${CATEGORY_NAME[item.category]}」`;
+  if (kind === 'identity') return `${item.id} 号是「${item.name}」（${QUALITY_NAME[item.quality]}·价值 ¥${item.value.toLocaleString('zh-CN')}）`;
+  if (kind === 'category') return `${item.id} 号藏品属于「${CATEGORY_NAME[item.category]}」`;
   if (kind === 'quality') return `${item.id} 号藏品的品质为 ${QUALITY_NAME[item.quality]}`;
   return `${item.id} 号位于${footprintRangeLabel(item.cells)}（${shapeLabel(item.cells)}）`;
 }

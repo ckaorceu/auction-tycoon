@@ -6,13 +6,14 @@ import {
   decidePersonalClue,
 } from '../engine/ai';
 import {
-  actorIdOf,
   alignAuctionTurn,
   applyFinalBid,
   applyFinalPass,
   canPlayerAct,
   computeStartPrice,
   createFinalAuction,
+  forceFinish,
+  hasPassedOut,
   nextMinBid,
   validateFinalBid,
 } from '../engine/auction';
@@ -37,7 +38,6 @@ import {
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
   HUMAN_ID,
-  HUMAN_TURN_MS,
   MAX_ROUNDS,
   PERSONAS,
   VENUES,
@@ -315,7 +315,7 @@ function enterFinalAuction(input: PersistedGame, withEarly: boolean, now: number
   let fa: FinalAuctionState = createFinalAuction(orderOf(g), startPrice, BID_CHANCES);
   const coins = coinsMapOf(g);
   g = { ...g, clueAuction: null, shared: null, personal: { offers: [], boughtOfferId: null } };
-  g = pushLog(g, 'system', `—— 最终拍卖开始！起拍价 ${moneyText(startPrice)}；每人 ${BID_CHANCES} 次出价机会 ——`);
+  g = pushLog(g, 'system', `—— 最终拍卖开始！起拍价 ${moneyText(startPrice)}；自由出价，每人最多 ${BID_CHANCES} 次，最高有效报价者得标 ——`);
   if (withEarly && g.earlyBid.used && g.earlyBid.by) {
     if (canPlayerAct(fa, g.earlyBid.by, coins[g.earlyBid.by] ?? 0).can) {
       fa = applyFinalBid(fa, g.earlyBid.by, startPrice, coins);
@@ -327,7 +327,7 @@ function enterFinalAuction(input: PersistedGame, withEarly: boolean, now: number
   return afterFinal(g, now);
 }
 
-function afterFinal(g: PersistedGame, now: number): { game: PersistedGame; phase: Phase } {
+function afterFinal(g: PersistedGame, _now: number): { game: PersistedGame; phase: Phase } {
   const fa = g.finalAuction!;
   if (fa.finished) {
     const winner = fa.winnerId ? findPlayer(g, fa.winnerId) : undefined;
@@ -336,12 +336,8 @@ function afterFinal(g: PersistedGame, now: number): { game: PersistedGame; phase
       : pushLog(g, 'gavel', '🔨 落槌！无人应价，本场流拍');
     return { game: { ...g, turnDeadline: null }, phase: 'REVEAL' };
   }
-  const actor = actorIdOf(fa);
-  if (!actor) return { game: { ...g, turnDeadline: null }, phase: 'FINAL_AUCTION' };
-  const p = findPlayer(g, actor);
-  const can = p && canPlayerAct(fa, actor, p.coins).can;
-  const deadline = actor === HUMAN_ID && can ? now + HUMAN_TURN_MS : null;
-  return { game: { ...g, turnDeadline: deadline }, phase: 'FINAL_AUCTION' };
+  // 轻联机由确定性决策步推进（重放不依赖真实时钟）
+  return { game: { ...g, turnDeadline: null }, phase: 'FINAL_AUCTION' };
 }
 
 function runOneMarketRound(g: PersistedGame): { game: PersistedGame; done: boolean } {
@@ -446,31 +442,26 @@ function enterClueAuctionPhase(input: PersistedGame): { game: PersistedGame; pha
 
 function stepFinalAi(g: PersistedGame, now: number): { game: PersistedGame; phase: Phase } {
   const fa = g.finalAuction!;
-  const actor = actorIdOf(fa);
-  if (!actor) return { game: g, phase: 'FINAL_AUCTION' };
-  const p = findPlayer(g, actor)!;
   const coins = coinsMapOf(g);
-  const check = canPlayerAct(fa, actor, coins[actor] ?? 0);
+  const aiIds = g.players.filter((p) => !p.isHuman && canPlayerAct(fa, p.id, coins[p.id] ?? 0).can).map((p) => p.id);
   g = { ...g, stepCount: g.stepCount + 1 };
-  if (!check.can) {
-    g = { ...g, finalAuction: applyFinalPass(fa, actor, coins, true) };
-    g = pushLog(g, 'pass', `${personaLabel(p)} ${check.reason === 'is-leader' ? '已领先，无需出价' : '自动放弃'}`);
+  if (aiIds.length === 0) {
+    g = { ...g, finalAuction: forceFinish(fa) };
     return afterFinal(g, now);
   }
-  const decision = decideFinalBid(aiObs(g, actor, { finalAuction: fa }), deriveRng(g.seed, 'ch-final-step', g.stepCount));
+  const actor = aiIds[(g.stepCount - 1) % aiIds.length]!;
+  const p = findPlayer(g, actor)!;
+  const decision = decideFinalBid(aiObs(g, actor, { finalAuction: fa }), deriveRng(g.seed, 'ch-final-step', g.stepCount, actor));
   if (decision.type === 'bid') {
-    const nextFa = applyFinalBid(fa, actor, decision.amount, coins);
-    if (nextFa === fa) {
-      g = { ...g, finalAuction: applyFinalPass(fa, actor, coins) };
-      g = pushLog(g, 'pass', `${personaLabel(p)} 本轮不出价`);
-    } else {
+    const nextFa = applyFinalBid(g.finalAuction!, actor, decision.amount, coins);
+    if (nextFa !== g.finalAuction) {
       g = { ...g, finalAuction: nextFa };
       g = pushLog(g, decision.flavor === 'bluff' ? 'bluff' : 'bid', `${personaLabel(p)} 出价 ${moneyText(decision.amount)}`);
+      return afterFinal(g, now);
     }
-  } else {
-    g = { ...g, finalAuction: applyFinalPass(fa, actor, coins) };
-    g = pushLog(g, 'pass', `${personaLabel(p)} 本轮不出价`);
   }
+  g = { ...g, finalAuction: applyFinalPass(g.finalAuction!, actor, coins) };
+  g = pushLog(g, 'pass', `${personaLabel(p)} 本轮按兵不动`);
   return afterFinal(g, now);
 }
 
@@ -620,7 +611,6 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
     }
     case 'finalBid': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
-      if (actorIdOf(g.finalAuction) !== HUMAN_ID) return fail('还没轮到你出价');
       const amount = Math.round(Number(d.amount));
       if (!Number.isFinite(amount)) return fail('金额非法');
       const chk = validateFinalBid(g.finalAuction, HUMAN_ID, amount, human.coins);
@@ -638,16 +628,18 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
     }
     case 'finalPass': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
-      if (g.finalAuction.finished || actorIdOf(g.finalAuction) !== HUMAN_ID) return fail('还没轮到你');
+      if (g.finalAuction.finished || hasPassedOut(g.finalAuction, HUMAN_ID) || g.finalAuction.highBidderId === HUMAN_ID) {
+        return fail('当前无需不跟价（领先时等待自动落槌）');
+      }
       g = { ...g, finalAuction: applyFinalPass(g.finalAuction, HUMAN_ID, coinsMapOf(g)), stepCount: g.stepCount + 1 };
-      g = pushLog(g, 'pass', '你 本轮不出价');
+      g = pushLog(g, 'pass', '你 暂不跟价');
       const r = afterFinal(g, now);
       sim.game = r.game; sim.phase = r.phase;
       return { ok: true, sim };
     }
     case 'finalExit': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
-      if (g.finalAuction.finished || actorIdOf(g.finalAuction) !== HUMAN_ID || g.finalAuction.highBidderId === HUMAN_ID) return fail('当前不能退出');
+      if (g.finalAuction.finished || hasPassedOut(g.finalAuction, HUMAN_ID) || g.finalAuction.highBidderId === HUMAN_ID) return fail('当前不能退出');
       g = { ...g, finalAuction: applyFinalPass(g.finalAuction, HUMAN_ID, coinsMapOf(g), true), stepCount: g.stepCount + 1 };
       g = pushLog(g, 'pass', '你 退出本场最终竞价');
       const r = afterFinal(g, now);
@@ -656,9 +648,6 @@ export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision,
     }
     case 'aiFinalStep': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction || g.finalAuction.finished) return fail('当前不在最终拍卖');
-      if (actorIdOf(g.finalAuction) === HUMAN_ID && canPlayerAct(g.finalAuction, HUMAN_ID, human.coins).can) {
-        return fail('当前应等待真人玩家行动');
-      }
       const r = stepFinalAi(g, now);
       sim.game = r.game; sim.phase = r.phase;
       return { ok: true, sim };

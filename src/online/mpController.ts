@@ -4,8 +4,6 @@ import type { VenueId } from '../engine/types';
 import { setOnlineBridge, useGameStore, type OnlineGameBridge } from '../store/gameStore';
 import { deriveSeed } from '../engine/rng';
 import { RoomService } from './roomService';
-import { actorIdOf, canPlayerAct } from '../engine/auction';
-import { HUMAN_ID } from '../engine/constants';
 import { applyChallengeDecision, createChallengeSim, type ChallengeDecision, type ChallengeSim } from './challengeCore';
 import { LocalStorageDemoRepo } from './localRepo';
 import { getMpSupabaseClient, isMpServerConfigured, MP_SUPABASE_ANON_KEY, MP_SUPABASE_URL } from './supabaseConfig';
@@ -809,23 +807,15 @@ class MpController {
       return;
     }
     if (sim.phase === 'FINAL_AUCTION' && sim.game.finalAuction && !sim.game.finalAuction.finished) {
-      const fa = sim.game.finalAuction;
-      const actor = actorIdOf(fa);
-      const me = sim.game.players.find((p) => p.isHuman)!;
-      const myCan = actor === HUMAN_ID && canPlayerAct(fa, HUMAN_ID, me.coins).can;
-      if (!myCan) {
-        if (now - this.challengeLastAutoAt >= 850) {
-          this.challengeLastAutoAt = now;
-          const r = applyChallengeDecision(sim, { type: 'aiFinalStep' }, now);
-          if (r.ok) {
-            this.challengeSim = r.sim;
-            this.challengeDecisions.push({ type: 'aiFinalStep' });
-            useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
-            if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
-          }
+      if (now - this.challengeLastAutoAt >= 850) {
+        this.challengeLastAutoAt = now;
+        const r = applyChallengeDecision(sim, { type: 'aiFinalStep' }, now);
+        if (r.ok) {
+          this.challengeSim = r.sim;
+          this.challengeDecisions.push({ type: 'aiFinalStep' });
+          useGameStore.setState({ game: r.sim.game, phase: r.sim.phase, challengeActive: true });
+          if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();
         }
-      } else if (sim.game.turnDeadline !== null && now >= sim.game.turnDeadline) {
-        this.applyChallengeStep({ type: 'finalPass' });
       }
     }
   }

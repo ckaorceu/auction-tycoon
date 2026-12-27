@@ -201,7 +201,7 @@ export function decideEarlyBid(obs: AiObservation, rng: Rng): boolean {
   }
 }
 
-const CLUE_KIND_WEIGHT: Record<ClueKind, number> = { quality: 1.1, footprint: 1.0, category: 0.85 };
+const CLUE_KIND_WEIGHT: Record<ClueKind, number> = { identity: 1.3, quality: 1.05, footprint: 1.0, category: 0.8 };
 
 /**
  * AI 对某条珍贵线索的最高心理价位（以场次线索步长为单位的取整）。

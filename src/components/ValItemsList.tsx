@@ -1,3 +1,4 @@
+import { catalogById } from '../data/catalogItems';
 import { CATEGORY_NAME, HUMAN_ID } from '../engine/constants';
 import type { Knowledge } from '../engine/types';
 import { attrCount, estimateItemRange } from '../engine/valuation';
@@ -24,15 +25,17 @@ export function ValItemsList() {
       ) : (
         rows.map(({ item, k, attrs }) => {
           const est = estimateItemRange(game.venue, k);
+          const knownItem = revealAll || k?.catalogId !== undefined ? (catalogById(item.catalogId) ?? { name: item.name }) : undefined;
           return (
             <div className="val-item" key={item.id}>
               <div className="val-item-head">
-                <span className="val-item-id">{item.id} 号藏品</span>
+                <span className="val-item-id">{knownItem ? `${item.id} 号 · ${knownItem.name}` : `${item.id} 号藏品`}</span>
                 {k?.quality ? <span className={`attr-chip q-${k.quality}`}>品质 {k.quality}</span> : null}
                 {k?.category ? <span className="attr-chip">{CATEGORY_NAME[k.category]}</span> : null}
-                {k?.cells ? <span className="attr-chip">轮廓 {k.size} 格</span> : null}
+                {k?.cells ? <span className="attr-chip">轮廓 {k.w ?? ''}×{k.h ?? ''}</span> : null}
+                {k?.catalogId !== undefined ? <span className="attr-chip q-Z">身份已知</span> : null}
                 {!revealAll && !k?.cells ? <span className="attr-chip is-weak">位置未定位</span> : null}
-                {attrs === 1 ? <span className="attr-chip is-weak">1 / 2 项</span> : null}
+                {attrs === 1 ? <span className="attr-chip is-weak">再集 1 项出估价</span> : null}
               </div>
               {est ? (
                 <div className="val-item-est">

@@ -5,7 +5,19 @@
 
 ---
 
-## 最新版本：v1.6.0（联机自动重连与体验完善）
+## 最新版本：v1.7.0（安卓应用内自更新）
+
+### v1.7.0 更新内容
+- **应用内自更新**：原生 `AppUpdaterPlugin`（Capacitor 插件）支持后台 HTTPS 下载 APK → 流式计算并比对 SHA-256 → 安卓 8+ 引导开启「安装未知应用」权限 → 经 `FileProvider` 调起系统安装，实时显示下载百分比并支持取消。
+- **版本清单与双下载源**：`public/version.json` 随网页版部署于 `https://game.tutw.cn/version.json`，主下载源 `https://game.tutw.cn/downloads/auction-tycoon-android.apk`（国内高速），备用源为 GitHub Release 固定链接；主源失败自动切换备用源。
+- **更新体验**：启动后静默检查一次，发现更高 `versionCode` 弹窗展示版本对比、更新日志、包大小与校验提示；支持「立即更新 / 忽略此版本 / 稍后再说」，设置弹窗新增「检查更新」手动入口；从系统权限设置页返回自动继续安装。
+- **兼容与签名**：新版沿用同一 `debug.keystore` 签名，可直接覆盖安装且保留进度与自动存档；`AndroidManifest.xml` 已声明 `REQUEST_INSTALL_PACKAGES`，复用既有 `FileProvider` 配置。
+- **发版流程**：先编译原生 APK（此时 `public/downloads` 尚无 APK，避免把安装包打进 APK 自身）→ 复制 APK 到 `/workspace/拍卖大亨-安卓横屏版.apk` 与 `public/downloads/auction-tycoon-android.apk` → 将新 `versionCode / versionName / sha256 / size / notes` 写入 `public/version.json` → 仅运行 `npm run build`（不要再次 `cap:sync`）推 Vercel，同时上传同字节 APK 到 GitHub Release。
+- **回归测试**：新增 `src/utils/appUpdate.test.ts` 3 条测试，共 20 个测试文件 140 条全部通过。
+
+---
+
+## v1.6.0（联机自动重连与体验完善）
 
 ### v1.6.0 更新内容
 - **联机刷新自动重连**：房间 ID / 房间码 / 登录身份按标签页持久化，刷新页面自动拉取本人投影并回到原座位，弹出「已重新连接到房间 ×××」提示；跨账号、超 12 小时、损坏记录自动拒绝并清理，退房时立即清除记忆。

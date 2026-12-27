@@ -10,6 +10,8 @@ import { LocalStorageDemoRepo } from './localRepo';
 import { getMpSupabaseClient, isMpServerConfigured, MP_SUPABASE_ANON_KEY, MP_SUPABASE_URL } from './supabaseConfig';
 import type { MpActionType, MpApiRequest, MpApiResponse, MpChallengeDoc, MpLeaderboardItem, MpSnapshot } from './mpTypes';
 
+import { canResumeRoom, clearActiveRoomMemo, loadActiveRoomMemo, saveActiveRoomMemo } from './activeRoomMemo';
+
 const NICK_KEY = 'auction-mp-nickname-v1';
 const LOCAL_SESSION_KEY = 'mp-demo-session-v1';
 
@@ -195,6 +197,24 @@ class MpController {
     this.localRepo.onCommitted = (roomId, version) => {
       if (this.activeRoomId === roomId) this.bc?.postMessage({ roomId, version });
     };
+    // 刷新/重开页面后自动恢复本标签页尚在进行的联机房间
+    void this.resumeActiveRoom();
+  }
+
+  private async resumeActiveRoom(): Promise<void> {
+    const memo = loadActiveRoomMemo();
+    if (!memo || !canResumeRoom(memo, this.user?.uid)) return;
+    try {
+      const res = await this.callServer({ op: 'state', roomId: memo.roomId });
+      if (!res.ok || !res.snapshot || res.snapshot.meta.status === 'closed') {
+        clearActiveRoomMemo();
+        return;
+      }
+      this.enterRoomState(memo.roomId, res.code ?? memo.code, res.snapshot);
+      useGameStore.getState().toast(`已重新连接到房间 ${res.code ?? memo.code}`, 'gold');
+    } catch {
+      // 瞬时网络失败时保留记录，下次刷新或重开仍可恢复
+    }
   }
 
   private flushChallengeInviteIfLoggedIn(): void {
@@ -416,6 +436,7 @@ class MpController {
     this.stopRoomSync();
     this.activeRoomId = roomId;
     this.localVersion = 0;
+    saveActiveRoomMemo(roomId, code, this.user?.uid ?? '');
     setOnlineBridge(this.bridge);
     this.applySnapshot(snap);
     void this.startRoomSync(roomId, code);
@@ -475,6 +496,7 @@ class MpController {
       this.bc = null;
     }
     this.activeRoomId = null;
+    clearActiveRoomMemo();
   }
 
   private async doTick(): Promise<void> {

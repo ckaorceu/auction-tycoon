@@ -1,7 +1,7 @@
 {
   "name": "auction-tycoon",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "description": "拍卖大亨：盲盒博弈 — 单人策略拍卖网页游戏",
   "scripts": {

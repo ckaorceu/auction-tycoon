@@ -90,7 +90,7 @@ export function RevealPanel() {
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: i * 0.08 }}
               >
-                {cat ? <img src={catalogIconUrl(cat.icon)} alt={it.name} /> : null}
+                {cat ? <img src={catalogIconUrl(cat.icon)} alt={it.name} loading="lazy" decoding="async" /> : null}
                 <div className="bw-top-meta">
                   <b>{it.name}</b>
                   <span>{QUALITY_NAME[it.quality]} · {it.w}×{it.h}</span>

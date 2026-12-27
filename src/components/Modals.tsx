@@ -5,8 +5,9 @@ import {
   CLUE_GRADE_LABEL,
   CLUE_KIND_LABEL,
   HUMAN_ID,
+  VENUES,
 } from '../engine/constants';
-import { estimateItemRange } from '../engine/valuation';
+import { estimateItemRange, estimateRange, shrinkRatio } from '../engine/valuation';
 import { footprintRangeLabel } from '../engine/clues';
 import { catalogById } from '../data/catalogItems';
 import type { Knowledge } from '../engine/types';
@@ -88,12 +89,19 @@ function KnowledgeRows({ knowledge }: { knowledge: Knowledge }) {
 function ClueRecordModal() {
   const game = useGameStore((s) => s.game);
   if (!game) return null;
-  const knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
+  const myId = game.selfId ?? HUMAN_ID;
+  const knowledge = game.knowledge[myId] ?? {};
+  const est = game.estRange ?? estimateRange(game.venue, game.box.items.length, knowledge, game.boxKnowledge?.[myId]);
+  const shrink = shrinkRatio(est, VENUES[game.venue].refRange);
   const timeline = game.log.filter((l) => l.kind === 'clue' || l.kind === 'early');
   return (
     <ModalShell title="线索记录" icon="📜" onClose={close} wide>
       <section className="record-section">
         <h3>我的线索档案</h3>
+        <div className="record-est-summary">
+          <span>当前参考估值：<b>{fmtMoney(est.lo)} – {fmtMoney(est.hi)}</b></span>
+          <span>已收缩 <b>{Math.round(shrink * 100)}%</b></span>
+        </div>
         <p className="record-note">
           单品集齐「品质 / 品类 / 轮廓」任意两项可得估价区间；「价值线索」直接给出精确价；「均价 + 占格」线索组合可直接精算整盒总价。
         </p>
@@ -160,6 +168,14 @@ function AchievementsModal() {
 function RulesModal() {
   return (
     <ModalShell title="玩法说明" icon="📖" onClose={close} wide>
+      <details className="ic-quickstart">
+        <summary>新手 3 步速览（第一次玩先看这里）</summary>
+        <ol>
+          <li><b>看估值</b>：顶栏与中央铭牌的「参考估值」随线索只缩不扩，收缩率越高越接近真实总价。</li>
+          <li><b>找编号</b>：未定位藏品的编号牌停在箱下「待定位」栏；买到轮廓线索后才在箱内真实位置展开。</li>
+          <li><b>拍与卖</b>：线索最多 4 回合，第 2 回合起可付费抢拍；最终拍卖每人最多 5 次出价，「最低出价」直接提交，成交价高于盲盒价值的超出部分由未获拍者平分。</li>
+        </ol>
+      </details>
       <div className="rules">
         <section>
           <h3>核心循环</h3>

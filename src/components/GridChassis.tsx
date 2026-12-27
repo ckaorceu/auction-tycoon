@@ -16,8 +16,9 @@ export function GridChassis() {
   if (!game) return null;
 
   const venue = VENUES[game.venue];
-  const knowledge: Knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
-  const range = estimateRange(game.venue, game.box.items.length, knowledge);
+  const myId = game.selfId ?? HUMAN_ID;
+  const knowledge: Knowledge = game.knowledge[myId] ?? {};
+  const range = game.estRange ?? estimateRange(game.venue, game.box.items.length, knowledge, game.boxKnowledge?.[myId]);
   const ref = venue.refRange;
   const shrink = shrinkRatio(range, ref);
   const revealAll = phase === 'REVEAL' || phase === 'SETTLEMENT';

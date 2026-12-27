@@ -117,7 +117,7 @@ export function BlindBoxGrid() {
                 >
                   <span className="cell-id-badge">{item.id}号</span>
                   <span className="cell-q-tag">{item.quality}</span>
-                  {cat ? <img className="cell-icon" src={catalogIconUrl(cat.icon)} alt={item.name} draggable={false} /> : <span className="cell-glyph">{CATEGORY_GLYPH[item.category]}</span>}
+                  {cat ? <img className="cell-icon" src={catalogIconUrl(cat.icon)} alt={item.name} loading="lazy" decoding="async" draggable={false} /> : <span className="cell-glyph">{CATEGORY_GLYPH[item.category]}</span>}
                   {area >= 2 ? <span className="cell-value">{fmtCompact(item.value)}</span> : null}
                 </motion.div>
               );
@@ -143,7 +143,7 @@ export function BlindBoxGrid() {
                 <span className="cell-id-badge">{item.id}号</span>
                 {k.quality ? <span className="cell-q-tag">{k.quality}</span> : null}
                 {iconCat ? (
-                  <img className="cell-icon" src={catalogIconUrl(iconCat.icon)} alt={iconCat.name} draggable={false} />
+                  <img className="cell-icon" src={catalogIconUrl(iconCat.icon)} alt={iconCat.name} loading="lazy" decoding="async" draggable={false} />
                 ) : (
                   <span className="cell-glyph">{k.category ? CATEGORY_GLYPH[k.category] : '◇'}</span>
                 )}

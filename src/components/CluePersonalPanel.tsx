@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react';
 import { CLUE_GRADE_LABEL, CLUE_KIND_LABEL, MAX_ROUNDS, PERSONAL_CLUE_DURATION_MS } from '../engine/constants';
 import { clueTextForFact } from '../engine/clues';
 import { useCluePhaseClock } from '../hooks/useCluePhaseClock';
 import { useGameStore } from '../store/gameStore';
 import { fmtCompact, fmtMoney } from '../utils/format';
 import { ClueEmblemTile, CoinIcon, clueKindDesc } from './IndustrialBits';
+
+const FIRST_HINT_KEY = 'auction-tycoon-first-clue-hint-v1';
 
 /** 阶段一：个人线索选购（官方规则：3 选 1，买后仅本人可见且与「继续」分离；他人只见品级；倒计时结束自动推进） */
 export function CluePersonalPanel() {
@@ -14,12 +17,30 @@ export function CluePersonalPanel() {
   const skipPersonalClue = useGameStore((s) => s.skipPersonalClue);
   const openModal = useGameStore((s) => s.openModal);
   const { seconds, pct } = useCluePhaseClock(PERSONAL_CLUE_DURATION_MS);
+  const [hintDismissed, setHintDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(FIRST_HINT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissHint = (): void => {
+    setHintDismissed(true);
+    try {
+      localStorage.setItem(FIRST_HINT_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
+  const boughtId = game?.personal.boughtOfferId ?? null;
+  useEffect(() => {
+    if (boughtId && !hintDismissed) dismissHint();
+  }, [boughtId, hintDismissed]);
   if (!game) return null;
 
   const myId = game.selfId ?? 'you';
   const human = game.players.find((p) => p.id === myId)!;
   const offers = game.personal.offers;
-  const boughtId = game.personal.boughtOfferId;
   const boughtOffer = offers.find((o) => o.id === boughtId) ?? null;
   const boughtFact = boughtOffer ? game.box.facts.find((f) => f.id === boughtOffer.factId) : null;
   const boughtText = game.mode === 'online' ? (game.onlineBoughtText ?? null) : boughtOffer && boughtFact ? clueTextForFact(game.box, boughtFact) : null;
@@ -46,6 +67,13 @@ export function CluePersonalPanel() {
           <div className={`clue-phase-cd-fill${seconds <= 10 ? ' is-low' : ''}`} style={{ width: `${pct}%` }} />
         </div>
       </div>
+
+      {!hintDismissed && game.round === 1 && !boughtId ? (
+        <div className="ic-first-hint" role="note">
+          <span>💡 编号牌在箱下「待定位」栏，买到轮廓线索才进箱；点「?」查看新手速览</span>
+          <button type="button" aria-label="关闭新手提示" title="不再显示" onClick={dismissHint}>×</button>
+        </div>
+      ) : null}
 
       {offers.length === 0 ? (
         <div className="ic-empty-box">线索池已见底，本回合没有个人线索可买。</div>

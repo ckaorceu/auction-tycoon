@@ -17,8 +17,10 @@ export function ValuationPanel() {
 
   const venue = VENUES[game.venue];
   const ref = venue.refRange;
-  const knowledge: Knowledge = game.knowledge[game.selfId ?? HUMAN_ID] ?? {};
-  const range = estimateRange(game.venue, game.box.items.length, knowledge);
+  const myId = game.selfId ?? HUMAN_ID;
+  const knowledge: Knowledge = game.knowledge[myId] ?? {};
+  // 优先使用 store 维护的单调估值区间（含价值/均价/占格锚点），与顶栏铭牌保持一致
+  const range = game.estRange ?? estimateRange(game.venue, game.box.items.length, knowledge, game.boxKnowledge?.[myId]);
   const shrink = shrinkRatio(range, ref);
   const total = Math.max(1, ref.hi - ref.lo);
   const leftPct = Math.max(0, Math.min(100, ((range.lo - ref.lo) / total) * 100));

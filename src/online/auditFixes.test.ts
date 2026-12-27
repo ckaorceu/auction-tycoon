@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateBlindBox } from '../engine/blindbox';
 import {
   applyFactForPlayer,
@@ -15,6 +15,7 @@ import { MemoryMpRepository } from './memoryRepo';
 import { RoomService } from './roomService';
 import { applyRoomAction, createRoomDoc, startRoomMatch } from './mpFlow';
 import { projectGameForViewer } from './mpProjection';
+import * as activeRoomMemo from './activeRoomMemo';
 
 describe('自检问题修复回归（v1.5）', () => {
   afterEach(() => {
@@ -188,5 +189,52 @@ describe('自检问题修复回归（v1.5）', () => {
     useGameStore.getState().closeModal();
     const dl = useGameStore.getState().game?.turnDeadline ?? 0;
     expect(dl - (t0 + 20_000)).toBe(22_000); // 仍是剩余 22 秒，没有回满 30 秒
+  });
+});
+
+describe('v1.6 联机房间记忆与刷新恢复', () => {
+  const store = new Map<string, string>();
+  const origSession = globalThis.sessionStorage;
+
+  const fakeStorage = {
+    get length() { return store.size; },
+    clear: () => store.clear(),
+    getItem: (k: string) => store.get(k) ?? null,
+    key: (i: number) => [...store.keys()][i] ?? null,
+    removeItem: (k: string) => { store.delete(k); },
+    setItem: (k: string, v: string) => { store.set(k, String(v)); },
+  } as Storage;
+
+  beforeEach(() => {
+    store.clear();
+    Object.defineProperty(globalThis, 'sessionStorage', { value: fakeStorage, configurable: true, writable: true });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'sessionStorage', { value: origSession, configurable: true, writable: true });
+  });
+
+  it('保存后可恢复同房同账号，跨账号或超时记录自动拒绝并清理', () => {
+    const mod = activeRoomMemo;
+    const now = Date.now();
+    mod.saveActiveRoomMemo('room-1', 'ABC123', 'user-a');
+    expect(mod.loadActiveRoomMemo(now)).toEqual({ roomId: 'room-1', code: 'ABC123', uid: 'user-a', savedAt: now });
+    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-a', now)).toBe(true);
+    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-b', now)).toBe(false);
+    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), null, now)).toBe(false);
+    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-a', now + 12 * 60 * 60 * 1000 + 1)).toBe(false);
+    expect(mod.loadActiveRoomMemo(now + 13 * 60 * 60 * 1000)).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it('损坏 JSON 与缺字段记录不会导致恢复崩溃', () => {
+    const mod = activeRoomMemo;
+    store.set('auction-mp-active-room-v1', '{bad json');
+    expect(mod.loadActiveRoomMemo()).toBeNull();
+    expect(store.size).toBe(0);
+    store.set('auction-mp-active-room-v1', JSON.stringify({ roomId: 'r', uid: 'u' }));
+    expect(mod.loadActiveRoomMemo()).toBeNull();
+    mod.clearActiveRoomMemo();
+    expect(store.size).toBe(0);
   });
 });

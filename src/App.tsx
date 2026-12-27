@@ -1,5 +1,6 @@
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { useEffect } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameScreen } from './components/GameScreen';
 import { MatchScreen } from './components/MatchScreen';
 import { MenuScreen } from './components/MenuScreen';
@@ -47,6 +48,7 @@ export default function App() {
   const showGame = GAME_PHASES.includes(phase) && game !== null;
 
   return (
+    <ErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
       <div className={`app${reduceMotion ? ' reduce-motion' : ''}`}>
         {!hydrated ? (
@@ -71,5 +73,6 @@ export default function App() {
         <Toasts />
       </div>
     </MotionConfig>
+    </ErrorBoundary>
   );
 }

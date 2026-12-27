@@ -12,9 +12,11 @@ import { MpQuickMatchModal } from './components/MpQuickMatchModal';
 import { MpMatchQueueModal } from './components/MpMatchQueueModal';
 import { MpChallengeModal } from './components/MpChallengeModal';
 import { Toasts } from './components/Toasts';
+import { UpdateModal } from './components/UpdateModal';
 import { useAuctionDriver } from './hooks/useAuctionDriver';
 import { useGlobalHotkeys } from './hooks/useGlobalHotkeys';
 import { useNativeBridge } from './hooks/useNativeBridge';
+import { initAppUpdater } from './hooks/useAppUpdater';
 import { useGameStore } from './store/gameStore';
 import { mpController, useMpUiStore } from './online/mpController';
 
@@ -30,6 +32,7 @@ export default function App() {
   useEffect(() => {
     useGameStore.getState().bootstrap();
     void mpController.init();
+    initAppUpdater();
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const st = useMpUiStore.getState();
@@ -70,6 +73,7 @@ export default function App() {
         <MpQuickMatchModal />
         <MpMatchQueueModal />
         <MpChallengeModal />
+        <UpdateModal />
         <Toasts />
       </div>
     </MotionConfig>

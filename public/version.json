@@ -1,0 +1,11 @@
+{
+  "versionName": "1.7.0",
+  "versionCode": 8,
+  "minSdk": 24,
+  "apkUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
+  "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
+  "sha256": "4f3a1722cbed8f19131fbe2db57d1697f136fc0d467b8312bb9872fc712f2596",
+  "size": 7045007,
+  "notes": "v1.7.0 新增应用内自更新：\n- 启动自动检查新版本，游戏内查看更新日志、下载进度并一键覆盖安装\n- 安装包 SHA-256 校验、国内高速镜像 + GitHub 备用源\n- 安卓 8+ 安装未知来源权限引导，设置内可手动检查更新\n- 沿用同一签名，进度与自动存档直接保留",
+  "publishedAt": "2026-12-27"
+}

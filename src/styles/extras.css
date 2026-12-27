@@ -730,3 +730,100 @@
   .ic-error-card { padding: 16px 20px; }
   .ic-error-card h2 { font-size: 16px; }
 }
+
+/* ---------- v1.7.0 安卓应用内更新 ---------- */
+.upd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.upd-version-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(232, 255, 101, 0.3);
+  border-radius: 10px;
+  background: rgba(232, 255, 101, 0.07);
+  font-size: 12.5px;
+}
+.upd-version-row b { color: var(--gold-2, #f3d27a); }
+.upd-arrow { color: #e8ff65; font-weight: 900; }
+.upd-new { color: #e8ff65; }
+.upd-notes h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--gold-2, #f3d27a);
+}
+.upd-notes pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 190px;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--text, #e7dfd0);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.upd-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-dim, #b9ad97);
+}
+.upd-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.upd-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b9e83a, #e8ff65);
+  transition: width 0.2s ease-out;
+}
+.upd-progress-label {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #e9f8b6;
+  text-align: center;
+}
+.upd-permission {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(243, 210, 122, 0.4);
+  background: rgba(243, 210, 122, 0.08);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.upd-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(226, 110, 96, 0.5);
+  background: rgba(226, 110, 96, 0.1);
+  color: #ffc3b8;
+  font-size: 12px;
+}
+.upd-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.upd-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim, #b9ad97);
+  text-align: center;
+}

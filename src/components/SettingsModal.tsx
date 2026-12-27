@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
+import { isNativeAndroid, useAppUpdaterStore } from '../hooks/useAppUpdater';
 import { ModalShell } from './ModalShell';
 
 /** 设置弹窗：收纳音效、减少动效、横屏全屏以及常用辅助弹窗入口（不再挤在主界面顶栏/页脚） */
@@ -11,6 +13,20 @@ export function SettingsModal() {
   const closeModal = useGameStore((s) => s.closeModal);
   const hasGame = useGameStore((s) => Boolean(s.game && s.phase !== 'MENU'));
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
+  const checkForUpdate = useAppUpdaterStore((s) => s.checkForUpdate);
+  const [checking, setChecking] = useState(false);
+
+  const onCheckUpdate = async (): Promise<void> => {
+    setChecking(true);
+    const result = await checkForUpdate(true);
+    setChecking(false);
+    if (result === 'up-to-date') {
+      closeModal();
+      useGameStore.getState().toast('当前已是最新版本', 'info');
+    } else if (result === 'error') {
+      useGameStore.getState().toast('检查更新失败，请检查网络后重试', 'danger');
+    }
+  };
 
   return (
     <ModalShell title="设置与辅助功能" icon="⚙" onClose={closeModal}>
@@ -48,6 +64,18 @@ export function SettingsModal() {
             </div>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => void toggleLandscape()}>
               {landscapeActive ? '退出横屏锁定' : '开启横屏全屏'}
+            </button>
+          </div>
+        ) : null}
+
+        {isNativeAndroid() ? (
+          <div className="setting-row">
+            <div>
+              <b>检查更新</b>
+              <small>从服务器获取最新安卓安装包，下载校验后在游戏内覆盖安装</small>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" disabled={checking} onClick={() => void onCheckUpdate()}>
+              {checking ? '检查中…' : '立即检查'}
             </button>
           </div>
         ) : null}

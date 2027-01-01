@@ -2325,3 +2325,20 @@ code {
   border-color: #efffa0;
   font-weight: 1000;
 }
+
+/* 上帝模式标记 */
+.ic-god-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #101208;
+  background: linear-gradient(135deg, #f3ff8a, #c9ee3d 55%, #ffd45a);
+  border: 1px solid #f6ffb0;
+  border-radius: 4px;
+  box-shadow: 0 0 10px rgba(201, 238, 61, 0.35);
+  white-space: nowrap;
+}

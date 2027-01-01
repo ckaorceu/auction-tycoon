@@ -46,7 +46,7 @@ describe('storage 存档读写与安全恢复', () => {
     save.season = createSeason(3, 123456);
     save.season.players[HUMAN_ID]!.cumulative = 888_000;
     save.season.players[HUMAN_ID]!.wins = 2;
-    save.settings = { muted: true, reduceMotion: true };
+    save.settings = { muted: true, reduceMotion: true, godMode: true };
     save.achievements = { big_win: 111, daily_done: 222 };
     save.best = { cumulative: 2_000_000, seasonId: 2, achievedAt: 99 };
     save.phase = 'MENU';
@@ -75,7 +75,7 @@ describe('storage 存档读写与安全恢复', () => {
       game: { box: 'garbage' },
       achievements: { big_win: 123, clue_collector: 456, fake_id: 999 },
       best: { cumulative: 9_000_000, seasonId: 4, achievedAt: 12 },
-      settings: { muted: true, reduceMotion: true },
+      settings: { muted: true, reduceMotion: true, godMode: true },
       daily: { lastDate: '2026-12-26', lastNet: 300_000, bestNet: 500_000, plays: 3 },
     };
     const norm = parseSaveString(JSON.stringify(raw), NOW);
@@ -88,7 +88,7 @@ describe('storage 存档读写与安全恢复', () => {
     expect(save.season.players[HUMAN_ID]!.cumulative).toBe(0);
     expect(save.achievements).toEqual({ big_win: 123, clue_collector: 456 });
     expect(save.best).toEqual({ cumulative: 9_000_000, seasonId: 4, achievedAt: 12 });
-    expect(save.settings).toEqual({ muted: true, reduceMotion: true });
+    expect(save.settings).toEqual({ muted: true, reduceMotion: true, godMode: true });
     expect(save.daily).toEqual({ lastDate: '2026-12-26', lastNet: 300_000, bestNet: 500_000, plays: 3 });
   });
 
@@ -101,7 +101,7 @@ describe('storage 存档读写与安全恢复', () => {
     expect(save.season.players[HUMAN_ID]!.cumulative).toBe(420);
     expect(save.season.players['nangong']!.cumulative).toBe(0);
     expect(save.season.totalGames).toBe(8);
-    expect(save.settings).toEqual({ muted: false, reduceMotion: false });
+    expect(save.settings).toEqual({ muted: false, reduceMotion: false, godMode: false });
     expect(save.achievements).toEqual({});
     expect(save.best).toBeNull();
     expect(save.daily).toEqual({ lastDate: null, lastNet: null, bestNet: null, plays: 0 });

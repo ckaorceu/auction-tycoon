@@ -4,7 +4,7 @@ import { knowsFact, lotMinBid, validateClueBid } from '../engine/clues';
 import { HUMAN_ID, VENUES } from '../engine/constants';
 import { createSeason } from '../engine/season';
 import type { FinalAuctionState, Money, VenueId } from '../engine/types';
-import { buildSave, useGameStore } from './gameStore';
+import { buildSave, GOD_COINS, useGameStore } from './gameStore';
 import { buildAiObservation } from './observation';
 import { createDefaultSave, parseSaveString } from './storage';
 import type { SaveData } from './types';
@@ -691,5 +691,76 @@ describe('自检修复回归：实时扣费守恒、退出本场与自动线索�
         expect(use.getState().game!.round).toBe(beforeRound + 1);
       }
     }
+  });
+});
+
+describe('上帝模式：单机全知与充足硬币', () => {
+  it('开启后单机对局全知全部藏品并拥有充足硬币，关闭后新局恢复标准规则', () => {
+    startFresh('mass', 424242);
+    use.getState().setGodMode(true);
+    expect(use.getState().settings.godMode).toBe(true);
+    use.getState().startCluesFromMatch();
+    const g = use.getState().game!;
+    const human = g.players.find((p) => p.isHuman)!;
+    expect(human.coins).toBe(GOD_COINS);
+    for (const it of g.box.items) {
+      const k = g.knowledge[human.id]![it.id];
+      expect(k?.catalogId).toBe(it.catalogId);
+      expect(k?.exactPrice).toBe(it.value);
+      expect(k?.cells).toEqual(it.cells);
+    }
+    // 全知后估值区间收敛到真值附近
+    expect(g.estRange!.lo).toBeLessThanOrEqual(g.box.totalValue);
+    expect(g.estRange!.hi).toBeGreaterThanOrEqual(g.box.totalValue);
+
+    // 关闭上帝模式后重新开局：不再全知，硬币恢复正常
+    startFresh('mass', 424242);
+    expect(use.getState().settings.godMode).toBe(false);
+    use.getState().startCluesFromMatch();
+    const g2 = use.getState().game!;
+    const h2 = g2.players.find((p) => p.isHuman)!;
+    expect(h2.coins).toBeLessThan(GOD_COINS);
+    expect(Object.values(g2.knowledge[h2.id] ?? {}).some((k) => k.catalogId !== undefined)).toBe(false);
+  });
+
+  it('对局中途开启立即生效，购买线索不会耗尽硬币', () => {
+    startFresh('mass', 424242);
+    use.getState().startCluesFromMatch();
+    const before = use.getState().game!.players.find((p) => p.isHuman)!;
+    expect(before.coins).toBeLessThan(GOD_COINS);
+    use.getState().setGodMode(true);
+    const g = use.getState().game!;
+    const human = g.players.find((p) => p.isHuman)!;
+    expect(human.coins).toBe(GOD_COINS);
+    for (const it of g.box.items) {
+      expect(g.knowledge[human.id]![it.id]?.catalogId).toBe(it.catalogId);
+    }
+    const offer = g.personal.offers[0]!;
+    use.getState().buyPersonalClue(offer.id);
+    const after = use.getState().game!.players.find((p) => p.isHuman)!;
+    expect(after.coins).toBe(GOD_COINS - offer.price);
+    expect(after.coins).toBeGreaterThan(offer.price);
+  });
+
+  it('每日挑战同样生效，轻联机/联机状态不应用', () => {
+    use.getState().bootstrapFromSave(freshSave(424242));
+    use.getState().setGodMode(true);
+    use.getState().startDaily();
+    use.getState().startCluesFromMatch();
+    const dg = use.getState().game!;
+    expect(dg.mode).toBe('daily');
+    const dh = dg.players.find((p) => p.isHuman)!;
+    expect(dh.coins).toBe(GOD_COINS);
+    expect(dg.knowledge[dh.id]![dg.box.items[0]!.id]?.catalogId).toBe(dg.box.items[0]!.catalogId);
+
+    // 模拟轻联机状态：开启上帝模式不会改动当前对局
+    use.getState().setGodMode(false);
+    startFresh('mass', 424242);
+    use.getState().startCluesFromMatch();
+    use.setState({ challengeActive: true });
+    const cmpH = use.getState().game!.players.find((p) => p.isHuman)!;
+    use.getState().setGodMode(true);
+    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(cmpH.coins);
+    use.setState({ challengeActive: false });
   });
 });

@@ -121,4 +121,4 @@ export type ModalKind =
   | 'tasks'
   | 'agents';
 
-export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false, godMode: false };

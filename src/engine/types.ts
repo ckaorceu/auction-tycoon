@@ -424,6 +424,8 @@ export interface DailyState {
 export interface Settings {
   muted: boolean;
   reduceMotion: boolean;
+  /** 上帝模式：仅单机赛季/每日挑战生效，全知盲盒并拥有充足硬币（联机与挑战榜不生效） */
+  godMode: boolean;
 }
 
 export interface BestRecord {

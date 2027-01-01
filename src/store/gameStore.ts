@@ -55,7 +55,7 @@ import {
 } from '../engine/constants';
 import { performCheckin } from '../engine/checkin';
 import { AGENTS, normalizeAgentSkill, personalClueLimit, skillForMode, type AgentSkillId } from '../engine/agents';
-import { applyAgentRoundStart, applySeverianReveal, type AgentNote } from '../engine/agentSkills';
+import { applyAgentRoundStart, applySeverianReveal, learnAttrs, type AgentNote } from '../engine/agentSkills';
 import { dexCount, normalizeDex, recordDex, type DexState } from '../engine/dex';
 import {
   applyGameToTasks,
@@ -222,6 +222,7 @@ export interface GameStoreActions {
   dismissToast(id: number): void;
   setMuted(muted: boolean): void;
   setReduceMotion(reduce: boolean): void;
+  setGodMode(enabled: boolean): void;
   resetSave(): void;
   startDaily(): void;
   selectVenue(venue: VenueId): void;
@@ -442,6 +443,30 @@ function refreshEstRange(g: PersistedGame, viewerId: PlayerId, resetEnvelope = f
   const myBK = g.boxKnowledge?.[viewerId];
   const estRange = estimateRange(g.venue, g.box.items.length, myK, myBK, resetEnvelope ? undefined : g.estRange);
   return { ...g, estRange };
+}
+
+/** 上帝模式：单机对局中给真人玩家全知盲盒 + 充足硬币（联机与轻联机挑战不适用） */
+export const GOD_COINS = 100_000_000;
+
+function applyGodMode(g: PersistedGame): PersistedGame {
+  if (g.mode !== 'season' && g.mode !== 'daily') return g;
+  const human = g.players.find((p) => p.isHuman);
+  if (!human) return g;
+  let k = g.knowledge[human.id] ?? {};
+  let changed = false;
+  for (const it of g.box.items) {
+    const known = k[it.id];
+    if (known?.catalogId === it.catalogId && known?.exactPrice === it.value) continue;
+    k = learnAttrs(k, it, ['identity']);
+    changed = true;
+  }
+  const needCoins = human.coins < GOD_COINS;
+  if (!changed && !needCoins) return refreshEstRange(g, human.id);
+  const players = needCoins ? g.players.map((p) => (p.id === human.id ? { ...p, coins: GOD_COINS } : p)) : g.players;
+  return refreshEstRange(
+    { ...g, players, knowledge: { ...g.knowledge, [human.id]: k } },
+    human.id,
+  );
 }
 
 function pushLog(game: PersistedGame, kind: LogKind, text: string, round?: number): PersistedGame {
@@ -1083,6 +1108,23 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     set((s) => ({ settings: { ...s.settings, reduceMotion: reduce } }));
   },
 
+  setGodMode(enabled) {
+    const s = get();
+    const settings = { ...s.settings, godMode: enabled };
+    const canApply = enabled && !s.onlineActive && !s.challengeActive && Boolean(s.game) && s.game!.mode !== 'online';
+    if (canApply && s.game) {
+      set({ settings, game: applyGodMode(s.game) });
+      get().toast('上帝模式已开启：本局全知盲盒 + 充足硬币（仅单机生效）', 'gold');
+    } else {
+      set({ settings });
+      get().toast(
+        enabled ? '上帝模式已开启：下一局单机（赛季 / 每日挑战）生效，联机与挑战榜不生效' : '上帝模式已关闭',
+        enabled ? 'gold' : 'info',
+      );
+    }
+    playSound('click');
+  },
+
   setAgentSkill(id) {
     const next = normalizeAgentSkill(id);
     set({ agentSkill: next });
@@ -1208,7 +1250,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     const s = get();
     if (s.onlineActive || s.challengeActive) { onlineBridge?.dispatch('startClues'); return; }
     if (s.phase !== 'MATCH' || !s.game) return;
-    const res = enterPersonalPhase(s.game, 1);
+    const base = s.settings.godMode ? applyGodMode(s.game) : s.game;
+    const res = enterPersonalPhase(base, 1);
     set(builtPhaseState(res));
     playSound('click');
   },

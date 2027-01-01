@@ -9,6 +9,7 @@ export function SettingsModal() {
   const settings = useGameStore((s) => s.settings);
   const setMuted = useGameStore((s) => s.setMuted);
   const setReduceMotion = useGameStore((s) => s.setReduceMotion);
+  const setGodMode = useGameStore((s) => s.setGodMode);
   const openModal = useGameStore((s) => s.openModal);
   const closeModal = useGameStore((s) => s.closeModal);
   const hasGame = useGameStore((s) => Boolean(s.game && s.phase !== 'MENU'));
@@ -54,6 +55,21 @@ export function SettingsModal() {
             aria-pressed={settings.reduceMotion}
           >
             {settings.reduceMotion ? '已开启' : '已关闭（标准动效）'}
+          </button>
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <b>上帝模式</b>
+            <small>仅单机赛季 / 每日挑战生效：全知盲盒全部藏品并获得 1 亿硬币；联机与轻联机挑战不生效</small>
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm${settings.godMode ? ' btn-primary' : ''}`}
+            onClick={() => setGodMode(!settings.godMode)}
+            aria-pressed={settings.godMode}
+          >
+            {settings.godMode ? '已开启' : '已关闭（标准规则）'}
           </button>
         </div>
 

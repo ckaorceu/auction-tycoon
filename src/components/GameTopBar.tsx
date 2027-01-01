@@ -27,6 +27,8 @@ export function GameTopBar() {
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
   const compact = useCompactLandscape();
   const onlineActive = useGameStore((s) => s.onlineActive);
+  const challengeActive = useGameStore((s) => s.challengeActive);
+  const godMode = useGameStore((s) => s.settings.godMode);
   const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
   const onlineDeadline = useGameStore((s) => s.onlineMeta?.deadline ?? null);
   const sendEmote = useGameStore((s) => s.sendEmote);
@@ -94,6 +96,9 @@ export function GameTopBar() {
           <BackArrowIcon />
         </button>
         <span className="ic-tb-venue">{compact ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber}/${game.totalGames} 局`}`}</span>
+        {godMode && !onlineActive && !challengeActive && game.mode !== 'online' ? (
+          <span className="ic-god-chip" title="上帝模式已开启：全知盲盒 + 充足硬币（仅单机生效）">上帝模式</span>
+        ) : null}
         {confirmBack ? (
           <div className="ic-back-pop" role="alertdialog" aria-label="确认放弃本局">
             <span>{onlineActive ? '离开当前联机房间回单机大厅？对局将转为离线超时处理。' : '放弃当前盲盒回大厅？已扣入场与线索费不退。'}</span>

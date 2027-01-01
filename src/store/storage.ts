@@ -97,7 +97,7 @@ export function createDefaultSave(now: number): SaveData {
 
 function normalizeSettings(raw: unknown): Settings {
   if (!isObj(raw)) return { ...DEFAULT_SETTINGS };
-  return { muted: boolOr(raw.muted, false), reduceMotion: boolOr(raw.reduceMotion, false) };
+  return { muted: boolOr(raw.muted, false), reduceMotion: boolOr(raw.reduceMotion, false), godMode: boolOr(raw.godMode, false) };
 }
 
 function normalizeBest(raw: unknown): BestRecord | null {

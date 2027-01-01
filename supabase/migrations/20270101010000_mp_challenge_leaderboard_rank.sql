@@ -16,16 +16,21 @@ as $$
     limit 1
   ),
   ranked as (
-    select
-      1 + count(*)::integer as my_rank
-    from public.mp_challenge_scores s
-    cross join mine m
-    where s.challenge_id = p_challenge_id
-      and (
-        s.net > m.net
-        or (s.net = m.net and s.updated_at < m.updated_at)
-        or (s.net = m.net and s.updated_at = m.updated_at and s.user_uid < p_uid)
-      )
+    select case
+      when exists (select 1 from mine) then
+        1 + (
+          select count(*)::integer
+          from public.mp_challenge_scores s
+          cross join mine m
+          where s.challenge_id = p_challenge_id
+            and (
+              s.net > m.net
+              or (s.net = m.net and s.updated_at < m.updated_at)
+              or (s.net = m.net and s.updated_at = m.updated_at and s.user_uid < p_uid)
+            )
+        )
+      else null
+    end as my_rank
   ),
   top_rows as (
     select coalesce(

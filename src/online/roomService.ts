@@ -458,7 +458,7 @@ export class RoomService {
       net: replay.net,
       bestNet: rec.bestNet,
       isNewBest: rec.isNewBest,
-      rank: meInBoard?.rank ?? boardRes.totalCount ?? 1,
+      rank: meInBoard?.rank ?? boardRes.rank ?? boardRes.totalCount ?? 1,
       board: boardRes.board ?? [],
       challenge: ch,
     };

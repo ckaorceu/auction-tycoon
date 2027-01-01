@@ -35,5 +35,9 @@ export function keepBestScore(existing: MpScoreRow | undefined, row: MpScoreRow)
 }
 
 export function sortScoresDesc(rows: MpScoreRow[]): MpScoreRow[] {
-  return [...rows].sort((a, b) => (b.net !== a.net ? b.net - a.net : a.updatedAt - b.updatedAt));
+  return [...rows].sort((a, b) => {
+    if (b.net !== a.net) return b.net - a.net;
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt - b.updatedAt;
+    return a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0;
+  });
 }

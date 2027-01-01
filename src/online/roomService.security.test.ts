@@ -47,7 +47,7 @@ describe('多人模式安全随机数', () => {
     await expect(service.createRoom('owner', 'mass', '房主')).rejects.toThrow('安全随机数源返回无效数据');
   });
   it('没有 Web Crypto 且未注入测试随机源时失败关闭，不回退到 Math.random', async () => {
-    vi.stubGlobal('crypto', undefined);
+    vi.stubGlobal('crypto', undefined as unknown as Crypto);
     try {
       const service = new RoomService(new MemoryMpRepository(), {
         uuid: () => 'test-uuid',

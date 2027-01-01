@@ -438,12 +438,13 @@ export class RoomService {
   async getChallengeBoard(
     uid: string,
     rawCode: string,
-  ): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc; board: MpLeaderboardItem[]; totalCount?: number; myBestNet?: number | null }> {
+  ): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc; board: MpLeaderboardItem[]; totalCount?: number; myBestNet?: number | null; rank?: number }> {
     const found = await this.getChallengeByInput(rawCode);
     if (!found.ok || !found.challenge) return { ok: false, error: found.error ?? '挑战不存在', board: [] };
     const ch = found.challenge;
-    // 拉前 100 名再算 rank（本地/单项目规模完全够用；同时统计总数）
+    // 拉取当前仓储支持的前 500 条：界面只展示前 50，但个人名次按完整已加载序列计算。
     const rows = sortScoresDesc(await this.repo.challengeTopScores(ch.id, 500));
+    const myIndex = rows.findIndex((row) => row.uid === uid);
     const board: MpLeaderboardItem[] = rows.slice(0, 50).map((r, i) => ({
       rank: i + 1,
       nickname: r.nickname,
@@ -454,6 +455,13 @@ export class RoomService {
       isMe: r.uid === uid,
     }));
     const mine = rows.find((r) => r.uid === uid);
-    return { ok: true, challenge: ch, board, totalCount: rows.length, myBestNet: mine ? mine.net : null };
+    return {
+      ok: true,
+      challenge: ch,
+      board,
+      totalCount: rows.length,
+      myBestNet: mine ? mine.net : null,
+      ...(myIndex >= 0 ? { rank: myIndex + 1 } : {}),
+    };
   }
 }

@@ -74,6 +74,8 @@ export interface PersistedGame {
   onlineBoughtText?: string;
   /** 本局生效的代理人授权（仅单机赛季；缺省为标准规则） */
   agentSkill?: AgentSkillId;
+  /** 本局是否由上帝模式开启（单机：全知 + 充足硬币 + 精确估值） */
+  godMode?: boolean;
 }
 
 export interface SaveData {

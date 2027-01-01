@@ -33,7 +33,7 @@ export function ClueAuctionPanel() {
         <span>
           本局投入 <b><CoinIcon size={13} />{fmtCompact(spent)}</b>
         </span>
-        <span className="r">步长 {fmtCompact(venue.clueStep)} · 可用 {fmtCompact(human.coins)}</span>
+        <span className="r">步长 {fmtCompact(venue.clueStep)} · 可用 {game.godMode ? '∞' : fmtCompact(human.coins)}</span>
       </div>
 
       <div className="clue-phase-cd is-bid" aria-label="珍贵线索倒计时">

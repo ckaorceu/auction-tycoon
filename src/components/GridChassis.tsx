@@ -41,7 +41,7 @@ export function GridChassis() {
           <small>{revealAll ? '盲盒真实价值' : compact ? '参考估值' : `参考估值 · 已收缩 ${Math.round(shrink * 100)}%`}</small>
           <b>
             <CoinIcon size={16} />
-            {revealAll ? fmtCompact(game.box.totalValue) : `${fmtCompact(range.lo)} ~ ${fmtCompact(range.hi)}`}
+            {revealAll || range.lo === range.hi ? fmtCompact(revealAll ? game.box.totalValue : range.lo) : `${fmtCompact(range.lo)} ~ ${fmtCompact(range.hi)}`}
           </b>
         </div>
 

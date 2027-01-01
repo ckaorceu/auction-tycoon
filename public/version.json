@@ -1,12 +1,12 @@
 {
-  "versionName": "2.1.7",
-  "versionCode": 22,
+  "versionName": "2.1.8",
+  "versionCode": 23,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "a0b2aadfee1db3741276e02619602be9703ae61a8f0305421bb87e61e03dd7d5",
-  "size": 7088178,
-  "notes": "v2.1.7 新增上帝模式（仅单机生效）：\n- 设置弹窗新增「上帝模式」开关，随存档保存，旧存档默认关闭\n- 开启后揭示盒内全部藏品完整信息（名称/品质/品类/轮廓/真实价值），估值收敛到真值，玩家硬币补足至 1 亿\n- 仅单机赛季与每日挑战生效，联机与轻联机挑战不生效；顶栏显示「上帝模式」徽章\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "ee5740070f68372ecfe19ff90ce02840de366fb24d0ccaeb4c4bcf87dec69ccf",
+  "size": 7088490,
+  "notes": "v2.1.8 上帝模式增强：\n- 参考估值直接锁定为盲盒真实总价值（精确单值），估值罗盘显示「当前估值（精确）」\n- 上帝模式对局中余额统一显示 ∞（顶栏与线索面板），关闭后恢复显示具体金额\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

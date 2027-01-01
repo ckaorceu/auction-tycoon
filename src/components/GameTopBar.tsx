@@ -28,7 +28,6 @@ export function GameTopBar() {
   const compact = useCompactLandscape();
   const onlineActive = useGameStore((s) => s.onlineActive);
   const challengeActive = useGameStore((s) => s.challengeActive);
-  const godMode = useGameStore((s) => s.settings.godMode);
   const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
   const onlineDeadline = useGameStore((s) => s.onlineMeta?.deadline ?? null);
   const sendEmote = useGameStore((s) => s.sendEmote);
@@ -69,6 +68,7 @@ export function GameTopBar() {
   const myId = game.selfId ?? HUMAN_ID;
   const human = game.players.find((p) => p.id === myId) ?? game.players[0]!;
   const effDeadline = phase === 'FINAL_AUCTION' ? game.turnDeadline : clueDeadline;
+  const godActive = Boolean(game.godMode && !onlineActive && !challengeActive && game.mode !== 'online');
 
   const remainMs = effDeadline !== null ? Math.max(0, effDeadline - (onlineActive ? now + onlineClockOffset : now)) : HUMAN_TURN_MS;
   const ringNum = timed ? Math.ceil(remainMs / 1000) : game.round > 0 ? game.round : 1;
@@ -96,8 +96,8 @@ export function GameTopBar() {
           <BackArrowIcon />
         </button>
         <span className="ic-tb-venue">{compact ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber}/${game.totalGames} 局`}`}</span>
-        {godMode && !onlineActive && !challengeActive && game.mode !== 'online' ? (
-          <span className="ic-god-chip" title="上帝模式已开启：全知盲盒 + 充足硬币（仅单机生效）">上帝模式</span>
+        {godActive ? (
+          <span className="ic-god-chip" title="上帝模式已开启：全知盲盒 + 无限硬币 + 精确估值（仅单机生效）">上帝模式</span>
         ) : null}
         {confirmBack ? (
           <div className="ic-back-pop" role="alertdialog" aria-label="确认放弃本局">
@@ -171,9 +171,9 @@ export function GameTopBar() {
             </div>
           ) : null}
         </div>
-        <div className="ic-balance-pill" title={`可用硬币 ${fmtMoney(human.coins)} · 本局已扣费用 ${fmtMoney(human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid)} · 剩余出价 ${game.finalAuction ? Math.max(0, (game.finalAuction.bidChances) - (game.finalAuction.bidsUsed[human.id] ?? 0)) : BID_CHANCES} 次`}>
+        <div className="ic-balance-pill" title={`可用硬币 ${godActive ? '无限（上帝模式）' : fmtMoney(human.coins)} · 本局已扣费用 ${fmtMoney(human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid)} · 剩余出价 ${game.finalAuction ? Math.max(0, (game.finalAuction.bidChances) - (game.finalAuction.bidsUsed[human.id] ?? 0)) : BID_CHANCES} 次`}>
           <span className="ic-balance-lbl">{compact ? '可用' : '可用硬币'}</span>
-          <b>{compact ? fmtCompact(human.coins) : fmtMoney(human.coins)}</b>
+          <b>{godActive ? '∞' : compact ? fmtCompact(human.coins) : fmtMoney(human.coins)}</b>
           <CoinIcon size={14} />
         </div>
         {compact ? (

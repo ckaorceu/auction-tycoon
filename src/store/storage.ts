@@ -486,6 +486,7 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
     startedAt: numOr(raw.startedAt, 0),
     recorded: boolOr(raw.recorded, false),
     agentSkill: normalizeAgentSkill(raw.agentSkill),
+    godMode: raw.godMode === true ? true : undefined,
   };
 }
 

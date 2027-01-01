@@ -35,7 +35,7 @@ export function ClueSharedPanel() {
           本局投入 <b><CoinIcon size={13} />{fmtCompact(spent)}</b>
         </span>
         <span className="r">
-          <b className={`clue-cd-inline${seconds <= 8 ? ' is-low' : ''}`}>⏱ {seconds}s</b> · 全场免费 · 可用 {fmtCompact(human.coins)}
+          <b className={`clue-cd-inline${seconds <= 8 ? ' is-low' : ''}`}>⏱ {seconds}s</b> · 全场免费 · 可用 {game.godMode ? '∞' : fmtCompact(human.coins)}
         </span>
       </div>
       <div className="clue-phase-cd is-shared" aria-label="公共线索倒计时">

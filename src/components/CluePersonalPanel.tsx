@@ -73,8 +73,8 @@ export function CluePersonalPanel() {
         <span>
           本局投入 <b><CoinIcon size={13} />{fmtCompact(spent)}</b>
         </span>
-        <span className="r" title={`第 ${game.round} / ${MAX_ROUNDS} 回合 · 可用余额 ${fmtMoney(human.coins)}`}>
-          可用 {fmtCompact(human.coins)}
+        <span className="r" title={`第 ${game.round} / ${MAX_ROUNDS} 回合 · 可用余额 ${game.godMode ? '无限（上帝模式）' : fmtMoney(human.coins)}`}>
+          可用 {game.godMode ? '∞' : fmtCompact(human.coins)}
         </span>
       </div>
 

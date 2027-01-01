@@ -40,11 +40,15 @@ export function ValuationPanel() {
       </header>
 
       <div className="val-current">
-        <span className="lbl">当前估值区间</span>
+        <span className="lbl">{range.lo === range.hi ? '当前估值（精确）' : '当前估值区间'}</span>
         <div className="val-range">
           <b>{fmtMoney(range.lo)}</b>
-          <span className="val-dash">—</span>
-          <b>{fmtMoney(range.hi)}</b>
+          {range.lo === range.hi ? null : (
+            <>
+              <span className="val-dash">—</span>
+              <b>{fmtMoney(range.hi)}</b>
+            </>
+          )}
         </div>
       </div>
 

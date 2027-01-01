@@ -709,9 +709,9 @@ describe('上帝模式：单机全知与充足硬币', () => {
       expect(k?.exactPrice).toBe(it.value);
       expect(k?.cells).toEqual(it.cells);
     }
-    // 全知后估值区间收敛到真值附近
-    expect(g.estRange!.lo).toBeLessThanOrEqual(g.box.totalValue);
-    expect(g.estRange!.hi).toBeGreaterThanOrEqual(g.box.totalValue);
+    // 上帝模式：参考估值直接锁定为准确真值（区间宽度 0）
+    expect(g.godMode).toBe(true);
+    expect(g.estRange).toEqual({ lo: g.box.totalValue, hi: g.box.totalValue });
 
     // 关闭上帝模式后重新开局：不再全知，硬币恢复正常
     startFresh('mass', 424242);
@@ -735,11 +735,15 @@ describe('上帝模式：单机全知与充足硬币', () => {
     for (const it of g.box.items) {
       expect(g.knowledge[human.id]![it.id]?.catalogId).toBe(it.catalogId);
     }
+    expect(g.estRange).toEqual({ lo: g.box.totalValue, hi: g.box.totalValue });
     const offer = g.personal.offers[0]!;
     use.getState().buyPersonalClue(offer.id);
-    const after = use.getState().game!.players.find((p) => p.isHuman)!;
+    const afterGame = use.getState().game!;
+    const after = afterGame.players.find((p) => p.isHuman)!;
     expect(after.coins).toBe(GOD_COINS - offer.price);
     expect(after.coins).toBeGreaterThan(offer.price);
+    // 购买线索后估值仍保持准确真值
+    expect(afterGame.estRange).toEqual({ lo: g.box.totalValue, hi: g.box.totalValue });
   });
 
   it('每日挑战同样生效，轻联机/联机状态不应用', () => {

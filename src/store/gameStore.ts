@@ -439,6 +439,10 @@ function summarizeKnowledgeGain(
 
 /** 刷新指定观看者的估值区间（沿用上一次的区间做只缩不扩包络） */
 function refreshEstRange(g: PersistedGame, viewerId: PlayerId, resetEnvelope = false): PersistedGame {
+  if (g.godMode) {
+    // 上帝模式：全知盒内全部藏品，参考估值直接锁定为真实总价值
+    return { ...g, estRange: { lo: g.box.totalValue, hi: g.box.totalValue } };
+  }
   const myK = g.knowledge[viewerId] ?? {};
   const myBK = g.boxKnowledge?.[viewerId];
   const estRange = estimateRange(g.venue, g.box.items.length, myK, myBK, resetEnvelope ? undefined : g.estRange);
@@ -464,7 +468,7 @@ function applyGodMode(g: PersistedGame): PersistedGame {
   if (!changed && !needCoins) return refreshEstRange(g, human.id);
   const players = needCoins ? g.players.map((p) => (p.id === human.id ? { ...p, coins: GOD_COINS } : p)) : g.players;
   return refreshEstRange(
-    { ...g, players, knowledge: { ...g.knowledge, [human.id]: k } },
+    { ...g, godMode: true, players, knowledge: { ...g.knowledge, [human.id]: k } },
     human.id,
   );
 }
@@ -1115,6 +1119,10 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (canApply && s.game) {
       set({ settings, game: applyGodMode(s.game) });
       get().toast('上帝模式已开启：本局全知盲盒 + 充足硬币（仅单机生效）', 'gold');
+    } else if (!enabled && s.game?.godMode) {
+      // 关闭时同时结束当前局的全知估值标记（下一局完全恢复标准规则）
+      set({ settings, game: { ...s.game, godMode: undefined } });
+      get().toast('上帝模式已关闭：下一局恢复标准规则', 'info');
     } else {
       set({ settings });
       get().toast(

@@ -45,3 +45,26 @@ describe('SupabaseRestRepo 新版密钥请求头兼容', () => {
     expect(h.Authorization).toBe('Bearer eyJhbGciOiJIUzI1NiJ9.fake.sig');
   });
 });
+
+
+describe('SupabaseRestRepo HTTP 错误处理', () => {
+  it('队列、挑战和排行榜读取遇到非 2xx 响应时明确失败', async () => {
+    const fetchMock = vi.fn(async () => new Response('database unavailable', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const repo = new SupabaseRestRepo('https://example.supabase.co', 'sb_secret_test_key_123');
+
+    await expect(repo.queueGet('u1')).rejects.toThrow('HTTP 503');
+    await expect(repo.queueCount('mass')).rejects.toThrow('HTTP 503');
+    await expect(repo.challengeGetByCode('DAY20270101')).rejects.toThrow('HTTP 503');
+    await expect(repo.challengeTopScores('challenge-1', 50)).rejects.toThrow('HTTP 503');
+    await expect(repo.queueCancel('u1')).rejects.toThrow('HTTP 503');
+  });
+
+  it('队列读取拒绝非数组响应，避免把异常 JSON 当作正常空队列', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'not a row list' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const repo = new SupabaseRestRepo('https://example.supabase.co', 'sb_secret_test_key_123');
+
+    await expect(repo.queueGet('u1')).rejects.toThrow('响应不是有效的数据行数组');
+  });
+});

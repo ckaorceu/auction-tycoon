@@ -89,8 +89,8 @@ export function MatchScreen() {
                   <dd>{fmtMoney(p.cumulativeBefore)}</dd>
                 </div>
                 <div>
-                  <dt>入场费</dt>
-                  <dd>{fmtMoney(p.spend.entry)}</dd>
+                  <dt>{p.spend.entry === 0 ? '免费入场' : '入场费'}</dt>
+                  <dd>{p.spend.entry === 0 ? '¥0' : fmtMoney(p.spend.entry)}</dd>
                 </div>
               </dl>
               {p.favoriteCategory && def ? (

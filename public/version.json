@@ -5,8 +5,8 @@
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "211ca6c28301e8185d6044fd30ed2d5c494cee48bbd0cd6b73d4e26fde408b7a",
-  "size": 7087736,
-  "notes": "v2.1.4 线索购买半价：\n- 个人线索购买价（同步作为珍贵线索起拍价）统一下调为原价 50%：大众场 1.5/3/4.5 万，新贵场 2.5/5/7.5 万，富豪场 5/10/17.5 万\n- 各场次价格提示与报价随常量自动同步，珍贵线索加价步长不变\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "ab3d49f7e051ef9a6856b244bdae8158e54a92041d83550cc1f60f3f6c68c91a",
+  "size": 7123522,
+  "notes": "v2.1.4 线索购买半价与动画优化：\n- 个人线索购买价（同步作为珍贵线索起拍价）统一下调为原价 50%：大众场 1.5/3/4.5 万，新贵场 2.5/5/7.5 万，富豪场 5/10/17.5 万\n- 同步 GitHub #9 动画流畅度优化：放缓缓动节奏，交互元素不再对阴影与滤镜做逐帧过渡，减少移动端重绘\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

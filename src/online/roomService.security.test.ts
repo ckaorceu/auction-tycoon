@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { roomCodeFromBytes } from './mpFlow';
 import { MemoryMpRepository } from './memoryRepo';
 import { RoomService } from './roomService';
@@ -46,4 +46,33 @@ describe('多人模式安全随机数', () => {
 
     await expect(service.createRoom('owner', 'mass', '房主')).rejects.toThrow('安全随机数源返回无效数据');
   });
+  it('没有 Web Crypto 且未注入测试随机源时失败关闭，不回退到 Math.random', async () => {
+    vi.stubGlobal('crypto', undefined);
+    try {
+      const service = new RoomService(new MemoryMpRepository(), {
+        uuid: () => 'test-uuid',
+      });
+      await expect(service.createRoom('owner', 'mass', '房主')).rejects.toThrow(
+        '当前运行环境不支持安全随机数，无法创建联机标识',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('没有 randomUUID 时用安全随机字节构造符合 UUID v4 格式的房间 ID', async () => {
+    vi.stubGlobal('crypto', undefined);
+    try {
+      const service = new RoomService(new MemoryMpRepository(), {
+        now: () => 1_800_000_000_000,
+        randomBytes: (length) => new Uint8Array(length).fill(0xab),
+      });
+      const created = await service.createRoom('owner', 'mass', '房主');
+      expect(created.ok).toBe(true);
+      expect(created.roomId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
 });

@@ -903,7 +903,7 @@ export function applyRoomAction(doc: MpDoc, playerId: PlayerId, type: MpActionTy
       if (next.phase !== 'FINAL_AUCTION' || !g || !g.finalAuction) return fail('当前不在最终拍卖阶段');
       const fa = g.finalAuction;
       if (fa.finished) return fail('拍卖已结束');
-      const amount = Math.round(Number(payload.amount));
+      const amount = Number(payload.amount);
       const me = g.players.find((p) => p.id === playerId)!;
       if (!Number.isFinite(amount)) return fail('金额格式不正确');
       const check = validateFinalBid(fa, playerId, amount, me.coins);

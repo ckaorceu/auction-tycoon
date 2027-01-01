@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextMinBid, canPlayerAct } from '../engine/auction';
+import { applyFinalPass, createFinalAuction, contenderIds, nextMinBid, canPlayerAct } from '../engine/auction';
 import { HUMAN_ID, VENUES } from '../engine/constants';
 import type { VenueId } from '../engine/types';
 import {
@@ -130,6 +130,48 @@ describe('轻联机确定性挑战核与重放防作弊计分', () => {
     const pr = replayChallenge('mass', 998877, partial);
     expect(pr.ok).toBe(false);
     expect(pr.error).toContain('未打完整局');
+  });
+
+  it('所有 AI 都退出后，真人仍有出价机会时拍卖不会提前落槌', () => {
+    const sim0 = createChallengeSim('mass', 20270101);
+    const order = sim0.game.players.map((player) => player.id);
+    const coins = Object.fromEntries(sim0.game.players.map((player) => [player.id, player.coins]));
+    let auction = createFinalAuction(order, 1_000_000, 5);
+
+    for (const player of sim0.game.players.filter((item) => !item.isHuman)) {
+      auction = applyFinalPass(auction, player.id, coins, true);
+    }
+
+    expect(contenderIds(auction, coins)).toContain(HUMAN_ID);
+    expect(canPlayerAct(auction, HUMAN_ID, coins[HUMAN_ID]!).can).toBe(true);
+
+    const sim: ChallengeSim = {
+      ...sim0,
+      phase: 'FINAL_AUCTION',
+      game: { ...sim0.game, finalAuction: auction, turnDeadline: 31_000 },
+    };
+    const result = applyChallengeDecision(sim, { type: 'aiFinalStep' }, 1_000);
+
+    expect(result.ok).toBe(true);
+    expect(result.sim.phase).toBe('FINAL_AUCTION');
+    expect(result.sim.game.finalAuction?.finished).toBe(false);
+    expect(canPlayerAct(result.sim.game.finalAuction!, HUMAN_ID, coins[HUMAN_ID]!).can).toBe(true);
+  });
+
+  it('挑战重放拒绝四舍五入后才达到最低价的小数出价', () => {
+    const base = createChallengeSim('mass', 20270102);
+    const order = base.game.players.map((player) => player.id);
+    const auction = createFinalAuction(order, 1_000_000, 5);
+    const sim: ChallengeSim = {
+      ...base,
+      phase: 'FINAL_AUCTION',
+      game: { ...base.game, finalAuction: auction, turnDeadline: 31_000 },
+    };
+
+    const result = applyChallengeDecision(sim, { type: 'finalBid', amount: 999_999.6 }, 1_000);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('整数金额');
+    expect(result.sim.game.finalAuction?.totalBids).toBe(0);
   });
 
   it('不同策略在同一挑战种子下成绩可区分，分数由服务端重算', () => {

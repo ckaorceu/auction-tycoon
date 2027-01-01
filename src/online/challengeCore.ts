@@ -474,7 +474,7 @@ function stepFinalAi(g: PersistedGame, now: number): { game: PersistedGame; phas
   const aiIds = g.players.filter((p) => !p.isHuman && canPlayerAct(fa, p.id, coins[p.id] ?? 0).can).map((p) => p.id);
   g = { ...g, stepCount: g.stepCount + 1 };
   if (aiIds.length === 0) {
-    g = { ...g, finalAuction: forceFinish(fa) };
+    // AI 全部失去应价资格，不代表真人也失去资格；保留拍卖直到真人行动或全局倒计时结束。
     return afterFinal(g, now);
   }
   const actor = aiIds[(g.stepCount - 1) % aiIds.length]!;
@@ -649,7 +649,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
     }
     case 'finalBid': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
-      const amount = Math.round(Number(d.amount));
+      const amount = Number(d.amount);
       if (!Number.isFinite(amount)) return fail('金额非法');
       const chk = validateFinalBid(g.finalAuction, HUMAN_ID, amount, human.coins);
       if (!chk.ok) return fail(chk.reason);

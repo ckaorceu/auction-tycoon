@@ -57,7 +57,37 @@ describe('SupabaseRestRepo HTTP 错误处理', () => {
     await expect(repo.queueCount('mass')).rejects.toThrow('HTTP 503');
     await expect(repo.challengeGetByCode('DAY20270101')).rejects.toThrow('HTTP 503');
     await expect(repo.challengeTopScores('challenge-1', 50)).rejects.toThrow('HTTP 503');
+    await expect(repo.challengeLeaderboard('challenge-1', 'u1')).rejects.toThrow('mp_challenge_leaderboard');
     await expect(repo.queueCancel('u1')).rejects.toThrow('HTTP 503');
+  });
+
+  it('全量排行榜摘要通过受限 RPC 返回前 50、总数和真实名次', async () => {
+    const payload = {
+      rows: [{
+        challengeId: 'challenge-1',
+        uid: 'u1',
+        nickname: '测试者',
+        net: 12345,
+        pricePaid: 500,
+        boxValue: 1000,
+        winner: true,
+        decisionCount: 42,
+        updatedAt: 1_800_000_000_000,
+      }],
+      totalCount: 801,
+      myBestNet: 12345,
+      myRank: 501,
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const repo = new SupabaseRestRepo('https://example.supabase.co', 'sb_secret_test_key_123');
+    const result = await repo.challengeLeaderboard('challenge-1', 'u1');
+
+    expect(result).toEqual(payload);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://example.supabase.co/rest/v1/rpc/mp_challenge_leaderboard');
+    expect(JSON.parse(String(init.body))).toEqual({ p_challenge_id: 'challenge-1', p_uid: 'u1' });
   });
 
   it('队列读取拒绝非数组响应，避免把异常 JSON 当作正常空队列', async () => {

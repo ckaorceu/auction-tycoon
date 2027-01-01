@@ -30,4 +30,6 @@ export interface MpRepository {
   /** 原子写入成绩：同一用户同一挑战只保留净收益最高的一条 */
   challengeRecordScore(row: MpScoreRow): Promise<{ bestNet: number; isNewBest: boolean }>;
   challengeTopScores(challengeId: string, limit: number): Promise<MpScoreRow[]>;
+  /** 数据库精确计算全量人数与本人排名，仅返回 UI 所需的前 50 条 */
+  challengeLeaderboard(challengeId: string, uid: string): Promise<import('./mpTypes').MpLeaderboardSnapshot>;
 }

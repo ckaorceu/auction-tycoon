@@ -199,6 +199,50 @@ describe('轻联机挑战与排行榜（服务端重放校验）', () => {
     expect(boardFinal.totalCount).toBe(2);
   });
 
+  it('提交成绩时返回第 50 名之后的真实名次，而不是榜单人数', async () => {
+    const env = envSetup();
+    const created = await env.svc.createChallenge('owner', 'mass');
+    expect(created.ok).toBe(true);
+    const challenge = created.challenge!;
+
+    // 构造 60 个高分和 10 个低分，确保本人名次落在展示榜单前 50 之外。
+    for (let i = 0; i < 60; i++) {
+      await env.repo.challengeRecordScore({
+        challengeId: challenge.id,
+        uid: `higher-${i}`,
+        nickname: `高手${i}`,
+        net: 1_000_000_000 - i,
+        pricePaid: 0,
+        boxValue: 0,
+        winner: false,
+        decisionCount: 0,
+        updatedAt: i,
+      });
+    }
+    for (let i = 0; i < 10; i++) {
+      await env.repo.challengeRecordScore({
+        challengeId: challenge.id,
+        uid: `lower-${i}`,
+        nickname: `新手${i}`,
+        net: -1_000_000_000 - i,
+        pricePaid: 0,
+        boxValue: 0,
+        winner: false,
+        decisionCount: 0,
+        updatedAt: 100 + i,
+      });
+    }
+
+    const decisions = botPlay(challenge.seed, 'passive');
+    const submitted = await env.svc.submitChallenge('me', challenge.code, '我', decisions);
+    const board = await env.svc.getChallengeBoard('me', challenge.code);
+
+    expect(board.rank).toBe(61);
+    expect(board.totalCount).toBe(71);
+    expect(board.board.some((row) => row.isMe)).toBe(false);
+    expect(submitted.rank).toBe(board.rank);
+  });
+
   it('每日官方挑战同日幂等且种子由日期决定', async () => {
     const env = envSetup();
     const d1 = await env.svc.getDailyChallenge();

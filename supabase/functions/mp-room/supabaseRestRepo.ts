@@ -55,6 +55,14 @@ export class SupabaseRestRepo implements MpRepository {
     return (text ? JSON.parse(text) : null) as T;
   }
 
+  private async rows(path: string): Promise<Record<string, unknown>[]> {
+    const data = await this.rest<unknown>(path, 'GET');
+    if (!Array.isArray(data) || data.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+      throw new Error(`PostgREST GET ${path}: 响应不是有效的数据行数组`);
+    }
+    return data as Record<string, unknown>[];
+  }
+
   private metaOf(doc: MpDoc) {
     const now = Date.now();
     const seatsPublic: MpSeatPublic[] = doc.seats.map((s) => ({
@@ -133,23 +141,18 @@ export class SupabaseRestRepo implements MpRepository {
   }
 
   async queueGet(uid: string): Promise<MpQueueEntry | null> {
-    const data = await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?uid=eq.${encodeURIComponent(uid)}&limit=1`, { headers: this.headers() });
-    const json = (await data.json()) as Record<string, unknown>[];
-    return json.length > 0 ? this.rowToEntry(json[0]!) : null;
+    const rows = await this.rows(`mp_match_queue?uid=eq.${encodeURIComponent(uid)}&limit=1`);
+    return rows.length > 0 ? this.rowToEntry(rows[0]!) : null;
   }
 
   async queueCancel(uid: string, includeMatched = false): Promise<void> {
     const statusQuery = includeMatched ? '' : '&status=neq.matched';
-    await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?uid=eq.${encodeURIComponent(uid)}${statusQuery}`, {
-      method: 'DELETE',
-      headers: this.headers(),
-    });
+    await this.rest<null>(`mp_match_queue?uid=eq.${encodeURIComponent(uid)}${statusQuery}`, 'DELETE');
   }
 
   async queueCount(venue: VenueId): Promise<number> {
-    const res = await fetch(`${this.supabaseUrl}/rest/v1/mp_match_queue?venue=eq.${venue}&status=eq.queued&select=uid`, { headers: this.headers() });
-    const json = (await res.json()) as unknown[];
-    return Array.isArray(json) ? json.length : 0;
+    const rows = await this.rows(`mp_match_queue?venue=eq.${venue}&status=eq.queued&select=uid`);
+    return rows.length;
   }
 
   async queueClaimGroup(venue: VenueId, maxCount: number, now: number, maxWaitMs: number, groupMs: number, claimToken: string): Promise<MpQueueEntry[]> {
@@ -194,9 +197,8 @@ export class SupabaseRestRepo implements MpRepository {
   }
 
   async challengeGetByCode(code: string): Promise<MpChallengeDoc | null> {
-    const res = await fetch(`${this.supabaseUrl}/rest/v1/mp_challenges?code=eq.${encodeURIComponent(code.toUpperCase())}&limit=1`, { headers: this.headers() });
-    const rows = (await res.json()) as Record<string, unknown>[];
-    if (!rows || rows.length === 0) return null;
+    const rows = await this.rows(`mp_challenges?code=eq.${encodeURIComponent(code.toUpperCase())}&limit=1`);
+    if (rows.length === 0) return null;
     const r = rows[0]!;
     return {
       id: String(r.id),
@@ -224,11 +226,9 @@ export class SupabaseRestRepo implements MpRepository {
   }
 
   async challengeTopScores(challengeId: string, limit: number): Promise<MpScoreRow[]> {
-    const res = await fetch(
-      `${this.supabaseUrl}/rest/v1/mp_challenge_scores?challenge_id=eq.${encodeURIComponent(challengeId)}&order=net.desc,updated_at.asc&limit=${Math.max(1, Math.min(500, limit))}`,
-      { headers: this.headers() },
+    const rows = await this.rows(
+      `mp_challenge_scores?challenge_id=eq.${encodeURIComponent(challengeId)}&order=net.desc,updated_at.asc&limit=${Math.max(1, Math.min(500, limit))}`,
     );
-    const rows = (await res.json()) as Record<string, unknown>[];
     return (rows ?? []).map((r) => ({
       challengeId: String(r.challenge_id),
       uid: String(r.user_uid),

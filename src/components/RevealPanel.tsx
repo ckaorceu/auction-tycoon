@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { catalogById, catalogIconUrl } from '../data/catalogItems';
 import { HUMAN_ID, QUALITY_NAME } from '../engine/constants';
 import { computeSettlement } from '../engine/settlement';
@@ -12,6 +12,8 @@ export function RevealPanel() {
   const game = useGameStore((s) => s.game);
   const goSettlement = useGameStore((s) => s.goSettlement);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
+  const prefersReducedMotion = useReducedMotion();
+  const motionOff = reduceMotion || prefersReducedMotion;
   const compact = useCompactLandscape();
   const myId = game?.selfId ?? HUMAN_ID;
   if (!game) return null;
@@ -87,7 +89,7 @@ export function RevealPanel() {
                 key={it.id}
                 className={`bw-top-row q-${it.quality}`}
                 layout="position"
-                initial={reduceMotion ? false : { opacity: 0, x: 12, y: 4 }}
+                initial={motionOff ? false : { opacity: 0, x: 12, y: 4 }}
                 animate={{ opacity: 1, x: 0, y: 0 }}
                 transition={
                   reduceMotion

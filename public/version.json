@@ -1,12 +1,12 @@
 {
-  "versionName": "2.1.10",
-  "versionCode": 25,
+  "versionName": "2.1.11",
+  "versionCode": 26,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "47aed7f3ecc6c66baab2ab2d96fac91c6b4079d92100cb10d4fd8ab76568c400",
-  "size": 7088317,
-  "notes": "v2.1.10 场次解锁门槛下调：\n- 新贵场：累计硬币 50 万（原 100 万）\n- 富豪场：累计硬币 150 万 + 完成 2 局新贵场（原 300 万 + 3 局）\n- AI 保底资金与大厅/规则说明同步更新\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "f432a4278869ee8c9c1aa79b1aab5d6b21e12368c7090b7b4e38b0c5b9647248",
+  "size": 7088387,
+  "notes": "v2.1.11 取消场次解锁条件：\n- 新贵场与富豪场不再需要累计硬币或完成局数，三档场次全部默认开放\n- 富豪场入场余额不足 450 万时自动补足至 450 万（玩家与 AI 同标准），新贵场/大众场保底 300 万\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

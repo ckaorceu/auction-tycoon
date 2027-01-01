@@ -84,13 +84,21 @@ describe('gameStore 状态机：入场与线索回合', () => {
     use.getState().bootstrapFromSave(null);
   });
 
-  it('未解锁的新贵场 / 富豪场不能进入；大众场免费入场且不扣除四人硬币', () => {
+  it('三档场次均无解锁门槛可直接进入；大众场免费入场且不扣除四人硬币', () => {
     use.getState().selectVenue('nouveau');
-    expect(use.getState().phase).toBe('MENU');
-    expect(use.getState().game).toBeNull();
-    use.getState().selectVenue('tycoon');
-    expect(use.getState().phase).toBe('MENU');
+    expect(use.getState().phase).toBe('MATCH');
+    expect(use.getState().game!.venue).toBe('nouveau');
+    // 新贵场：余额 300 万扣除 20 万入场费
+    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(2_800_000);
 
+    use.getState().bootstrapFromSave(null);
+    use.getState().selectVenue('tycoon');
+    expect(use.getState().phase).toBe('MATCH');
+    expect(use.getState().game!.venue).toBe('tycoon');
+    // 富豪场：保底 450 万，扣除 50 万入场费后 400 万
+    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(4_000_000);
+
+    use.getState().bootstrapFromSave(null);
     use.getState().selectVenue('mass');
     const s = use.getState();
     expect(s.phase).toBe('MATCH');

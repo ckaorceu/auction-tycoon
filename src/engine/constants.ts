@@ -243,6 +243,8 @@ export interface VenueDef {
   qualityWeights: Record<QualityId, number>;
   /** AI 强度系数（越大越激进、越会买线索） */
   aiSkill: number;
+  /** 场次保底资金附加（入场时余额低于 300 万 + 此值时补足，玩家与 AI 同标准；仅影响可玩性，不影响解锁） */
+  floorBonus: number;
   unlockCumulative: number;
   unlockNouveauGames: number;
   unlockText: string;
@@ -265,6 +267,7 @@ export const VENUES: Record<VenueId, VenueDef> = {
     clueStep: 30_000,
     qualityWeights: { C: 0.04, B: 0.28, A: 0.34, S: 0.28, Z: 0.06 },
     aiSkill: 0.82,
+    floorBonus: 0,
     unlockCumulative: 0,
     unlockNouveauGames: 0,
     unlockText: '默认开放',
@@ -285,9 +288,10 @@ export const VENUES: Record<VenueId, VenueDef> = {
     clueStep: 50_000,
     qualityWeights: { C: 0.01, B: 0.18, A: 0.31, S: 0.36, Z: 0.14 },
     aiSkill: 1.0,
-    unlockCumulative: 500_000,
+    floorBonus: 0,
+    unlockCumulative: 0,
     unlockNouveauGames: 0,
-    unlockText: '累计硬币达到 ¥50 万后解锁',
+    unlockText: '默认开放',
     accent: '#d9a441',
   },
   tycoon: {
@@ -305,9 +309,10 @@ export const VENUES: Record<VenueId, VenueDef> = {
     clueStep: 100_000,
     qualityWeights: { C: 0, B: 0.07, A: 0.21, S: 0.38, Z: 0.34 },
     aiSkill: 1.15,
-    unlockCumulative: 1_500_000,
-    unlockNouveauGames: 2,
-    unlockText: '累计硬币达到 ¥150 万，且完成 2 局新贵场',
+    floorBonus: 1_500_000,
+    unlockCumulative: 0,
+    unlockNouveauGames: 0,
+    unlockText: '默认开放',
     accent: '#b4643f',
   },
 };

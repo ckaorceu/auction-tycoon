@@ -229,7 +229,7 @@ export function MenuScreen() {
           <div className="ic-dark-card">
             <p className="ic-kicker">DAILY CHECK-IN · 7 天循环共 {fmtMoney(CHECKIN_CYCLE_TOTAL)}</p>
             <h3>每日签到 · 连签 {checkin.streak} 天 · {checkedToday ? '今日已签' : `可领 ${fmtMoney(nextCheckin.reward)}`}</h3>
-            <p>补贴直接计入赛季累计硬币，助力场次解锁与排名；断签 streak 归 1 但累计签到天数保留。</p>
+            <p>补贴直接计入赛季累计硬币，助力赛季排名；断签 streak 归 1 但累计签到天数保留。</p>
             <div className="ic-card-btn-row">
               <button type="button" className="ic-pill-btn lime" disabled={!checkinGate.ok} title={checkinGate.reason} onClick={() => checkInNow()}>
                 {checkedToday ? '今日已签到 ✓' : `立即签到领 ${fmtCompact(nextCheckin.reward)}`}

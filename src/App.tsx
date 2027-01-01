@@ -52,7 +52,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'} transition={{ duration: 0.18, ease: [0.2, 0.75, 0.25, 1] }}>
+    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
       <div className={`app${reduceMotion ? ' reduce-motion' : ''}`}>
         {!hydrated ? (
           <div className="boot-screen">

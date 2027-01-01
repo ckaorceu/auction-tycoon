@@ -199,6 +199,15 @@ export interface MpScoreRow {
   updatedAt: number;
 }
 
+export interface MpLeaderboardSnapshot {
+  /** 已按最终排序规则排列的前 50 条记录 */
+  rows: MpScoreRow[];
+  /** 全部成绩记录数，不受 UI 展示条数限制 */
+  totalCount: number;
+  myBestNet: number | null;
+  myRank: number | null;
+}
+
 export interface MpLeaderboardItem {
   rank: number;
   nickname: string;

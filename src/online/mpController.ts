@@ -838,12 +838,15 @@ class MpController {
 
   private applyChallengeStep(d: ChallengeDecision): void {
     if (!this.challengeSim) return;
-    const r = applyChallengeDecision(this.challengeSim, d, Date.now());
+    const previousPhase = this.challengeSim.phase;
+    const now = Date.now();
+    const r = applyChallengeDecision(this.challengeSim, d, now);
     if (!r.ok) {
       if (r.error) useGameStore.getState().toast(r.error, 'info');
       return;
     }
     this.challengeSim = r.sim;
+    if (previousPhase !== 'FINAL_AUCTION' && r.sim.phase === 'FINAL_AUCTION') this.challengeLastAutoAt = now;
     this.challengeDecisions.push(d);
     this.syncChallengeState(r.sim);
     if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) {
@@ -853,9 +856,12 @@ class MpController {
 
   private pushAutoChallengeDecision(d: ChallengeDecision): void {
     if (!this.challengeSim) return;
-    const r = applyChallengeDecision(this.challengeSim, d, Date.now());
+    const previousPhase = this.challengeSim.phase;
+    const now = Date.now();
+    const r = applyChallengeDecision(this.challengeSim, d, now);
     if (!r.ok) return;
     this.challengeSim = r.sim;
+    if (previousPhase !== 'FINAL_AUCTION' && r.sim.phase === 'FINAL_AUCTION') this.challengeLastAutoAt = now;
     this.challengeDecisions.push(d);
     this.syncChallengeState(r.sim);
     if (r.sim.phase === 'SETTLEMENT' && !this.challengeSubmitting) void this.submitCurrentChallenge();

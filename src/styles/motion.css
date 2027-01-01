@@ -1,0 +1,83 @@
+/* 全局动效规范：轻量、可预测、优先使用合成层属性。 */
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 260ms;
+  --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --motion-emphasis: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 交互反馈统一节奏；不使用 transition: all，避免布局属性反复触发布局。 */
+.btn,
+.icon-btn,
+.ic-pill-btn,
+.ic-top-icon-btn,
+.ic-tb-icon-btn,
+.cat-chip,
+.anchor-chip,
+.box-cell,
+.player-card,
+.match-card,
+.cat-card,
+.task-card,
+.setting-row,
+.fa-rank-row,
+.log-line {
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    opacity var(--motion-fast) linear,
+    border-color var(--motion-base) var(--motion-ease),
+    background-color var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease),
+    color var(--motion-base) var(--motion-ease),
+    filter var(--motion-base) var(--motion-ease);
+}
+
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.ic-pill-btn:active:not(:disabled),
+.ic-top-icon-btn:active:not(:disabled),
+.ic-tb-icon-btn:active:not(:disabled),
+.cat-chip:active,
+.anchor-chip:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .match-card:hover,
+  .player-card:hover,
+  .cat-card:hover,
+  .task-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* 高频动态区域仅在需要时创建合成层，避免全站常驻 will-change。 */
+.ic-phase-wrap,
+.box-cell.is-revealed,
+.ic-emote-bubble,
+.toast {
+  backface-visibility: hidden;
+}
+
+/* 系统级和游戏内减弱动态效果设置统一生效，覆盖 CSS 动画与过渡。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}

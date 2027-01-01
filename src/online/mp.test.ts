@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clueTextForFact } from '../engine/clues';
-import { computeStartPrice } from '../engine/auction';
+import { computeStartPrice, createFinalAuction, nextMinBid } from '../engine/auction';
 import type { MpDoc } from './mpTypes';
 import { CLUE_HARD_TIMEOUT_MS, ONLINE_BANKROLL, ONLINE_TTL_MS } from './mpFlow';
 import { MemoryMpRepository } from './memoryRepo';
@@ -159,6 +159,29 @@ describe('联机服务端：防作弊白名单投影', () => {
         expect(j.includes(extraText)).toBe(false);
       }
     }
+  });
+});
+
+describe('联机出价金额校验', () => {
+  it('拒绝被四舍五入后才达到最低价的小数出价', async () => {
+    const env = await makeRoom('mass', 2);
+    await startAndEnterClues(env);
+    const doc = (await env.repo.get(env.roomId))!;
+    const game = doc.game!;
+    const auction = createFinalAuction(game.players.map((player) => player.id), computeStartPrice(game.box.refRange), 5);
+    const next = {
+      ...doc,
+      phase: 'FINAL_AUCTION' as const,
+      game: { ...game, finalAuction: auction, turnDeadline: env.now() + 30_000 },
+    };
+    await env.repo.commit(env.roomId, doc.version, { ...next, version: doc.version + 1 });
+
+    const belowMinimum = nextMinBid(auction) - 0.4;
+    const result = await env.svc.performAction(env.users[0]!, env.roomId, 'finalBid', { amount: belowMinimum });
+    expect(result.ok).toBe(false);
+
+    const after = (await env.repo.get(env.roomId))!;
+    expect(after.game!.finalAuction!.totalBids).toBe(0);
   });
 });
 

@@ -110,7 +110,7 @@ function ClueRecordModal() {
       <section className="record-section">
         <h3>我的线索档案</h3>
         <div className="record-est-summary">
-          <span>当前参考估值：<b>{fmtMoney(est.lo)} – {fmtMoney(est.hi)}</b></span>
+          <span>当前参考估值：<b>{est.lo === est.hi ? fmtMoney(est.lo) : `${fmtMoney(est.lo)} – ${fmtMoney(est.hi)}`}</b></span>
           <span>已收缩 <b>{Math.round(shrink * 100)}%</b></span>
         </div>
           <p className="record-note">

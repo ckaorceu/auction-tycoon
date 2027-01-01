@@ -1,12 +1,12 @@
 {
-  "versionName": "2.1.8",
-  "versionCode": 23,
+  "versionName": "2.1.9",
+  "versionCode": 24,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "ee5740070f68372ecfe19ff90ce02840de366fb24d0ccaeb4c4bcf87dec69ccf",
-  "size": 7088490,
-  "notes": "v2.1.8 上帝模式增强：\n- 参考估值直接锁定为盲盒真实总价值（精确单值），估值罗盘显示「当前估值（精确）」\n- 上帝模式对局中余额统一显示 ∞（顶栏与线索面板），关闭后恢复显示具体金额\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "40196328c3edea35cd096ab344c51fd40c62b3f9dd136255e5eb18b761961106",
+  "size": 7088387,
+  "notes": "v2.1.9 细节修正：\n- 上帝模式线索记录弹窗的当前参考估值显示单个准确数值，不再出现「¥X – ¥X」\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

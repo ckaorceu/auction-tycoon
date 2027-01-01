@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import type { CSSProperties } from 'react';
 import { catalogById, catalogIconUrl } from '../data/catalogItems';
 import { CATEGORY_GLYPH, GRID_CELLS, GRID_COLS, GRID_ROWS, HUMAN_ID, QUALITY_NAME } from '../engine/constants';
@@ -27,6 +27,8 @@ export function BlindBoxGrid() {
   const game = useGameStore((s) => s.game);
   const phase = useGameStore((s) => s.phase);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
+  const prefersReducedMotion = useReducedMotion();
+  const motionOff = reduceMotion || prefersReducedMotion;
   const openModal = useGameStore((s) => s.openModal);
   if (!game) return null;
 
@@ -111,7 +113,7 @@ export function BlindBoxGrid() {
                   className={`box-cell box-cell-span is-revealed q-${item.quality}${area <= 2 ? ' is-tiny' : ''}`}
                   style={style}
                   layout
-                  initial={reduceMotion ? false : { opacity: 0, scale: 0.88, y: 8 }}
+                  initial={motionOff ? false : { opacity: 0, scale: 0.88, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   transition={
                     reduceMotion
@@ -151,7 +153,7 @@ export function BlindBoxGrid() {
                 className={`box-cell box-cell-span is-known is-located-card${k.quality ? ` q-${k.quality}` : ' q-unknown'}${area <= 2 ? ' is-tiny' : ''}`}
                 style={style}
                 layout
-                initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 5 }}
+                initial={motionOff ? false : { opacity: 0, scale: 0.94, y: 5 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={
                   reduceMotion

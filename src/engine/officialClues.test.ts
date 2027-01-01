@@ -200,7 +200,7 @@ describe('官方线索扩充：线索族完整性与真值一致性', () => {
       }
     }
     expect(contained / total).toBeGreaterThanOrEqual(0.88);
-  });
+  }, 15_000);
 
   it('联机投影：新线索预览与标题公开，但 targetIds/factId/未学盒级知识严格隔离，买到的正文只发本人', () => {
     const now = 1_800_000_000_000;

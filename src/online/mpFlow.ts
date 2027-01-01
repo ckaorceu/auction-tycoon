@@ -94,10 +94,16 @@ export const REVEAL_TIMEOUT_MS = 16_000; // 揭晓 16 秒自动结算
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉 0/O/1/I
 
 export function roomCodeFromBytes(bytes: Uint8Array, len = 6): string {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new TypeError('房间码随机数据必须是 Uint8Array');
+  }
+  if (!Number.isInteger(len) || len <= 0 || len > bytes.length) {
+    throw new RangeError('房间码长度必须是随机字节数范围内的正整数');
+  }
+
   let out = '';
   for (let i = 0; i < len; i++) {
-    const b = bytes[i] ?? 0;
-    out += CODE_ALPHABET[b % CODE_ALPHABET.length];
+    out += CODE_ALPHABET[bytes[i]! % CODE_ALPHABET.length];
   }
   return out;
 }

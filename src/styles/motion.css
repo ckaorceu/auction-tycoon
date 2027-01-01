@@ -1,13 +1,13 @@
-/* 全局动效规范：轻量、可预测、优先使用合成层属性。 */
+/* 全局动效规范：优先使用 transform / opacity 等合成层属性，避免高成本滤镜与阴影动画。 */
 :root {
-  --motion-fast: 120ms;
-  --motion-base: 180ms;
-  --motion-slow: 260ms;
-  --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --motion-fast: 160ms;
+  --motion-base: 220ms;
+  --motion-slow: 320ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-emphasis: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* 交互反馈统一节奏；不使用 transition: all，避免布局属性反复触发布局。 */
+/* 交互反馈保持轻快；阴影和滤镜不做逐帧过渡，减少移动端重绘。 */
 .btn,
 .icon-btn,
 .ic-pill-btn,
@@ -28,9 +28,7 @@
     opacity var(--motion-fast) linear,
     border-color var(--motion-base) var(--motion-ease),
     background-color var(--motion-base) var(--motion-ease),
-    box-shadow var(--motion-base) var(--motion-ease),
-    color var(--motion-base) var(--motion-ease),
-    filter var(--motion-base) var(--motion-ease);
+    color var(--motion-base) var(--motion-ease);
 }
 
 .btn:active:not(:disabled),

@@ -86,9 +86,14 @@ export function RevealPanel() {
               <motion.div
                 key={it.id}
                 className={`bw-top-row q-${it.quality}`}
-                initial={reduceMotion ? false : { opacity: 0, x: 8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.08 }}
+                layout="position"
+                initial={reduceMotion ? false : { opacity: 0, x: 12, y: 4 }}
+                animate={{ opacity: 1, x: 0, y: 0 }}
+                transition={
+                  reduceMotion
+                    ? { duration: 0 }
+                    : { type: 'spring', stiffness: 320, damping: 28, mass: 0.75, delay: i * 0.055 }
+                }
               >
                 {cat ? <img src={catalogIconUrl(cat.icon)} alt={it.name} loading="lazy" decoding="async" /> : null}
                 <div className="bw-top-meta">

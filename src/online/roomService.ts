@@ -47,22 +47,52 @@ export class RoomService {
     return this.deps.now ? this.deps.now() : Date.now();
   }
 
+  /**
+   * 联机标识、挑战码和种子必须来自密码学安全随机源。
+   * 测试可通过 deps.randomBytes 注入可复现数据；生产环境不回退到 Math.random。
+   */
+  private secureRandomBytes(length: number): Uint8Array {
+    if (!Number.isInteger(length) || length <= 0) {
+      throw new RangeError('安全随机字节长度必须是正整数');
+    }
+
+    let bytes: Uint8Array;
+    if (this.deps.randomBytes) {
+      bytes = this.deps.randomBytes(length);
+    } else {
+      const webCrypto = globalThis.crypto;
+      if (!webCrypto || typeof webCrypto.getRandomValues !== 'function') {
+        throw new Error('当前运行环境不支持安全随机数，无法创建联机标识');
+      }
+      bytes = webCrypto.getRandomValues(new Uint8Array(length));
+    }
+
+    if (!(bytes instanceof Uint8Array) || bytes.length !== length) {
+      throw new Error('安全随机数源返回无效数据');
+    }
+    return bytes.slice();
+  }
+
   private uuid(): string {
     if (this.deps.uuid) return this.deps.uuid();
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
-    return `room-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+    const webCrypto = globalThis.crypto;
+    if (webCrypto && typeof webCrypto.randomUUID === 'function') return webCrypto.randomUUID();
+
+    const bytes = this.secureRandomBytes(16);
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
 
   private code(): string {
-    if (this.deps.randomBytes) return roomCodeFromBytes(this.deps.randomBytes(6));
-    const bytes = new Uint8Array(6);
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
-    else for (let i = 0; i < 6; i++) bytes[i] = Math.floor(Math.random() * 256);
-    return roomCodeFromBytes(bytes);
+    return roomCodeFromBytes(this.secureRandomBytes(6));
   }
 
   private seed(): number {
-    return Math.floor(Math.random() * 1_000_000_000) + 1;
+    const bytes = this.secureRandomBytes(4);
+    const value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
+    return (value % 1_000_000_000) + 1;
   }
 
   private snapshotFor(doc: MpDoc, uid: string): MpSnapshot {
@@ -313,9 +343,7 @@ export class RoomService {
   async createChallenge(uid: string, venue: VenueId): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc }> {
     const now = this.now();
     for (let attempt = 0; attempt < 10; attempt++) {
-      const bytes = new Uint8Array(8);
-      for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
-      const code = roomCodeFromBytes(bytes, 8);
+      const code = roomCodeFromBytes(this.secureRandomBytes(8), 8);
       const doc: MpChallengeDoc = {
         id: this.uuid(),
         code,

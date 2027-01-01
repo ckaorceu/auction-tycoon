@@ -86,7 +86,12 @@ export function ClueCard({
           className="clue-flip-inner"
           initial={false}
           animate={{ rotateY: faceUp ? 0 : 180 }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 0.55, ease: 'easeOut' }}
+          style={{ transformPerspective: 1000, transformStyle: 'preserve-3d', willChange: 'transform' }}
+          transition={
+            reduceMotion
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 260, damping: 26, mass: 0.82 }
+          }
         >
           <div className="clue-face clue-front">
             <div className="clue-top">

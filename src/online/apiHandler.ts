@@ -1,4 +1,4 @@
-import { VENUES } from '../engine/constants';
+import { VENUE_IDS, VENUES } from '../engine/constants';
 import type { VenueId } from '../engine/types';
 import type { RoomService } from './roomService';
 import type { MpActionType, MpApiRequest, MpApiResponse } from './mpTypes';
@@ -17,6 +17,10 @@ const VALID_ACTIONS = new Set<MpActionType>([
   'revealReady',
 ]);
 
+function isVenueId(value: unknown): value is VenueId {
+  return typeof value === 'string' && (VENUE_IDS as readonly string[]).includes(value);
+}
+
 /** Edge Function 业务路由（纯函数式封装 RoomService，方便本地直接测） */
 export async function handleMpRequest(service: RoomService, uid: string, raw: unknown): Promise<MpApiResponse> {
   if (!uid) return { ok: false, error: '未登录或登录已过期' };
@@ -27,8 +31,9 @@ export async function handleMpRequest(service: RoomService, uid: string, raw: un
   try {
     switch (op) {
       case 'create': {
-        const venue: VenueId = (req.venue as VenueId) ?? 'mass';
-        if (!VENUES[venue]) return { ok: false, error: '场次不存在' };
+        const venueRaw: unknown = req.venue ?? 'mass';
+        if (!isVenueId(venueRaw)) return { ok: false, error: '场次不存在' };
+        const venue = venueRaw;
         const r = await service.createRoom(uid, venue, String(req.nickname ?? '').slice(0, 24));
         return toApi(r);
       }
@@ -75,8 +80,9 @@ export async function handleMpRequest(service: RoomService, uid: string, raw: un
       }
       case 'matchStart':
       case 'matchPoll': {
-        const venue: VenueId = (req.venue as VenueId) ?? 'mass';
-        if (!VENUES[venue]) return { ok: false, error: '场次不存在' };
+        const venueRaw: unknown = req.venue ?? 'mass';
+        if (!isVenueId(venueRaw)) return { ok: false, error: '场次不存在' };
+        const venue = venueRaw;
         const r = await service.matchPoll(uid, venue, String(req.nickname ?? '').slice(0, 24), { forceNew: op === 'matchStart' });
         return { ...r } as MpApiResponse;
       }
@@ -84,8 +90,9 @@ export async function handleMpRequest(service: RoomService, uid: string, raw: un
         return (await service.matchCancel(uid)) as MpApiResponse;
       }
       case 'challengeCreate': {
-        const venue: VenueId = (req.venue as VenueId) ?? 'mass';
-        if (!VENUES[venue]) return { ok: false, error: '场次不存在' };
+        const venueRaw: unknown = req.venue ?? 'mass';
+        if (!isVenueId(venueRaw)) return { ok: false, error: '场次不存在' };
+        const venue = venueRaw;
         return (await service.createChallenge(uid, venue)) as MpApiResponse;
       }
       case 'challengeDaily': {

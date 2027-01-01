@@ -1,6 +1,7 @@
 import type { MpRepository } from './mpRepository';
 import type { MpChallengeDoc, MpDoc, MpQueueEntry, MpScoreRow } from './mpTypes';
 import { computeQueueClaim, keepBestScore, sortScoresDesc } from './mpMemOps';
+import { withIndexedDbLeaseLock } from './crossTabLock';
 import type { VenueId } from '../engine/types';
 
 const LS_ROOMS_KEY = 'auction-mp-local-demo-rooms-v1';
@@ -30,9 +31,11 @@ export class LocalStorageDemoRepo implements MpRepository {
   onCommitted: ((roomId: string, version: number) => void) | null = null;
 
   private async locked<T>(fn: () => T | Promise<T>): Promise<T> {
-    const nav = navigator as Navigator & { locks?: { request(name: string, cb: () => Promise<T>): Promise<T> } };
-    if (nav.locks) return nav.locks.request('auction-mp-demo-repo-lock', fn);
-    return fn();
+    const nav = typeof navigator === 'undefined'
+      ? undefined
+      : navigator as Navigator & { locks?: { request(name: string, cb: () => Promise<T>): Promise<T> } };
+    if (nav?.locks) return nav.locks.request('auction-mp-demo-repo-lock', async () => await fn());
+    return withIndexedDbLeaseLock(fn);
   }
 
   async create(doc: MpDoc): Promise<'ok' | 'code-taken'> {

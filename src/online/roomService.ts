@@ -2,7 +2,6 @@ import type { VenueId } from '../engine/types';
 import { dailySeed } from '../engine/rng';
 import { replayChallenge } from './challengeCore';
 import { normalizeNickname } from './mpFlow';
-import { sortScoresDesc } from './mpMemOps';
 import {
   applyRoomAction,
   createRoomDoc,
@@ -452,13 +451,12 @@ export class RoomService {
     };
     const rec = await this.repo.challengeRecordScore(row);
     const boardRes = await this.getChallengeBoard(uid, rawCode);
-    const meInBoard = boardRes.board?.find((x) => x.isMe);
     return {
       ok: true,
       net: replay.net,
       bestNet: rec.bestNet,
       isNewBest: rec.isNewBest,
-      rank: meInBoard?.rank ?? boardRes.rank ?? boardRes.totalCount ?? 1,
+      rank: boardRes.rank ?? 1,
       board: boardRes.board ?? [],
       challenge: ch,
     };
@@ -471,10 +469,9 @@ export class RoomService {
     const found = await this.getChallengeByInput(rawCode);
     if (!found.ok || !found.challenge) return { ok: false, error: found.error ?? '挑战不存在', board: [] };
     const ch = found.challenge;
-    // 拉取当前仓储支持的前 500 条：界面只展示前 50，但个人名次按完整已加载序列计算。
-    const rows = sortScoresDesc(await this.repo.challengeTopScores(ch.id, 500));
-    const myIndex = rows.findIndex((row) => row.uid === uid);
-    const board: MpLeaderboardItem[] = rows.slice(0, 50).map((r, i) => ({
+    // 排名与总人数由仓储/数据库精确计算；客户端只接收前 50 条展示记录。
+    const summary = await this.repo.challengeLeaderboard(ch.id, uid);
+    const board: MpLeaderboardItem[] = summary.rows.map((r, i) => ({
       rank: i + 1,
       nickname: r.nickname,
       net: r.net,
@@ -483,14 +480,13 @@ export class RoomService {
       winner: r.winner,
       isMe: r.uid === uid,
     }));
-    const mine = rows.find((r) => r.uid === uid);
     return {
       ok: true,
       challenge: ch,
       board,
-      totalCount: rows.length,
-      myBestNet: mine ? mine.net : null,
-      ...(myIndex >= 0 ? { rank: myIndex + 1 } : {}),
+      totalCount: summary.totalCount,
+      myBestNet: summary.myBestNet,
+      ...(summary.myRank !== null ? { rank: summary.myRank } : {}),
     };
   }
 }

@@ -130,6 +130,35 @@ describe('轻联机确定性挑战核与重放防作弊计分', () => {
     expect(pr.error).toContain('未打完整局');
   });
 
+  it('服务器重放拒绝在进入最终拍卖后立即插入 finalTimeout', () => {
+    const seed = 20270104;
+    const planned = playWithStrategy('mass', seed, false).decisions;
+    let sim = createChallengeSim('mass', seed);
+    const prefix: ChallengeDecision[] = [];
+    let logicalNow = 0;
+    let reachedFinalAuction = false;
+
+    for (const decision of planned) {
+      if (sim.phase === 'FINAL_AUCTION') {
+        reachedFinalAuction = true;
+        break;
+      }
+      const result = applyChallengeDecision(sim, decision, logicalNow);
+      expect(result.ok).toBe(true);
+      sim = result.sim;
+      prefix.push(decision);
+      if (sim.phase === 'FINAL_AUCTION') {
+        reachedFinalAuction = true;
+        break;
+      }
+    }
+
+    expect(reachedFinalAuction).toBe(true);
+    const forged = replayChallenge('mass', seed, [...prefix, { type: 'finalTimeout' }]);
+    expect(forged.ok).toBe(false);
+    expect(forged.net).toBeUndefined();
+  });
+
   it('没有足够 AI 节拍时，最终拍卖倒计时不能被提前伪造结束', () => {
     const base = createChallengeSim('mass', 20270103);
     const auction = createFinalAuction(base.game.players.map((player) => player.id), 1_000_000, 5);

@@ -1,11 +1,11 @@
 {
-  "versionName": "2.1.0",
-  "versionCode": 15,
+  "versionName": "2.1.1",
+  "versionCode": 16,
   "minSdk": 24,
   "apkUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "3943c142da280bbfb7e866f11b2105ba3dc629e09390013f27e9af2beadc6e8d",
-  "size": 7085146,
-  "notes": "v2.1.0 补齐官方 12 位竞拍人专属技能：\n- 新增 6 位回合揭示代理人：星见雅（分轮显形 C/B/A）、叶瞬光（随机品类轮廓品质）、蕾米埃尔（第4回合全品质）、妮可（品类品质+第4回合轮廓）、南宫羽（珠宝与收藏纪念轮廓）、艾莲（收藏纪念四回合递进）\n- 新增 3 位联动代理人：菲欧妮（第1回合可买2条线索，抢拍额外+2条）、赛维里安（拍得线索额外揭示2件完整信息）、薇薇安（第2/3回合窃取对手一条非公共线索）\n- 代理人选择扩至 13 张卡（标准授权+12位竞拍人），线索档案新增代理人技能/线索窃取来源标注\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "513d882a3b6216c8e1159c186c1450758d7fab4f95790dba02143055b0c9e493",
+  "size": 7085579,
+  "notes": "v2.1.1 联机安全与排行榜修正：\n- 房间码、房间 ID、房间种子与挑战码/挑战种子改用密码学安全随机源，不再回退 Math.random，并校验随机字节长度\n- 轻联机挑战榜按前 500 条成绩计算真实个人名次；未进入展示前 50 名时界面显示「我的名次：第 N 名」\n- 新增联机随机数与排行榜名次回归测试、GitHub Actions CI 工作流\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

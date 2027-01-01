@@ -725,7 +725,7 @@ class MpController {
     useMpUiStore.getState().openBoardModal(code);
   }
 
-  async fetchBoardData(code: string): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc; board: MpLeaderboardItem[]; totalCount?: number; myBestNet?: number | null }> {
+  async fetchBoardData(code: string): Promise<{ ok: boolean; error?: string; challenge?: MpChallengeDoc; board: MpLeaderboardItem[]; totalCount?: number; myBestNet?: number | null; rank?: number }> {
     const res = await this.callServer({ op: 'challengeBoard', code });
     return {
       ok: res.ok,
@@ -734,6 +734,7 @@ class MpController {
       board: res.board ?? [],
       totalCount: res.totalCount,
       myBestNet: res.myBestNet,
+      rank: res.rank,
     };
   }
 

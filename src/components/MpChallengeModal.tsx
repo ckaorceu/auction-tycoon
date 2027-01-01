@@ -10,6 +10,8 @@ interface BoardData {
   board: MpLeaderboardItem[];
   totalCount?: number;
   myBestNet?: number | null;
+  /** 我的真实名次（可能排在展示的前 50 名之外） */
+  rank?: number;
 }
 
 export function MpChallengeModal() {
@@ -93,6 +95,7 @@ export function MpChallengeModal() {
           <span className="mp-label">
             {loading ? '正在加载…' : `共 ${data?.totalCount ?? 0} 人上榜`}
             {data?.myBestNet !== undefined && data?.myBestNet !== null ? ` · 我的最佳：${fmtCompactSigned(data.myBestNet)}` : ''}
+            {data?.rank !== undefined && !(data?.board ?? []).some((r) => r.isMe) ? ` · 我的名次：第 ${data.rank} 名` : ''}
           </span>
           <div className="mp-btn-row">
             <button type="button" className="ic-pill-btn mp-sm-btn" onClick={() => void load()} disabled={loading}>刷新</button>

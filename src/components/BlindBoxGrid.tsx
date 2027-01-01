@@ -116,7 +116,7 @@ export function BlindBoxGrid() {
                   initial={motionOff ? false : { opacity: 0, scale: 0.88, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   transition={
-                    reduceMotion
+                    motionOff
                       ? { duration: 0 }
                       : {
                           type: 'spring',
@@ -156,7 +156,7 @@ export function BlindBoxGrid() {
                 initial={motionOff ? false : { opacity: 0, scale: 0.94, y: 5 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={
-                  reduceMotion
+                  motionOff
                     ? { duration: 0 }
                     : { type: 'spring', stiffness: 380, damping: 30, mass: 0.7 }
                 }

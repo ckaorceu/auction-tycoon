@@ -27,4 +27,12 @@ describe('品质颜色规范', () => {
       expect(css).toContain(`.q-${quality} { --qcolor: ${QUALITY_COLOR_HEX[quality]}; }`);
     }
   });
+  
+  it('品质颜色变量同时覆盖已揭晓藏品与品质标签', () => {
+    const css = readFileSync(new URL('../styles/catalog.css', import.meta.url), 'utf8');
+    expect(css).toContain('.box-cell.is-revealed.q-C');
+    expect(css).toContain('.attr-chip.q-C');
+    expect(css).toContain('.anchor-chip.q-C');
+    expect(css).toContain('.bw-top-row.q-C');
+  });
 });

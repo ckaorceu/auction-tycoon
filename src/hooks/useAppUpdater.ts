@@ -2,9 +2,11 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { create } from 'zustand';
 import { useGameStore } from '../store/gameStore';
 import {
+  ANDROID_VERSION_MANIFEST_URLS,
   APP_INFO_TIMEOUT_MS,
   fetchManifest,
   isValidManifest,
+  manifestDownloadSources,
   readSkipVersion,
   resolveManifestUrl,
   shouldPromptUpdate,
@@ -35,6 +37,19 @@ interface AppUpdaterPlugin {
 }
 
 const Updater = registerPlugin<AppUpdaterPlugin>('AppUpdater');
+
+/** 安卓端清单回退链：CNB → 线上域名，全部失败时抛出最后一个错误 */
+async function fetchAndroidManifest(): Promise<AppVersionManifest> {
+  let lastErr: unknown = null;
+  for (const url of ANDROID_VERSION_MANIFEST_URLS) {
+    try {
+      return await fetchManifest(url);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('网络异常，无法连接更新服务器');
+}
 
 export function isNativeAndroid(): boolean {
   try {
@@ -110,7 +125,10 @@ export const useAppUpdaterStore = create<AppUpdaterState>((set, get) => ({
           throw new Error('无法读取当前安装版本，请重新打开应用后再试');
         }
         const base = (import.meta.env.BASE_URL ?? '/') || '/';
-        const manifest = await fetchManifest(resolveManifestUrl(isNativeAndroid(), base));
+        // 安卓端更新清单优先从 CNB 拉取，失败再回退线上域名
+        const manifest = isNativeAndroid()
+          ? await fetchAndroidManifest()
+          : await fetchManifest(resolveManifestUrl(false, base));
         if (!isValidManifest(manifest)) throw new Error('版本清单格式无效');
         const prompt = shouldPromptUpdate(manifest, current.versionCode, force ? null : readSkipVersion());
         set({ current, manifest, modalOpen: prompt, status: 'idle', percent: 0 });
@@ -137,7 +155,7 @@ export const useAppUpdaterStore = create<AppUpdaterState>((set, get) => ({
     if (!m) return;
     cancelRequested = false;
     set({ status: 'downloading', percent: 0, error: null });
-    const sources = [m.apkUrl, m.apkMirrorUrl].filter((u, i, arr): u is string => Boolean(u) && arr.indexOf(u) === i);
+    const sources = manifestDownloadSources(m);
     let lastErr = '下载未完成';
     for (const url of sources) {
       try {

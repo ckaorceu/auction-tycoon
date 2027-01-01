@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchManifest,
   fmtBytes,
+  manifestDownloadSources,
+  CNB_VERSION_MANIFEST_URL,
+  ANDROID_VERSION_MANIFEST_URLS,
   isNewerVersion,
   isValidManifest,
   readSkipVersion,
@@ -76,6 +79,47 @@ describe('安卓应用内更新版本清单校验', () => {
     expect(isValidManifest({})).toBe(false);
     expect(fmtBytes(7035538)).toBe('6.7 MB');
     expect(fmtBytes(51200)).toBe('50 KB');
+  });
+
+  it('下载源顺序为 CNB 主源 → 站点镜像 → GitHub 备用，去重并拒绝非 HTTPS', () => {
+    expect(
+      manifestDownloadSources({
+        apkUrl: 'https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk',
+        apkSiteUrl: 'https://game.tutw.cn/downloads/auction-tycoon-android.apk',
+        apkMirrorUrl: 'https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk',
+      }),
+    ).toEqual([
+      'https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk',
+      'https://game.tutw.cn/downloads/auction-tycoon-android.apk',
+      'https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk',
+    ]);
+    // 旧清单无 apkSiteUrl 时仍按 apkUrl → apkMirrorUrl 回退
+    expect(
+      manifestDownloadSources({
+        apkUrl: 'https://game.tutw.cn/downloads/auction-tycoon-android.apk',
+        apkMirrorUrl: 'https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk',
+      }),
+    ).toEqual([
+      'https://game.tutw.cn/downloads/auction-tycoon-android.apk',
+      'https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk',
+    ]);
+    // 重复源只保留一次，非 HTTPS 源被丢弃
+    expect(
+      manifestDownloadSources({
+        apkUrl: 'https://cnb.cool/a.apk',
+        apkSiteUrl: 'https://cnb.cool/a.apk',
+        apkMirrorUrl: 'http://insecure.example.com/a.apk',
+      }),
+    ).toEqual(['https://cnb.cool/a.apk']);
+  });
+
+  it('清单中的站点镜像与备用源必须是 HTTPS，安卓清单优先 CNB', () => {
+    expect(isValidManifest({ ...manifest, apkSiteUrl: 'https://game.tutw.cn/a.apk' })).toBe(true);
+    expect(isValidManifest({ ...manifest, apkSiteUrl: 'http://game.tutw.cn/a.apk' })).toBe(false);
+    expect(isValidManifest({ ...manifest, apkMirrorUrl: 'ftp://example.com/a.apk' })).toBe(false);
+    expect(CNB_VERSION_MANIFEST_URL).toBe('https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/version.json');
+    expect(ANDROID_VERSION_MANIFEST_URLS[0]).toBe(CNB_VERSION_MANIFEST_URL);
+    expect(ANDROID_VERSION_MANIFEST_URLS[1]).toBe('https://game.tutw.cn/version.json');
   });
 
   it('安卓原生从线上域名读取更新清单，网页端走站点相对路径', () => {

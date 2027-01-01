@@ -1,11 +1,12 @@
 {
-  "versionName": "2.1.2",
-  "versionCode": 17,
+  "versionName": "2.1.3",
+  "versionCode": 18,
   "minSdk": 24,
-  "apkUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
+  "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
+  "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "d659169a817166ddae7b30e6f3a67baf5e0a32b22b7970065364e1e95eb6ebe4",
-  "size": 7085504,
-  "notes": "v2.1.2 大众场免费入场与费用展示：\n- 大众拍卖场入场费调整为 0，改为免费入场；联机大众场起始本金不再预扣，四人全额 300 万开局\n- 匹配页与入场登记卡在免费场次显示「免费入场 / 本场免费入场 / ¥0」，付费场次继续显示实缴金额\n- 入场日志区分「免费入场」与「入场费」（四位玩家已缴）\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "c9279472047739231154785cde349ed14910d789e0c582680b7f8a2dbff332ee",
+  "size": 7087531,
+  "notes": "v2.1.3 安卓更新优先 CNB 与联机/动画修复：\n- 安卓内检查更新优先从 CNB 拉取版本清单与安装包，失败自动回退站点镜像与 GitHub，下载后仍校验 SHA-256\n- 轻联机排行榜改为数据库全量精确名次（前 50 展示 + 总人数 + 我的名次），新增跨标签互斥锁兜底\n- 修复多人匹配队列归属、Supabase 请求异常透出、挑战重放提前落槌、小数出价与人类无法继续竞价等问题\n- 新增全局动画系统，统一官方品质颜色，盲盒揭示与线索卡翻转更顺滑\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

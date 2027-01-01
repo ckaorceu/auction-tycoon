@@ -61,7 +61,7 @@ describe('多人模式安全随机数', () => {
   });
 
   it('没有 randomUUID 时用安全随机字节构造符合 UUID v4 格式的房间 ID', async () => {
-    vi.stubGlobal('crypto', undefined);
+    vi.stubGlobal('crypto', undefined as unknown as Crypto);
     try {
       const service = new RoomService(new MemoryMpRepository(), {
         now: () => 1_800_000_000_000,
@@ -74,5 +74,4 @@ describe('多人模式安全随机数', () => {
       vi.unstubAllGlobals();
     }
   });
-
 });

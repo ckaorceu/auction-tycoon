@@ -216,8 +216,10 @@ describe('官方线索规则严格对齐与线索 bug 回归（v1.4）', () => {
     const venue = 'nouveau';
     let sim = createChallengeSim(venue, 88991);
     const decisions: ChallengeDecision[] = [];
+    let logicalNow = 1_700_000_000_000;
     const push = (d: ChallengeDecision) => {
-      const r = applyChallengeDecision(sim, d, 1_700_000_000_000);
+      if (d.type === 'aiFinalStep') logicalNow += 900;
+      const r = applyChallengeDecision(sim, d, logicalNow);
       if (!r.ok) throw new Error(`${d.type} 失败: ${r.error}`);
       sim = r.sim;
       decisions.push(d);
@@ -238,8 +240,9 @@ describe('官方线索规则严格对齐与线索 bug 回归（v1.4）', () => {
       else if (sim.phase === 'EARLY_BID') push({ type: 'ackEarly' });
       else if (sim.phase === 'CLUE_AUCTION') push({ type: 'phaseTimeout' });
       else if (sim.phase === 'FINAL_AUCTION') {
-        if (sim.game.finalAuction!.highBidderId === null) push({ type: 'finalBid', amount: computeStartPrice(sim.game.box.refRange) });
-        else push({ type: 'finalTimeout' });
+        if (sim.game.turnDeadline !== null && logicalNow + 300 >= sim.game.turnDeadline) push({ type: 'finalTimeout' });
+        else if (sim.game.finalAuction!.highBidderId === null) push({ type: 'finalBid', amount: computeStartPrice(sim.game.box.refRange) });
+        else push({ type: 'aiFinalStep' });
       } else if (sim.phase === 'REVEAL') push({ type: 'goSettlement' });
     }
     expect(sim.phase).toBe('SETTLEMENT');

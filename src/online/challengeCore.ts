@@ -78,7 +78,7 @@ import { ONLINE_BANKROLL } from './mpFlow';
 /**
  * 轻联机挑战全部决策类型：
  * 客户端本地运行并把每一次决策（含定时器推进的 AI 节拍）按顺序记录为转录；
- * 服务端只凭 (venue, serverSeed, decisions[]) 原样重放，不依赖任何时间戳，结果 100% 可复现。
+ * 服务端重放时用 AI 节拍重建最终拍卖的逻辑时钟，不信任客户端时间戳，结果可重复验证。
  */
 export type ChallengeDecision =
   | { type: 'startClues' }
@@ -97,6 +97,11 @@ export type ChallengeDecision =
   | { type: 'phaseTimeout' }
   | { type: 'finalTimeout' }
   | { type: 'goSettlement' };
+
+/** 挑战最终拍卖 AI 自动节拍：每一步代表 900ms 的逻辑时间。 */
+const FINAL_AI_STEP_MS = 900;
+/** 200ms 客户端轮询与 900ms AI 节拍之间的最大对齐误差。 */
+const FINAL_TIMEOUT_TOLERANCE_MS = 300;
 
 export const CHALLENGE_DECISION_TYPES = new Set<ChallengeDecision['type']>([
   'startClues',
@@ -649,6 +654,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
     }
     case 'finalBid': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
+      if (g.turnDeadline !== null && now >= g.turnDeadline) return fail('最终拍卖倒计时已结束');
       const amount = Number(d.amount);
       if (!Number.isFinite(amount)) return fail('金额非法');
       const chk = validateFinalBid(g.finalAuction, HUMAN_ID, amount, human.coins);
@@ -666,6 +672,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
     }
     case 'finalPass': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
+      if (g.turnDeadline !== null && now >= g.turnDeadline) return fail('最终拍卖倒计时已结束');
       if (g.finalAuction.finished || hasPassedOut(g.finalAuction, HUMAN_ID) || g.finalAuction.highBidderId === HUMAN_ID) {
         return fail('当前无需不跟价（领先时等待自动落槌）');
       }
@@ -677,6 +684,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
     }
     case 'finalExit': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
+      if (g.turnDeadline !== null && now >= g.turnDeadline) return fail('最终拍卖倒计时已结束');
       if (g.finalAuction.finished || hasPassedOut(g.finalAuction, HUMAN_ID) || g.finalAuction.highBidderId === HUMAN_ID) return fail('当前不能退出');
       g = { ...g, finalAuction: applyFinalPass(g.finalAuction, HUMAN_ID, coinsMapOf(g), true), stepCount: g.stepCount + 1 };
       g = pushLog(g, 'pass', '你 退出本场最终竞价');
@@ -686,12 +694,16 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
     }
     case 'aiFinalStep': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction || g.finalAuction.finished) return fail('当前不在最终拍卖');
+      if (g.turnDeadline !== null && now >= g.turnDeadline) return fail('最终拍卖倒计时已结束');
       const r = stepFinalAi(g, now);
       sim.game = r.game; sim.phase = r.phase;
       return { ok: true, sim };
     }
     case 'finalTimeout': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction || g.finalAuction.finished) return fail('当前不在最终拍卖');
+      if (g.turnDeadline === null || now + FINAL_TIMEOUT_TOLERANCE_MS < g.turnDeadline) {
+        return fail('最终拍卖倒计时尚未结束');
+      }
       let fg: PersistedGame = { ...g, finalAuction: forceFinish(g.finalAuction), stepCount: g.stepCount + 1 };
       fg = pushLog(fg, 'system', '⏰ 最终拍卖倒计时结束，全场最高报价成交');
       const r = afterFinal(fg, now);
@@ -709,7 +721,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
   }
 }
 
-/** 纯函数推进一帧挑战状态（客户端与服务器重放共用同一入口；阶段时钟按 now 写入但从不参与重放判定，保证确定性） */
+/** 纯函数推进一帧挑战状态；服务器重放使用 AI 节拍构造的逻辑时钟，不接受客户端提交的时间戳。 */
 export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision, now = 0): ChallengeApplyResult {
   const r = applyChallengeDecisionInner(prev, d, now);
   if (!r.ok) return r;
@@ -751,6 +763,7 @@ export function replayChallenge(venue: VenueId, seed: number, decisions: unknown
     return { ok: false, error: '操作记录长度非法' };
   }
   let sim = createChallengeSim(venue, seed);
+  let logicalNow = 0;
   for (let i = 0; i < decisions.length; i++) {
     const raw = decisions[i] as { type?: unknown; amount?: unknown } | null;
     if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string' || !CHALLENGE_DECISION_TYPES.has(raw.type as ChallengeDecision['type'])) {
@@ -760,7 +773,9 @@ export function replayChallenge(venue: VenueId, seed: number, decisions: unknown
     if (d.type === 'finalBid' && (typeof d.amount !== 'number' || !Number.isFinite(d.amount))) {
       return { ok: false, error: `操作记录第 ${i + 1} 步出价金额非法` };
     }
-    const r = applyChallengeDecision(sim, d, 0);
+    // 每条自动 AI 节拍都必须完整重放；最终拍卖的 AI 节拍同时推进逻辑时钟。
+    if (d.type === 'aiFinalStep' && sim.phase === 'FINAL_AUCTION') logicalNow += FINAL_AI_STEP_MS;
+    const r = applyChallengeDecision(sim, d, logicalNow);
     if (!r.ok) return { ok: false, error: '操作记录未能通过规则重放校验' };
     sim = r.sim;
   }

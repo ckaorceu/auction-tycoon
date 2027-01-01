@@ -17,14 +17,15 @@ function envSetup() {
 function botPlay(seed: number, style: 'greedy' | 'passive'): ChallengeDecision[] {
   let sim: ChallengeSim = createChallengeSim('mass', seed);
   const list: ChallengeDecision[] = [];
+  let logicalNow = 0;
   const go = (d: ChallengeDecision) => {
-    const r = applyChallengeDecision(sim, d, 0);
+    if (d.type === 'aiFinalStep') logicalNow += 900;
+    const r = applyChallengeDecision(sim, d, logicalNow);
     if (!r.ok) throw new Error(`bot illegal ${d.type}: ${r.error}`);
     sim = r.sim;
     list.push(d);
   };
   go({ type: 'startClues' });
-  let finalActions = 0;
   for (let guard = 0; guard < 300 && sim.phase !== 'SETTLEMENT'; guard++) {
     if (sim.phase === 'CLUE_PERSONAL') {
       if (sim.game.personal.boughtOfferId) go({ type: 'skipPersonal' });
@@ -38,12 +39,10 @@ function botPlay(seed: number, style: 'greedy' | 'passive'): ChallengeDecision[]
     } else if (sim.phase === 'FINAL_AUCTION') {
       const fa = sim.game.finalAuction!;
       const me = sim.game.players.find((p) => p.isHuman)!;
-      if (finalActions >= 4) go({ type: 'finalTimeout' });
+      if (sim.game.turnDeadline !== null && logicalNow + 300 >= sim.game.turnDeadline) go({ type: 'finalTimeout' });
       else if (style === 'greedy' && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
-        finalActions += 1;
         go({ type: 'finalBid', amount: nextMinBid(fa) });
       } else {
-        finalActions += 1;
         go({ type: 'aiFinalStep' });
       }
     } else if (sim.phase === 'REVEAL') go({ type: 'goSettlement' });

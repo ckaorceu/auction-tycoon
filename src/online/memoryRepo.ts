@@ -127,4 +127,16 @@ export class MemoryMpRepository implements MpRepository {
     const rows = [...this.scores.values()].filter((r) => r.challengeId === challengeId);
     return clone(sortScoresDesc(rows).slice(0, limit));
   }
+
+  async challengeLeaderboard(challengeId: string, uid: string) {
+    const sorted = sortScoresDesc([...this.scores.values()].filter((r) => r.challengeId === challengeId));
+    const mineIndex = sorted.findIndex((row) => row.uid === uid);
+    const mine = mineIndex >= 0 ? sorted[mineIndex]! : null;
+    return {
+      rows: clone(sorted.slice(0, 50)),
+      totalCount: sorted.length,
+      myBestNet: mine?.net ?? null,
+      myRank: mine ? mineIndex + 1 : null,
+    };
+  }
 }

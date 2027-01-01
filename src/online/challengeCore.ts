@@ -721,7 +721,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
   }
 }
 
-/** 纯函数推进一帧挑战状态（客户端与服务器重放共用同一入口；阶段时钟按 now 写入但从不参与重放判定，保证确定性） */
+/** 纯函数推进一帧挑战状态；服务器重放使用 AI 节拍构造的逻辑时钟，不接受客户端提交的时间戳。 */
 export function applyChallengeDecision(prev: ChallengeSim, d: ChallengeDecision, now = 0): ChallengeApplyResult {
   const r = applyChallengeDecisionInner(prev, d, now);
   if (!r.ok) return r;

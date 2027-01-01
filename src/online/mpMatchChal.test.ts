@@ -10,7 +10,7 @@ function envSetup() {
   let clock = 1_790_000_000_000;
   const repo = new MemoryMpRepository();
   const svc = new RoomService(repo, { now: () => clock });
-  return { repo, svc, advance: (ms: number) => { clock += ms; } };
+  return { repo, svc, now: () => clock, advance: (ms: number) => { clock += ms; } };
 }
 
 /** 简单可复现的挑战对局策略（同种子不同行为产生不同分数） */
@@ -93,6 +93,35 @@ describe('公共快速匹配队列', () => {
     const docCount = (await env2.repo.findByCode('AAAAAA')) === null;
     expect(docCount).toBe(true); // 取消者没有被拉进任何房间
     expect(await env2.repo.queueGet('u1')).toBeNull();
+  });
+
+  it('后来加入的玩家触发旧队列成团时，仍留在队列且不会收到别人的房间', async () => {
+    const env = envSetup();
+    const queuedAt = env.now() - MATCH_GROUP_MS - 100;
+    await env.repo.queueUpsert({
+      uid: 'u1', venue: 'mass', nickname: '先到甲', status: 'queued',
+      roomId: null, claimToken: null, queuedAt,
+    });
+    await env.repo.queueUpsert({
+      uid: 'u2', venue: 'mass', nickname: '先到乙', status: 'queued',
+      roomId: null, claimToken: null, queuedAt: queuedAt + 1,
+    });
+
+    // u3 是新加入者；本次轮询触发 u1/u2 这批已超时玩家成团。
+    const result = await env.svc.matchPoll('u3', 'mass', '后来者');
+    expect(result.ok).toBe(true);
+    expect(result.matched).toBe(false);
+    expect(result.inQueue).toBe(true);
+    expect(result.queueSize).toBe(1);
+
+    const entry1 = await env.repo.queueGet('u1');
+    expect(entry1?.status).toBe('matched');
+    const room = await env.repo.get(entry1!.roomId!);
+    expect(room).not.toBeNull();
+    expect(room!.seats.some((seat) => seat.uid === 'u1')).toBe(true);
+    expect(room!.seats.some((seat) => seat.uid === 'u2')).toBe(true);
+    expect(room!.seats.some((seat) => seat.uid === 'u3')).toBe(false);
+    expect((await env.repo.queueGet('u3'))?.status).toBe('queued');
   });
 
   it('5 人并发同时点击匹配：原子认领不重复分配，每个成团房间最多 4 人且成员唯一', async () => {

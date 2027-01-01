@@ -583,3 +583,51 @@
 
 /* 角落贴纸移到箱舱右上角，避免遮挡箱下编号停靠栏 */
 .ic-grid-chassis .ic-lot-sticker { bottom: auto; top: 9px; right: 11px; }
+
+
+/* 品质色在所有展示载体中共用同一变量，避免标签、图标、边框各自漂色。 */
+.q-C { --qcolor: #83bdac; }
+.q-B { --qcolor: #1eb2fe; }
+.q-A { --qcolor: #fd45ff; }
+.q-S { --qcolor: #ffb500; }
+.q-Z { --qcolor: #ff3333; }
+
+.q-C,
+.q-B,
+.q-A,
+.q-S,
+.q-Z {
+  --q-contrast: color-mix(in srgb, var(--qcolor) 78%, white);
+}
+
+.cell-q-tag,
+.cat-q,
+.attr-chip.q-C,
+.attr-chip.q-B,
+.attr-chip.q-A,
+.attr-chip.q-S,
+.attr-chip.q-Z,
+.anchor-chip.q-C,
+.anchor-chip.q-B,
+.anchor-chip.q-A,
+.anchor-chip.q-S,
+.anchor-chip.q-Z {
+  color: var(--qcolor);
+}
+
+.box-cell.is-revealed.q-C .cell-q-tag,
+.box-cell.is-revealed.q-B .cell-q-tag,
+.box-cell.is-revealed.q-A .cell-q-tag,
+.box-cell.is-revealed.q-S .cell-q-tag,
+.box-cell.is-revealed.q-Z .cell-q-tag {
+  color: var(--q-contrast);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+.bw-top-row.q-C,
+.bw-top-row.q-B,
+.bw-top-row.q-A,
+.bw-top-row.q-S,
+.bw-top-row.q-Z {
+  border-left-color: var(--qcolor);
+}

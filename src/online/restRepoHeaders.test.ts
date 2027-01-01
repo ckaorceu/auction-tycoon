@@ -57,6 +57,7 @@ describe('SupabaseRestRepo HTTP 错误处理', () => {
     await expect(repo.queueCount('mass')).rejects.toThrow('HTTP 503');
     await expect(repo.challengeGetByCode('DAY20270101')).rejects.toThrow('HTTP 503');
     await expect(repo.challengeTopScores('challenge-1', 50)).rejects.toThrow('HTTP 503');
+    await expect(repo.challengeLeaderboard('challenge-1', 'u1')).rejects.toThrow('mp_challenge_leaderboard');
     await expect(repo.queueCancel('u1')).rejects.toThrow('HTTP 503');
   });
 

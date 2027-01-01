@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { CLUE_GRADE_LABEL, CLUE_KIND_LABEL } from '../engine/constants';
 import type { ClueGrade, ClueKind } from '../engine/types';
@@ -77,6 +77,8 @@ export function ClueCard({
   footer,
 }: ClueCardProps) {
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
+  const prefersReducedMotion = useReducedMotion();
+  const motionOff = reduceMotion || prefersReducedMotion;
   return (
     <div
       className={`clue-card clue-${grade}${highlight ? ' is-hot' : ''}${dimmed ? ' is-dim' : ''} ${className}`.trim()}
@@ -86,7 +88,12 @@ export function ClueCard({
           className="clue-flip-inner"
           initial={false}
           animate={{ rotateY: faceUp ? 0 : 180 }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 0.55, ease: 'easeOut' }}
+          style={{ transformPerspective: 1000, transformStyle: 'preserve-3d', willChange: 'transform' }}
+          transition={
+            motionOff
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 260, damping: 26, mass: 0.82 }
+          }
         >
           <div className="clue-face clue-front">
             <div className="clue-top">

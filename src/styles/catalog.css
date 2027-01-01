@@ -1,42 +1,62 @@
 /* 图鉴物资与 Page4/Page5 参考界面扩展样式（置于最后加载） */
 
-/* ---------- 五档品质配色：C 灰蓝 / B 蓝 / A 紫 / S 金 / Z 赤红 ---------- */
-.ic-grid-chassis .box-cell.box-cell-span.q-C {
-  --fq: #9aa7b8;
-  border-color: #8f9cae;
-  background: linear-gradient(155deg, rgba(74, 86, 102, 0.86), rgba(28, 32, 40, 0.96));
-  box-shadow: inset 0 0 10px rgba(154, 167, 184, 0.16);
-}
-.ic-grid-chassis .box-cell.box-cell-span.q-B {
-  --fq: #55a8ff;
-  border-color: #4a9be8;
-  background: linear-gradient(155deg, rgba(34, 86, 150, 0.86), rgba(14, 30, 56, 0.96));
-  box-shadow: inset 0 0 12px rgba(74, 155, 232, 0.2);
-}
-.ic-grid-chassis .box-cell.box-cell-span.q-A {
-  --fq: #c17aff;
-  border-color: #a864e8;
-  background: linear-gradient(155deg, rgba(98, 48, 152, 0.88), rgba(34, 16, 56, 0.96));
-  box-shadow: inset 0 0 12px rgba(168, 100, 232, 0.22);
-}
-.ic-grid-chassis .box-cell.box-cell-span.q-S {
-  --fq: #ffd45c;
-  border-color: #f0c34e;
-  background: linear-gradient(155deg, rgba(142, 102, 24, 0.88), rgba(52, 36, 10, 0.96));
-  box-shadow: inset 0 0 14px rgba(240, 195, 78, 0.24);
-}
+/* 唯一品质色表：与 engine/constants.ts 的 QUALITY_COLOR_HEX 保持一致 */
+.q-C { --qcolor: #83bdac; }
+.q-B { --qcolor: #1eb2fe; }
+.q-A { --qcolor: #fd45ff; }
+.q-S { --qcolor: #ffb500; }
+.q-Z { --qcolor: #ff3333; }
+
+.box-cell.is-revealed.q-C,
+.box-cell.is-revealed.q-B,
+.box-cell.is-revealed.q-A,
+.box-cell.is-revealed.q-S,
+.box-cell.is-revealed.q-Z,
+.ic-grid-chassis .box-cell.box-cell-span.q-C,
+.ic-grid-chassis .box-cell.box-cell-span.q-B,
+.ic-grid-chassis .box-cell.box-cell-span.q-A,
+.ic-grid-chassis .box-cell.box-cell-span.q-S,
 .ic-grid-chassis .box-cell.box-cell-span.q-Z {
-  --fq: #ff7a5c;
-  border-color: #f05a47;
-  background: linear-gradient(155deg, rgba(164, 52, 40, 0.9), rgba(62, 18, 18, 0.96));
-  box-shadow: inset 0 0 14px rgba(240, 90, 71, 0.28);
+  --fq: var(--qcolor);
+  border-color: var(--qcolor);
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--qcolor) 30%, #17120d),
+    rgba(18, 14, 11, 0.96)
+  );
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--qcolor) 22%, transparent);
 }
 
-.attr-chip.q-C { color: #d2dce8; border-color: rgba(154, 167, 184, 0.55); background: rgba(154, 167, 184, 0.12); }
-.attr-chip.q-B { color: #b5dcff; border-color: rgba(74, 155, 232, 0.6); background: rgba(74, 155, 232, 0.13); }
-.attr-chip.q-A { color: #e5c6ff; border-color: rgba(168, 100, 232, 0.6); background: rgba(168, 100, 232, 0.14); }
-.attr-chip.q-S { color: #ffe59e; border-color: rgba(240, 195, 78, 0.65); background: rgba(240, 195, 78, 0.14); }
-.attr-chip.q-Z { color: #ffc0b2; border-color: rgba(240, 90, 71, 0.7); background: rgba(240, 90, 71, 0.16); }
+.attr-chip.q-C,
+.attr-chip.q-B,
+.attr-chip.q-A,
+.attr-chip.q-S,
+.attr-chip.q-Z {
+  color: var(--qcolor);
+  border-color: color-mix(in srgb, var(--qcolor) 66%, transparent);
+  background: color-mix(in srgb, var(--qcolor) 14%, transparent);
+}
+
+/* 揭晓榜单和待定位编号牌也复用同一品质色，不再单独定义色值 */
+.bw-top-row.q-C,
+.bw-top-row.q-B,
+.bw-top-row.q-A,
+.bw-top-row.q-S,
+.bw-top-row.q-Z {
+  border-left: 3px solid var(--qcolor);
+}
+.bw-top-row.q-Z {
+  background: color-mix(in srgb, var(--qcolor) 9%, transparent);
+}
+
+.anchor-chip.q-C,
+.anchor-chip.q-B,
+.anchor-chip.q-A,
+.anchor-chip.q-S,
+.anchor-chip.q-Z {
+  border-color: color-mix(in srgb, var(--qcolor) 78%, transparent);
+  background: color-mix(in srgb, var(--qcolor) 26%, #17130f);
+}
 
 /* ---------- 7×6 图鉴格子箱 ---------- */
 .ic-grid-chassis .box-grid {
@@ -285,11 +305,7 @@
   border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.03);
 }
-.bw-top-row.q-C { border-left: 3px solid #9aa7b8; }
-.bw-top-row.q-B { border-left: 3px solid #4a9be8; }
-.bw-top-row.q-A { border-left: 3px solid #a864e8; }
-.bw-top-row.q-S { border-left: 3px solid #f0c34e; }
-.bw-top-row.q-Z { border-left: 3px solid #f05a47; background: rgba(240, 90, 71, 0.08); }
+
 .bw-top-row img { width: 30px; height: 30px; object-fit: contain; flex: none; }
 .bw-top-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .bw-top-meta b { font-size: 11.5px; color: #f5f0e2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -465,11 +481,7 @@
   font-weight: 800;
   color: rgba(232, 222, 198, 0.85);
 }
-.anchor-chip.q-C { border-color: #8f9cae; background: rgba(48, 58, 72, 0.95); }
-.anchor-chip.q-B { border-color: #4a9be8; background: rgba(26, 64, 112, 0.95); }
-.anchor-chip.q-A { border-color: #a864e8; background: rgba(74, 34, 114, 0.95); }
-.anchor-chip.q-S { border-color: #f0c34e; background: rgba(106, 74, 18, 0.95); }
-.anchor-chip.q-Z { border-color: #f05a47; background: rgba(118, 38, 30, 0.95); }
+
 
 .cell-exact-price {
   font-size: 9px;

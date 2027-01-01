@@ -271,25 +271,6 @@
   background: linear-gradient(180deg, rgba(48, 38, 24, 0.9), rgba(22, 17, 12, 0.94));
   box-shadow: inset 0 0 18px rgba(224, 180, 94, 0.12);
 }
-.box-cell.is-revealed.q-S {
-  border-color: #f3cf7d;
-  background: linear-gradient(180deg, rgba(120, 88, 34, 0.85), rgba(40, 30, 16, 0.94));
-  box-shadow:
-    inset 0 0 22px rgba(243, 207, 125, 0.3),
-    0 0 18px rgba(243, 207, 125, 0.25);
-}
-.box-cell.is-revealed.q-Z {
-  border-color: #b58be0;
-  background: linear-gradient(180deg, rgba(74, 52, 104, 0.82), rgba(28, 20, 38, 0.94));
-}
-.box-cell.is-revealed.q-A {
-  border-color: #7fa8d4;
-  background: linear-gradient(180deg, rgba(44, 66, 92, 0.82), rgba(18, 24, 32, 0.94));
-}
-.box-cell.is-revealed.q-B {
-  border-color: rgba(160, 172, 186, 0.5);
-  background: linear-gradient(180deg, rgba(42, 46, 52, 0.82), rgba(18, 19, 22, 0.94));
-}
 .box-cell.is-revealed .cell-glyph {
   font-size: clamp(19px, 2.2vw, 24px);
 }
@@ -421,26 +402,6 @@
   color: var(--text-2);
   white-space: nowrap;
   line-height: 1.6;
-}
-.attr-chip.q-S {
-  color: #ffe2a0;
-  border-color: rgba(243, 207, 125, 0.65);
-  background: rgba(243, 207, 125, 0.12);
-}
-.attr-chip.q-Z {
-  color: #d9bdf5;
-  border-color: rgba(181, 139, 224, 0.6);
-  background: rgba(181, 139, 224, 0.12);
-}
-.attr-chip.q-A {
-  color: #b5d2f0;
-  border-color: rgba(127, 168, 212, 0.6);
-  background: rgba(127, 168, 212, 0.12);
-}
-.attr-chip.q-B {
-  color: #c6ced8;
-  border-color: rgba(160, 172, 186, 0.5);
-  background: rgba(160, 172, 186, 0.1);
 }
 .attr-chip.is-weak {
   color: var(--dim);

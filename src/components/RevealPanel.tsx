@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { catalogById, catalogIconUrl } from '../data/catalogItems';
 import { HUMAN_ID, QUALITY_NAME } from '../engine/constants';
 import { computeSettlement } from '../engine/settlement';
@@ -12,6 +12,8 @@ export function RevealPanel() {
   const game = useGameStore((s) => s.game);
   const goSettlement = useGameStore((s) => s.goSettlement);
   const reduceMotion = useGameStore((s) => s.settings.reduceMotion);
+  const prefersReducedMotion = useReducedMotion();
+  const motionOff = reduceMotion || prefersReducedMotion;
   const compact = useCompactLandscape();
   const myId = game?.selfId ?? HUMAN_ID;
   if (!game) return null;
@@ -86,9 +88,14 @@ export function RevealPanel() {
               <motion.div
                 key={it.id}
                 className={`bw-top-row q-${it.quality}`}
-                initial={reduceMotion ? false : { opacity: 0, x: 8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.08 }}
+                layout="position"
+                initial={motionOff ? false : { opacity: 0, x: 12, y: 4 }}
+                animate={{ opacity: 1, x: 0, y: 0 }}
+                transition={
+                  motionOff
+                    ? { duration: 0 }
+                    : { type: 'spring', stiffness: 320, damping: 28, mass: 0.75, delay: i * 0.055 }
+                }
               >
                 {cat ? <img src={catalogIconUrl(cat.icon)} alt={it.name} loading="lazy" decoding="async" /> : null}
                 <div className="bw-top-meta">

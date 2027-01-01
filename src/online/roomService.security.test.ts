@@ -22,7 +22,7 @@ describe('多人模式安全随机数', () => {
     expect(created.ok).toBe(true);
     expect(created.code).toHaveLength(6);
     const room = await repo.get(created.roomId!);
-    expect(room?.seed).toBe(0x02020202);
+    expect(room?.gameSeed).toBe(0x02020202);
     expect(room?.publicSeed).toBe(0x03030303);
 
     const challenge = await service.createChallenge('owner', 'mass');

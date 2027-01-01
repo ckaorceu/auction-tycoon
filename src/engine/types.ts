@@ -325,7 +325,7 @@ export interface SharedClueState {
 }
 
 /** 线索来源（用于「线索原文档案」标注） */
-export type OwnedClueSource = 'personal' | 'shared' | 'precious' | 'early';
+export type OwnedClueSource = 'personal' | 'shared' | 'precious' | 'early' | 'agent' | 'steal';
 
 /** 玩家已获得的一条线索原文记录（按玩家严格隔离，联机只下发本人那份） */
 export interface OwnedClueEntry {

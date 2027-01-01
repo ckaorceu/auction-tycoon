@@ -311,9 +311,15 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
   };
 
   const personalRaw = raw.personal as Record<string, unknown>;
+  const rawBoughtIds = Array.isArray(personalRaw.boughtOfferIds)
+    ? (personalRaw.boughtOfferIds as unknown[]).filter((x): x is string => typeof x === 'string')
+    : [];
+  const legacyBoughtId = typeof personalRaw.boughtOfferId === 'string' ? personalRaw.boughtOfferId : null;
+  const boughtOfferIds = rawBoughtIds.length > 0 ? rawBoughtIds : legacyBoughtId ? [legacyBoughtId] : [];
   const personal = {
     offers: personalRaw.offers as PersistedGame['personal']['offers'],
-    boughtOfferId: typeof personalRaw.boughtOfferId === 'string' ? personalRaw.boughtOfferId : null,
+    boughtOfferId: legacyBoughtId ?? boughtOfferIds[boughtOfferIds.length - 1] ?? null,
+    ...(boughtOfferIds.length > 0 ? { boughtOfferIds } : {}),
   };
 
   const sharedRaw = raw.shared;
@@ -410,7 +416,7 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
 
   const clueJournalRaw: Record<string, OwnedClueEntry[]> = {};
   if (isObj(raw.clueJournal)) {
-    const validSources: OwnedClueSource[] = ['personal', 'shared', 'precious', 'early'];
+    const validSources: OwnedClueSource[] = ['personal', 'shared', 'precious', 'early', 'agent', 'steal'];
     for (const [pid, arr] of Object.entries(raw.clueJournal)) {
       if (!Array.isArray(arr)) continue;
       const list: OwnedClueEntry[] = [];

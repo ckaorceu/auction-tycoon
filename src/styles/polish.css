@@ -382,6 +382,8 @@
 .src-shared { color: #b8f2c4; border-color: rgba(123, 224, 140, 0.5); }
 .src-precious { color: #ffe59e; border-color: rgba(255, 212, 92, 0.5); }
 .src-early { color: #e4fb8c; border-color: rgba(215, 243, 79, 0.5); }
+.src-agent { color: #9fe4ff; border-color: rgba(120, 210, 255, 0.5); }
+.src-steal { color: #ffc2f0; border-color: rgba(255, 150, 225, 0.5); }
 .journal-round {
   font-size: 10px;
   color: var(--muted);

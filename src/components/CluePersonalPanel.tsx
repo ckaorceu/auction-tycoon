@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { personalClueLimit } from '../engine/agents';
 import { CLUE_GRADE_LABEL, CLUE_KIND_LABEL, MAX_ROUNDS, PERSONAL_CLUE_DURATION_MS } from '../engine/constants';
 import { clueTextForFact } from '../engine/clues';
 import { attrCount, boxKnowledgeGroupCount } from '../engine/valuation';
@@ -34,6 +35,13 @@ export function CluePersonalPanel() {
     }
   };
   const boughtId = game?.personal.boughtOfferId ?? null;
+  const boughtIds = game
+    ? game.personal.boughtOfferIds && game.personal.boughtOfferIds.length > 0
+      ? game.personal.boughtOfferIds
+      : boughtId
+        ? [boughtId]
+        : []
+    : [];
   const boughtRowRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (boughtId && !hintDismissed) dismissHint();
@@ -49,12 +57,12 @@ export function CluePersonalPanel() {
   const myId = game.selfId ?? 'you';
   const human = game.players.find((p) => p.id === myId)!;
   const offers = game.personal.offers;
-  const boughtOffer = offers.find((o) => o.id === boughtId) ?? null;
-  const boughtFact = boughtOffer ? game.box.facts.find((f) => f.id === boughtOffer.factId) : null;
-  const boughtText = game.mode === 'online' ? (game.onlineBoughtText ?? null) : boughtOffer && boughtFact ? clueTextForFact(game.box, boughtFact) : null;
+  const limit = personalClueLimit(game.agentSkill ?? 'none', game.round);
+  const boughtCount = boughtIds.length;
+  const full = boughtCount >= limit;
   const spent = human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid;
   const freeLeft = game.agentSkill === 'pelois' ? Math.max(0, human.freeClueCredits ?? 0) : 0;
-  const canFreeBuy = freeLeft > 0 && !boughtId;
+  const canFreeBuy = freeLeft > 0 && !full;
   const myK = game.knowledge[myId] ?? {};
   const itemKnown = Object.values(myK).filter((k) => attrCount(k) > 0 || k.exactPrice !== undefined).length;
   const bkGroups = boxKnowledgeGroupCount(game.boxKnowledge?.[myId]);
@@ -80,7 +88,7 @@ export function CluePersonalPanel() {
         </div>
       </div>
 
-      {!hintDismissed && game.round === 1 && !boughtId ? (
+      {!hintDismissed && game.round === 1 && boughtCount === 0 ? (
         <div className="ic-first-hint" role="note">
           <span><b className="hint-tag">TIP</b> 未定位编号在箱下停靠，买到轮廓线索后展开进网格</span>
           <button type="button" aria-label="关闭新手提示" title="不再显示" onClick={dismissHint}>×</button>
@@ -92,15 +100,22 @@ export function CluePersonalPanel() {
       ) : (
         <div className="ic-offer-list">
           {offers.map((offer) => {
-            const isBought = boughtId === offer.id;
-            const otherBought = boughtId !== null && !isBought;
-            const useFree = canFreeBuy && !otherBought;
+            const isBought = boughtIds.includes(offer.id);
+            const otherBought = !isBought && full;
+            const useFree = canFreeBuy && !isBought && !otherBought;
             const tooPoor = !useFree && human.coins < offer.price;
-            const disabled = boughtId !== null || tooPoor;
+            const disabled = full || tooPoor;
+            const offerFact = isBought ? game.box.facts.find((f) => f.id === offer.factId) : null;
+            const offerBoughtText =
+              game.mode === 'online'
+                ? (game.onlineBoughtText ?? null)
+                : offerFact
+                  ? clueTextForFact(game.box, offerFact)
+                  : null;
             return (
               <div
                 key={offer.id}
-                ref={isBought ? boughtRowRef : undefined}
+                ref={offer.id === boughtId ? boughtRowRef : undefined}
                 className={`ic-offer-row${isBought ? ' is-bought' : ''}${otherBought ? ' is-dim' : ''}`}
                 data-kind={offer.kind}
                 data-grade={offer.grade}
@@ -112,7 +127,7 @@ export function CluePersonalPanel() {
                       <em>{offer.title ?? CLUE_KIND_LABEL[offer.kind]}</em>
                       <span className="ic-bought-tag">已购入 · 仅你可见</span>
                     </div>
-                    <div className="clue-bought-text">{boughtText ?? '线索已写入知识库，可点下方「已有线索」查看完整详情。'}</div>
+                    <div className="clue-bought-text">{offerBoughtText ?? '线索已写入知识库，可点下方「已有线索」查看完整详情。'}</div>
                   </div>
                 ) : (
                   <div className="ic-offer-body">
@@ -151,7 +166,7 @@ export function CluePersonalPanel() {
                         }
                         onClick={() => buyPersonalClue(offer.id)}
                       >
-                        {otherBought ? '未选择' : tooPoor ? '余额不足' : useFree ? '免费购买' : '购买'}
+                        {otherBought ? (limit > 1 ? '已购满' : '未选择') : tooPoor ? '余额不足' : useFree ? '免费购买' : '购买'}
                       </button>
                     </div>
                   </div>
@@ -163,13 +178,17 @@ export function CluePersonalPanel() {
       )}
 
       <div className="ic-quota-line">
-        {boughtId
-          ? '已购线索已写入估值，点「继续 »」进入公共线索'
-          : onlineActive && onlineMeta
-            ? `本轮已购 ${boughtId ? 1 : 0} / 1 · 已继续 ${onlineMeta.readyCount}/${onlineMeta.humanCount}`
-            : freeLeft > 0
-              ? `本轮已购 ${boughtId ? 1 : 0} / 1 · 佩洛伊斯免费线索剩余 ${freeLeft} / 3 次`
-              : `本轮已购 ${boughtId ? 1 : 0} / 1 · 已购买或公示的线索不再出现`}
+        {full
+          ? limit > 1
+            ? `本轮已购 ${boughtCount} / ${limit} · 已购满，点「继续 »」进入公共线索`
+            : '已购线索已写入估值，点「继续 »」进入公共线索'
+          : limit > 1
+            ? `本轮已购 ${boughtCount} / ${limit} · 菲欧妮额外线索：第 1 回合可购 2 条`
+            : onlineActive && onlineMeta
+              ? `本轮已购 ${boughtCount} / 1 · 已继续 ${onlineMeta.readyCount}/${onlineMeta.humanCount}`
+              : freeLeft > 0
+                ? `本轮已购 ${boughtCount} / 1 · 佩洛伊斯免费线索剩余 ${freeLeft} / 3 次`
+                : `本轮已购 ${boughtCount} / 1 · 已购买或公示的线索不再出现`}
       </div>
       <div className="ic-bottom-actions">
         <button
@@ -184,13 +203,13 @@ export function CluePersonalPanel() {
           type="button"
           className="ic-pill-btn lime"
           disabled={Boolean(onlineActive && onlineMeta?.iAmReady)}
-          aria-label={boughtId ? '进入共享线索公示' : '跳过选购，进入共享线索公示'}
+          aria-label={boughtCount > 0 ? '进入共享线索公示' : '跳过选购，进入共享线索公示'}
           title={onlineActive && onlineMeta?.iAmReady ? '你已点击继续，等待其他玩家继续或倒计时结束' : undefined}
           onClick={() => skipPersonalClue()}
         >
           {onlineActive && onlineMeta?.iAmReady
             ? `已继续 (${onlineMeta.readyCount}/${onlineMeta.humanCount})`
-            : boughtId
+            : boughtCount > 0
               ? '继续 »'
               : onlineActive
                 ? '不购买，继续 »'

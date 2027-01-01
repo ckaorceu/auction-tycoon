@@ -52,7 +52,7 @@ export interface PersistedGame {
   /** 当前展示者的估值区间（带单调包络，只缩不扩；仅本人视图有效） */
   estRange?: MoneyRange;
   earlyBid: EarlyBidState;
-  personal: { offers: ClueOffer[]; boughtOfferId: string | null };
+  personal: { offers: ClueOffer[]; boughtOfferId: string | null; boughtOfferIds?: string[] };
   shared: SharedClueState | null;
   clueAuction: ClueAuctionState | null;
   finalAuction: FinalAuctionState | null;

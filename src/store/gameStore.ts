@@ -54,7 +54,8 @@ import {
   VENUES,
 } from '../engine/constants';
 import { performCheckin } from '../engine/checkin';
-import { AGENTS, normalizeAgentSkill, skillForMode, type AgentSkillId } from '../engine/agents';
+import { AGENTS, normalizeAgentSkill, personalClueLimit, skillForMode, type AgentSkillId } from '../engine/agents';
+import { applyAgentRoundStart, applySeverianReveal, type AgentNote } from '../engine/agentSkills';
 import { dexCount, normalizeDex, recordDex, type DexState } from '../engine/dex';
 import {
   applyGameToTasks,
@@ -103,7 +104,7 @@ import type {
   SeasonState,
   SettlementResult,
   StandingBid,
-  VenueId, OwnedClueSource } from '../engine/types';
+  VenueId, OwnedClueSource, OwnedClueEntry, ClueKind } from '../engine/types';
 import { playSound, setSoundMuted } from '../audio/sound';
 import { fmtMoney, fmtSeed } from '../utils/format';
 import { catalogById } from '../data/catalogItems';
@@ -302,6 +303,71 @@ function applyLearning(g: PersistedGame, playerId: PlayerId, factId: string, sou
     pool: removeFactsFromPool(g.pool, [factId]),
   };
   return next;
+}
+
+/** 追加一条代理人技能产生的原文记录（合成 factId，不写入线索池） */
+function appendAgentNote(g: PersistedGame, playerId: PlayerId, note: AgentNote): PersistedGame {
+  const prev = g.clueJournal ?? {};
+  const list = prev[playerId] ?? [];
+  if (list.some((e) => e.factId === note.id)) return g;
+  const entry: OwnedClueEntry = {
+    factId: note.id,
+    kind: note.kind,
+    title: note.title,
+    text: note.text,
+    source: 'agent',
+    round: note.round,
+  };
+  return { ...g, clueJournal: { ...prev, [playerId]: [...list, entry].slice(-80) } };
+}
+
+/** 当前回合玩家已购买的个人线索 ID 列表（兼容旧存档仅存 boughtOfferId） */
+function boughtOfferIdsOf(personal: PersistedGame['personal']): string[] {
+  if (personal.boughtOfferIds && personal.boughtOfferIds.length > 0) return personal.boughtOfferIds;
+  return personal.boughtOfferId ? [personal.boughtOfferId] : [];
+}
+
+/**
+ * 薇薇安 · 线索窃取：第 2、3 回合个人选购结束后，随机获得一位其他玩家的一条线索结果
+ * （排除公共线索；只从对手私人获得/竞得/抢拍附赠的线索中抽取，且不重复本人已完全掌握的信息）。
+ */
+function applyVivianSteal(input: PersistedGame): PersistedGame {
+  let g = input;
+  const human = g.players.find((p) => p.isHuman);
+  if (!human) return g;
+  const rng = deriveRng(g.seed, 'agent-vivian', g.round);
+  const humanK = g.knowledge[human.id] ?? {};
+  const humanBK = g.boxKnowledge?.[human.id];
+  const pools = g.players
+    .filter((p) => !p.isHuman)
+    .map((p) => {
+      const entries = g.clueJournal?.[p.id] ?? [];
+      const seen = new Set<string>();
+      const facts: ClueFact[] = [];
+      for (const e of entries) {
+        if (e.source === 'shared' || e.source === 'steal' || e.source === 'agent') continue;
+        if (seen.has(e.factId)) continue;
+        const f = findFact(g, e.factId);
+        if (!f) continue;
+        if (knowsFact(humanK, f, humanBK)) continue;
+        seen.add(e.factId);
+        facts.push(f);
+      }
+      return { player: p, facts };
+    })
+    .filter((x) => x.facts.length > 0);
+  if (pools.length === 0) {
+    return pushLog(g, 'system', '【薇薇安 · 线索窃取】其他玩家暂无可窃取的新线索，本次未获得线索');
+  }
+  const target = rng.pick(pools);
+  const fact = rng.pick(target.facts);
+  g = applyLearning(g, human.id, fact.id, 'steal');
+  g = pushLog(
+    g,
+    'clue',
+    `【薇薇安 · 线索窃取】从${personaLabel(target.player)}处随机取得 1 条线索：${clueTextForFact(g.box, fact)}`,
+  );
+  return g;
 }
 
 /** 对比前后两份私有知识，生成新增线索的简短可读摘要（联机竞得珍贵线索后立即告知玩家结果） */
@@ -516,6 +582,29 @@ function createGameState(params: {
 function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
   let g = input;
 
+  // 0) 代理人回合开始免费揭示（仅单机赛季；雅 / 叶瞬光 / 蕾米埃尔 / 妮可 / 南宫羽 / 艾莲）
+  if (g.agentSkill && g.agentSkill !== 'none') {
+    const reveal = applyAgentRoundStart(
+      g.agentSkill,
+      round,
+      g.box,
+      g.knowledge[HUMAN_ID] ?? {},
+      g.boxKnowledge?.[HUMAN_ID] ?? {},
+      g.seed,
+    );
+    if (reveal.notes.length > 0) {
+      g = {
+        ...g,
+        knowledge: { ...g.knowledge, [HUMAN_ID]: reveal.knowledge },
+        boxKnowledge: { ...(g.boxKnowledge ?? {}), [HUMAN_ID]: reveal.boxKnowledge },
+      };
+      for (const note of reveal.notes) {
+        g = appendAgentNote(g, HUMAN_ID, note);
+        g = pushLog(g, 'clue', `【${note.title}】${note.text}`, round);
+      }
+    }
+  }
+
   // 1) 三名 AI 依次决定是否购买个人线索
   for (const p of g.players) {
     if (p.isHuman) continue;
@@ -576,7 +665,7 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
         minStars: g.agentSkill === 'wanzhou' ? 4 : 0,
       })
     : [];
-  g = { ...g, round, personal: { offers, boughtOfferId: null }, shared: null, clueAuction: null };
+  g = { ...g, round, personal: { offers, boughtOfferId: null, boughtOfferIds: [] }, shared: null, clueAuction: null };
   g = pushLog(g, 'system', `—— 第 ${round} 回合 · 个人线索选购（每人限购 1 条，内容仅购买者可见）——`, round);
   return { game: refreshEstRange(g, HUMAN_ID), phase: 'CLUE_PERSONAL' };
 }
@@ -584,6 +673,10 @@ function enterPersonalPhase(input: PersistedGame, round: number): BuiltGame {
 /** 进入「共享线索公示」：抽 1 条线索免费公示给全场 */
 function enterSharedPhase(input: PersistedGame): BuiltGame {
   let g = input;
+  // 薇薇安 · 线索窃取：第 2、3 回合个人选购结束后、公共线索公示前触发
+  if (g.agentSkill === 'vivian' && (g.round === 2 || g.round === 3)) {
+    g = applyVivianSteal(g);
+  }
   const knowers = g.players.map((p) => g.knowledge[p.id] ?? {});
   const fact = drawSharedClue(g.pool, knowers, deriveRng(g.seed, 'shared', g.round), g.players.map((p) => g.boxKnowledge?.[p.id]));
   g = pushLog(g, 'system', `—— 第 ${g.round} 回合 · 共享线索公示（全场可见，免费）——`);
@@ -623,22 +716,38 @@ function executeEarlyBid(input: PersistedGame, playerId: PlayerId): BuiltGame {
     ),
   );
 
-  // 附赠 1 条私人线索：优先给发起者尚未掌握的事实
-  const known = g.knowledge[playerId] ?? {};
-  const unknown = g.pool.filter((f) => !knowsFact(known, f, g.boxKnowledge?.[playerId]));
-  const poolForPick = unknown.length > 0 ? unknown : g.pool;
-  let extraClue: EarlyBidState['extraClue'] = null;
-  if (poolForPick.length > 0) {
-    const fact = deriveRng(g.seed, 'early-extra', g.round, playerId).pick(poolForPick);
+  // 附赠 1 条私人线索：优先给发起者尚未掌握的事实；
+  // 菲欧妮 · 额外线索：成功发起提前竞拍时额外再获得 2 条随机线索（共 3 条）
+  const fioneBonus = actor.isHuman && g.agentSkill === 'fione' && g.round >= 2 ? 2 : 0;
+  const wantClues = 1 + fioneBonus;
+  const pickedClues: { factId: string; kind: ClueKind; text: string }[] = [];
+  for (let i = 0; i < wantClues; i++) {
+    const known = g.knowledge[playerId] ?? {};
+    const unknown = g.pool.filter((f) => !knowsFact(known, f, g.boxKnowledge?.[playerId]));
+    const poolForPick = unknown.length > 0 ? unknown : g.pool;
+    if (poolForPick.length === 0) break;
+    const rng = i === 0
+      ? deriveRng(g.seed, 'early-extra', g.round, playerId)
+      : deriveRng(g.seed, 'agent-fione-extra', g.round, playerId, i);
+    const fact = rng.pick(poolForPick);
     const text = clueTextForFact(g.box, fact);
-    extraClue = { factId: fact.id, kind: fact.kind, text };
+    pickedClues.push({ factId: fact.id, kind: fact.kind, text });
     g = applyLearning(g, playerId, fact.id, 'early');
   }
+  const extraClue: EarlyBidState['extraClue'] = pickedClues.length > 0
+    ? {
+        factId: pickedClues[0]!.factId,
+        kind: pickedClues[0]!.kind,
+        text: pickedClues.map((c) => c.text).join('；'),
+      }
+    : null;
 
   g = { ...g, earlyBid: { used: true, by: playerId, round: g.round, fee, extraClue } };
   const label = personaLabel(actor);
   const extraText = actor.isHuman
-    ? `获得私人线索：${extraClue ? extraClue.text : '（线索池已空）'}`
+    ? pickedClues.length > 0
+      ? `获得私人线索${fioneBonus > 0 ? ` ${pickedClues.length} 条（菲欧妮额外 +${fioneBonus}）` : ''}：${pickedClues.map((c) => c.text).join('；')}`
+      : '获得私人线索：（线索池已空）'
     : '获得 1 条私人线索（内容保密）';
   g = pushLog(
     g,
@@ -1109,12 +1218,17 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (s.onlineActive || s.challengeActive) { onlineBridge?.dispatch('buyPersonal', { offerId }); return; }
     if (s.phase !== 'CLUE_PERSONAL' || !s.game) return;
     let g = s.game;
-    if (g.personal.boughtOfferId) {
-      s.toast('本回合已购买过线索，每人每回合限购 1 条', 'info');
+    const boughtIdsBefore = boughtOfferIdsOf(g.personal);
+    const limit = personalClueLimit(g.agentSkill ?? 'none', g.round);
+    if (boughtIdsBefore.length >= limit) {
+      s.toast(
+        limit > 1 ? `本回合可购买 ${limit} 条线索，已购满` : '本回合已购买过线索，每人每回合限购 1 条',
+        'info',
+      );
       return;
     }
     const offer = g.personal.offers.find((o) => o.id === offerId);
-    if (!offer) return;
+    if (!offer || boughtIdsBefore.includes(offer.id)) return;
     const human = g.players.find((p) => p.isHuman);
     if (!human) return;
     const freeLeftBefore = g.agentSkill === 'pelois' ? Math.max(0, human.freeClueCredits ?? 0) : 0;
@@ -1142,7 +1256,11 @@ export const useGameStore = create<GameStore>()((set, get) => ({
           : x,
       ),
     );
-    g = { ...applyLearning(g, human.id, fact.id), personal: { ...g.personal, boughtOfferId: offer.id } };
+    const boughtIdsAfter = [...boughtIdsBefore, offer.id];
+    g = {
+      ...applyLearning(g, human.id, fact.id),
+      personal: { ...g.personal, boughtOfferId: offer.id, boughtOfferIds: boughtIdsAfter },
+    };
     const buyNote = isFree
       ? `佩洛伊斯 · 免费线索，剩余 ${freeLeftBefore - 1} 次`
       : `花费 ${fmtMoney(offer.price)}`;
@@ -1152,6 +1270,9 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       `你 购入${logClueOfferLine(offer)}线索（${buyNote}）：${clueTextForFact(g.box, fact)}`,
     );
     set({ game: refreshEstRange(g, HUMAN_ID) });
+    if (limit > 1 && boughtIdsAfter.length === limit) {
+      s.toast(`菲欧妮 · 额外线索：本回合 2 条个人线索已购满，可继续进入公共线索`, 'gold');
+    }
     playSound('clueFlip');
   },
 
@@ -1397,6 +1518,14 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         ),
       );
       g = applyLearning(g, winner.id, fact.id, 'precious');
+      if (winner.isHuman && g.agentSkill === 'severian') {
+        const reveal = applySeverianReveal(g.box, g.knowledge[winner.id] ?? {}, g.seed, g.round, fact.id);
+        if (reveal.note) {
+          g = { ...g, knowledge: { ...g.knowledge, [winner.id]: reveal.knowledge } };
+          g = appendAgentNote(g, winner.id, reveal.note);
+          g = pushLog(g, 'clue', `【${reveal.note.title}】${reveal.note.text}`, g.round);
+        }
+      }
       sold.add(fact.id);
       const content = winner.isHuman ? `：${clueTextForFact(g.box, fact)}` : '（内容保密）';
       g = pushLog(

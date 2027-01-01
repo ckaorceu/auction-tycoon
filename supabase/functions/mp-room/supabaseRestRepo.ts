@@ -227,7 +227,7 @@ export class SupabaseRestRepo implements MpRepository {
 
   async challengeTopScores(challengeId: string, limit: number): Promise<MpScoreRow[]> {
     const rows = await this.rows(
-      `mp_challenge_scores?challenge_id=eq.${encodeURIComponent(challengeId)}&order=net.desc,updated_at.asc&limit=${Math.max(1, Math.min(500, limit))}`,
+      `mp_challenge_scores?challenge_id=eq.${encodeURIComponent(challengeId)}&order=net.desc,updated_at.asc,user_uid.asc&limit=${Math.max(1, Math.min(500, limit))}`,
     );
     return (rows ?? []).map((r) => ({
       challengeId: String(r.challenge_id),
@@ -240,5 +240,12 @@ export class SupabaseRestRepo implements MpRepository {
       decisionCount: Number(r.decision_count),
       updatedAt: Number(r.updated_at),
     }));
+  }
+
+  async challengeLeaderboard(challengeId: string, uid: string) {
+    return await this.rpc<import('../../../src/online/mpTypes').MpLeaderboardSnapshot>('mp_challenge_leaderboard', {
+      p_challenge_id: challengeId,
+      p_uid: uid,
+    });
   }
 }

@@ -158,6 +158,22 @@ describe('轻联机确定性挑战核与重放防作弊计分', () => {
     expect(canPlayerAct(result.sim.game.finalAuction!, HUMAN_ID, coins[HUMAN_ID]!).can).toBe(true);
   });
 
+  it('挑战重放拒绝四舍五入后才达到最低价的小数出价', () => {
+    const base = createChallengeSim('mass', 20270102);
+    const order = base.game.players.map((player) => player.id);
+    const auction = createFinalAuction(order, 1_000_000, 5);
+    const sim: ChallengeSim = {
+      ...base,
+      phase: 'FINAL_AUCTION',
+      game: { ...base.game, finalAuction: auction, turnDeadline: 31_000 },
+    };
+
+    const result = applyChallengeDecision(sim, { type: 'finalBid', amount: 999_999.6 }, 1_000);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('整数金额');
+    expect(result.sim.game.finalAuction?.totalBids).toBe(0);
+  });
+
   it('不同策略在同一挑战种子下成绩可区分，分数由服务端重算', () => {
     const seed = 5551234;
     const good = replayChallenge('mass', seed, playWithStrategy('mass', seed, true).decisions);

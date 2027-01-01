@@ -1,12 +1,12 @@
 {
-  "versionName": "2.1.5",
-  "versionCode": 20,
+  "versionName": "2.1.6",
+  "versionCode": 21,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "8b485380f4b8180eb9b3c5435ff1f6a7ae03fc43a8b62f037e45d78c992e01e6",
-  "size": 7087543,
-  "notes": "v2.1.5 线索价格再降 30%：\n- 在上版半价基础上继续下调 30%：大众场 1.05/2.1/3.15 万，新贵场 1.75/3.5/5.25 万，富豪场 3.5/7/12.25 万\n- 个人线索购买与珍贵线索起拍价同步，加价步长不变\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "8d44ad7b53dedf316e8f2fcd90b84ff24e3628a0aa7a7d72a28b0055affa94e7",
+  "size": 7087455,
+  "notes": "v2.1.6 线索价格取整为整万：\n- 大众场 1 / 2 / 3 万，新贵场 2 / 4 / 5 万，富豪场 4 / 7 / 12 万（寻常 / 稀有 / 珍稀）\n- 个人线索购买与珍贵线索起拍价同步，界面统一显示为 ¥N 万\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-01"
 }

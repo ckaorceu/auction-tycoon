@@ -92,7 +92,7 @@ export class RoomService {
   private seed(): number {
     const bytes = this.secureRandomBytes(4);
     const value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
-    return (value % 1_000_000_000) + 1;
+    return value === 0 ? 1 : value;
   }
 
   private snapshotFor(doc: MpDoc, uid: string): MpSnapshot {

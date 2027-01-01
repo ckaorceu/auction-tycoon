@@ -246,6 +246,7 @@ class MpController {
         this.adoptSupabaseUser(data.session.user, false);
         await client.realtime.setAuth(data.session.access_token);
         this.setUi({ authEmail: data.session.user.email ?? email, notice: "登录成功" });
+        this.afterLoginAutoAction();
       } else {
         this.localDemoLogin(email, password);
         this.afterLoginAutoAction();

@@ -317,8 +317,37 @@ export class RoomService {
         await this.repo.queueBindRoom(claimed.map((c) => c.uid), claimToken, finalDoc.roomId);
         const saved = await this.repo.get(finalDoc.roomId);
         if (saved) {
-          const mySnap = this.snapshotFor(saved, uid);
-          return { ok: true, matched: true, roomId: saved.roomId, code: saved.code, snapshot: mySnap, queueSize: 0, waitedMs: 0 };
+          // 本次轮询可能只是触发了更早一批玩家成团；不要把别人的房间返回给触发者。
+          if (saved.seats.some((seat) => seat.uid === uid)) {
+            const mySnap = this.snapshotFor(saved, uid);
+            return { ok: true, matched: true, roomId: saved.roomId, code: saved.code, snapshot: mySnap, queueSize: 0, waitedMs: 0 };
+          }
+
+          // 另一名并发轮询者也可能已将当前玩家分配到另一间房，优先确认其真实归属。
+          const ownEntry = await this.repo.queueGet(uid);
+          if (ownEntry?.status === 'matched' && ownEntry.roomId) {
+            const ownRoom = await this.repo.get(ownEntry.roomId);
+            if (ownRoom?.seats.some((seat) => seat.uid === uid)) {
+              return {
+                ok: true,
+                matched: true,
+                roomId: ownRoom.roomId,
+                code: ownRoom.code,
+                snapshot: this.snapshotFor(ownRoom, uid),
+                queueSize: 0,
+                waitedMs: 0,
+              };
+            }
+          }
+
+          const queueSize = await this.repo.queueCount(venue);
+          return {
+            ok: true,
+            matched: false,
+            inQueue: ownEntry?.status === 'queued' || ownEntry?.status === 'matching',
+            queueSize,
+            waitedMs: Math.max(0, now - (ownEntry?.queuedAt ?? entry.queuedAt)),
+          };
         }
       }
     }

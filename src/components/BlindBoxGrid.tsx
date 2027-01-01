@@ -107,12 +107,27 @@ export function BlindBoxGrid() {
               const cat = catalogById(item.catalogId);
               return (
                 <motion.div
-                  key={`rev-${item.id}`}
+                  key={`item-${item.id}`}
                   className={`box-cell box-cell-span is-revealed q-${item.quality}${area <= 2 ? ' is-tiny' : ''}`}
                   style={style}
-                  initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: reduceMotion ? 0 : Math.min(0.4, (item.cells[0] ?? 0) * 0.012), duration: 0.25, ease: 'easeOut' }}
+                  layout
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.88, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : {
+                          type: 'spring',
+                          stiffness: 360,
+                          damping: 28,
+                          mass: 0.72,
+                          delay: Math.min(
+                            0.24,
+                            Math.floor((item.cells[0] ?? 0) / GRID_COLS) * 0.026 +
+                              ((item.cells[0] ?? 0) % GRID_COLS) * 0.008,
+                          ),
+                        }
+                  }
                   title={`${item.id} 号 · ${item.name} · ${QUALITY_NAME[item.quality]} · ${item.w}×${item.h} · ${fmtMoney(item.value)}`}
                 >
                   <span className="cell-id-badge">{item.id}号</span>
@@ -132,12 +147,17 @@ export function BlindBoxGrid() {
             const iconCat = k.catalogId ? catalogById(k.catalogId) : undefined;
             return (
               <motion.div
-                key={`loc-${item.id}`}
+                key={`item-${item.id}`}
                 className={`box-cell box-cell-span is-known is-located-card${k.quality ? ` q-${k.quality}` : ' q-unknown'}${area <= 2 ? ' is-tiny' : ''}`}
                 style={style}
-                initial={reduceMotion ? false : { opacity: 0.4, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.24, ease: 'easeOut' }}
+                layout
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 5 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={
+                  reduceMotion
+                    ? { duration: 0 }
+                    : { type: 'spring', stiffness: 380, damping: 30, mass: 0.7 }
+                }
                 title={`${item.id} 号藏品（已定位：${span.w}×${span.h}，第${span.row}~${span.row + span.h - 1}行第${span.col}~${span.col + span.w - 1}列）${iconCat ? ` · ${iconCat.name}` : ''}`}
               >
                 <span className="cell-id-badge">{item.id}号</span>

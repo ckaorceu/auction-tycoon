@@ -98,17 +98,15 @@ describe('公共快速匹配队列', () => {
   it('后来加入的玩家触发旧队列成团时，仍留在队列且不会收到别人的房间', async () => {
     const env = envSetup();
     const queuedAt = env.now() - MATCH_GROUP_MS - 100;
-    await env.repo.queueUpsert({
-      uid: 'u1', venue: 'mass', nickname: '先到甲', status: 'queued',
-      roomId: null, claimToken: null, queuedAt,
-    });
-    await env.repo.queueUpsert({
-      uid: 'u2', venue: 'mass', nickname: '先到乙', status: 'queued',
-      roomId: null, claimToken: null, queuedAt: queuedAt + 1,
-    });
+    for (let i = 1; i <= 4; i++) {
+      await env.repo.queueUpsert({
+        uid: `u${i}`, venue: 'mass', nickname: `先到玩家${i}`, status: 'queued',
+        roomId: null, claimToken: null, queuedAt: queuedAt + i,
+      });
+    }
 
-    // u3 是新加入者；本次轮询触发 u1/u2 这批已超时玩家成团。
-    const result = await env.svc.matchPoll('u3', 'mass', '后来者');
+    // u5 是新加入者；本次轮询触发前面 4 名已超时玩家成团。
+    const result = await env.svc.matchPoll('u5', 'mass', '后来者');
     expect(result.ok).toBe(true);
     expect(result.matched).toBe(false);
     expect(result.inQueue).toBe(true);
@@ -118,10 +116,11 @@ describe('公共快速匹配队列', () => {
     expect(entry1?.status).toBe('matched');
     const room = await env.repo.get(entry1!.roomId!);
     expect(room).not.toBeNull();
-    expect(room!.seats.some((seat) => seat.uid === 'u1')).toBe(true);
-    expect(room!.seats.some((seat) => seat.uid === 'u2')).toBe(true);
-    expect(room!.seats.some((seat) => seat.uid === 'u3')).toBe(false);
-    expect((await env.repo.queueGet('u3'))?.status).toBe('queued');
+    for (let i = 1; i <= 4; i++) {
+      expect(room!.seats.some((seat) => seat.uid === `u${i}`)).toBe(true);
+    }
+    expect(room!.seats.some((seat) => seat.uid === 'u5')).toBe(false);
+    expect((await env.repo.queueGet('u5'))?.status).toBe('queued');
   });
 
   it('5 人并发同时点击匹配：原子认领不重复分配，每个成团房间最多 4 人且成员唯一', async () => {

@@ -63,7 +63,7 @@ export interface UnlockStatus {
   reason: string;
 }
 
-/** 场次解锁：大众场默认；新贵场需累计硬币 ≥ 100 万；富豪场需累计硬币 ≥ 300 万且完成 3 局新贵场 */
+/** 场次解锁：大众场默认；新贵场需累计硬币 ≥ 50 万；富豪场需累计硬币 ≥ 150 万且完成 2 局新贵场 */
 export function venueUnlockStatus(
   venueId: VenueId,
   cumulative: Money,

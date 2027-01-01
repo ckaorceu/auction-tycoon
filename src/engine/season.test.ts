@@ -141,19 +141,19 @@ describe('achievements 成就判定', () => {
 });
 
 describe('season 赛季、解锁与场次', () => {
-  it('场次解锁：新贵场需累计硬币 ≥ 100 万；富豪场需累计 ≥ 300 万且完成 3 局新贵场', () => {
+  it('场次解锁：新贵场需累计硬币 ≥ 50 万；富豪场需累计 ≥ 150 万且完成 2 局新贵场', () => {
     const vg = { mass: 0, nouveau: 0, tycoon: 0 };
     expect(venueUnlockStatus('mass', 0, vg).unlocked).toBe(true);
     // 大众场没有累计门槛：即使累计为负（亏损）也必须保持开放
     expect(venueUnlockStatus('mass', -5_000_000, vg).unlocked).toBe(true);
     expect(venueUnlockStatus('nouveau', 0, vg).unlocked).toBe(false);
-    expect(venueUnlockStatus('nouveau', 999_999, vg).unlocked).toBe(false);
-    expect(venueUnlockStatus('nouveau', 1_000_000, vg).unlocked).toBe(true);
+    expect(venueUnlockStatus('nouveau', 499_999, vg).unlocked).toBe(false);
+    expect(venueUnlockStatus('nouveau', 500_000, vg).unlocked).toBe(true);
 
-    expect(venueUnlockStatus('tycoon', 3_000_000, { mass: 5, nouveau: 2, tycoon: 0 }).unlocked).toBe(false);
-    expect(venueUnlockStatus('tycoon', 2_999_999, { mass: 5, nouveau: 3, tycoon: 0 }).unlocked).toBe(false);
-    expect(venueUnlockStatus('tycoon', 3_000_000, { mass: 5, nouveau: 3, tycoon: 0 }).unlocked).toBe(true);
-    expect(venueUnlockStatus('tycoon', 100, { mass: 0, nouveau: 3, tycoon: 0 }).reason).toContain('累计硬币');
+    expect(venueUnlockStatus('tycoon', 1_500_000, { mass: 5, nouveau: 1, tycoon: 0 }).unlocked).toBe(false);
+    expect(venueUnlockStatus('tycoon', 1_499_999, { mass: 5, nouveau: 2, tycoon: 0 }).unlocked).toBe(false);
+    expect(venueUnlockStatus('tycoon', 1_500_000, { mass: 5, nouveau: 2, tycoon: 0 }).unlocked).toBe(true);
+    expect(venueUnlockStatus('tycoon', 100, { mass: 0, nouveau: 2, tycoon: 0 }).reason).toContain('累计硬币');
 
     // 三档场次的经济参数符合设定
     expect(VENUES.mass.entryFee).toBe(0);
@@ -189,11 +189,11 @@ describe('season 赛季、解锁与场次', () => {
     expect(coinsForPlayer({ isHuman: true }, -2_500_000, 'mass')).toBe(MIN_COINS_FLOOR);
     // AI 场次保底 = 300 万 + 该场次解锁所需累计（与刚解锁该场次的玩家完全持平）
     expect(aiFloorCoins('mass')).toBe(3_000_000);
-    expect(aiFloorCoins('nouveau')).toBe(4_000_000);
-    expect(aiFloorCoins('tycoon')).toBe(6_000_000);
-    expect(coinsForPlayer({ isHuman: false }, 0, 'nouveau')).toBe(4_000_000);
+    expect(aiFloorCoins('nouveau')).toBe(3_500_000);
+    expect(aiFloorCoins('tycoon')).toBe(4_500_000);
+    expect(coinsForPlayer({ isHuman: false }, 0, 'nouveau')).toBe(3_500_000);
     expect(coinsForPlayer({ isHuman: false }, 2_000_000, 'nouveau')).toBe(START_COINS + 2_000_000);
-    expect(coinsForPlayer({ isHuman: false }, 0, 'tycoon')).toBe(6_000_000);
+    expect(coinsForPlayer({ isHuman: false }, 0, 'tycoon')).toBe(4_500_000);
     // 玩家刚解锁新贵场 / 富豪场时，与 AI 保底处在同一起跑线
     expect(coinsForPlayer({ isHuman: true }, VENUES.nouveau.unlockCumulative, 'nouveau')).toBe(aiFloorCoins('nouveau'));
     expect(coinsForPlayer({ isHuman: true }, VENUES.tycoon.unlockCumulative, 'tycoon')).toBe(aiFloorCoins('tycoon'));

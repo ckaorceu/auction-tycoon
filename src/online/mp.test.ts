@@ -279,8 +279,8 @@ describe('联机服务端：CAS 并发原子性与房间规则', () => {
     const stMatch = await env.svc.fetchState(env.users[0]!, env.roomId);
     const g0 = stMatch.snapshot!.game!;
     expect(g0.mode).toBe('online');
-    // 独立起始本金 300 万，扣除 5 万入场费 = 295 万
-    expect(g0.players.find((p) => p.id === 'p1')!.coins).toBe(ONLINE_BANKROLL.mass - 50_000);
+    // 大众场免费入场，独立起始本金 300 万保持不变
+    expect(g0.players.find((p) => p.id === 'p1')!.coins).toBe(ONLINE_BANKROLL.mass);
     expect(g0.players.filter((p) => p.isHuman).length).toBe(2);
     expect(g0.players.filter((p) => !p.isHuman).length).toBe(2); // 2 个 AI 补位
 

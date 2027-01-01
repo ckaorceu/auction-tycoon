@@ -178,4 +178,19 @@ export class LocalStorageDemoRepo implements MpRepository {
       return clone(sortScoresDesc(Object.values(all).filter((r) => r.challengeId === challengeId)).slice(0, limit));
     });
   }
+
+  async challengeLeaderboard(challengeId: string, uid: string) {
+    return this.locked(() => {
+      const all = readJson<Record<string, MpScoreRow>>(LS_SCORES_KEY, {});
+      const sorted = sortScoresDesc(Object.values(all).filter((r) => r.challengeId === challengeId));
+      const mineIndex = sorted.findIndex((row) => row.uid === uid);
+      const mine = mineIndex >= 0 ? sorted[mineIndex]! : null;
+      return {
+        rows: clone(sorted.slice(0, 50)),
+        totalCount: sorted.length,
+        myBestNet: mine?.net ?? null,
+        myRank: mine ? mineIndex + 1 : null,
+      };
+    });
+  }
 }

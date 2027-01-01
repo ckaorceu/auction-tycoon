@@ -403,26 +403,6 @@
   white-space: nowrap;
   line-height: 1.6;
 }
-.attr-chip.q-S {
-  color: #ffe2a0;
-  border-color: rgba(243, 207, 125, 0.65);
-  background: rgba(243, 207, 125, 0.12);
-}
-.attr-chip.q-Z {
-  color: #d9bdf5;
-  border-color: rgba(181, 139, 224, 0.6);
-  background: rgba(181, 139, 224, 0.12);
-}
-.attr-chip.q-A {
-  color: #b5d2f0;
-  border-color: rgba(127, 168, 212, 0.6);
-  background: rgba(127, 168, 212, 0.12);
-}
-.attr-chip.q-B {
-  color: #c6ced8;
-  border-color: rgba(160, 172, 186, 0.5);
-  background: rgba(160, 172, 186, 0.1);
-}
 .attr-chip.is-weak {
   color: var(--dim);
   border-style: dashed;

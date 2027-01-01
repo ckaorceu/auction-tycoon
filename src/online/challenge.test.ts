@@ -14,8 +14,10 @@ import {
 function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { decisions: ChallengeDecision[]; localSim: ChallengeSim } {
   let sim = createChallengeSim(venue, seed);
   const decisions: ChallengeDecision[] = [];
+  let logicalNow = 1_000_000;
   const push = (d: ChallengeDecision): void => {
-    const r = applyChallengeDecision(sim, d, 1_000_000);
+    if (d.type === 'aiFinalStep') logicalNow += 900;
+    const r = applyChallengeDecision(sim, d, logicalNow);
     expect(r.ok, `step ${d.type} should succeed: ${r.error}`).toBe(true);
     sim = r.sim;
     decisions.push(d);
@@ -23,7 +25,6 @@ function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { 
 
   push({ type: 'startClues' });
   let guard = 0;
-  let finalActions = 0;
   while (sim.phase !== 'SETTLEMENT' && guard++ < 300) {
     const g = sim.game;
     switch (sim.phase) {
@@ -64,15 +65,12 @@ function playWithStrategy(venue: VenueId, seed: number, aggressive: boolean): { 
       case 'FINAL_AUCTION': {
         const fa = g.finalAuction!;
         const me = g.players.find((p) => p.isHuman)!;
-        if (finalActions < 4) {
-          finalActions += 1;
-          if (aggressive && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
-            push({ type: 'finalBid', amount: nextMinBid(fa) });
-          } else {
-            push({ type: 'aiFinalStep' });
-          }
-        } else {
+        if (g.turnDeadline !== null && logicalNow + 300 >= g.turnDeadline) {
           push({ type: 'finalTimeout' });
+        } else if (aggressive && canPlayerAct(fa, HUMAN_ID, me.coins).can && (fa.bidsUsed[HUMAN_ID] ?? 0) < 2) {
+          push({ type: 'finalBid', amount: nextMinBid(fa) });
+        } else {
+          push({ type: 'aiFinalStep' });
         }
         break;
       }
@@ -130,6 +128,24 @@ describe('轻联机确定性挑战核与重放防作弊计分', () => {
     const pr = replayChallenge('mass', 998877, partial);
     expect(pr.ok).toBe(false);
     expect(pr.error).toContain('未打完整局');
+  });
+
+  it('没有足够 AI 节拍时，最终拍卖倒计时不能被提前伪造结束', () => {
+    const base = createChallengeSim('mass', 20270103);
+    const auction = createFinalAuction(base.game.players.map((player) => player.id), 1_000_000, 5);
+    const sim: ChallengeSim = {
+      ...base,
+      phase: 'FINAL_AUCTION',
+      game: { ...base.game, finalAuction: auction, turnDeadline: 30_000 },
+    };
+
+    const early = applyChallengeDecision(sim, { type: 'finalTimeout' }, 28_800);
+    expect(early.ok).toBe(false);
+    expect(early.error).toContain('倒计时尚未结束');
+
+    const elapsed = applyChallengeDecision(sim, { type: 'finalTimeout' }, 29_700);
+    expect(elapsed.ok).toBe(true);
+    expect(elapsed.sim.phase).toBe('REVEAL');
   });
 
   it('所有 AI 都退出后，真人仍有出价机会时拍卖不会提前落槌', () => {

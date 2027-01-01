@@ -649,7 +649,7 @@ function applyChallengeDecisionInner(prev: ChallengeSim, d: ChallengeDecision, n
     }
     case 'finalBid': {
       if (sim.phase !== 'FINAL_AUCTION' || !g.finalAuction) return fail('当前不在最终拍卖');
-      const amount = Math.round(Number(d.amount));
+      const amount = Number(d.amount);
       if (!Number.isFinite(amount)) return fail('金额非法');
       const chk = validateFinalBid(g.finalAuction, HUMAN_ID, amount, human.coins);
       if (!chk.ok) return fail(chk.reason);

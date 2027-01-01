@@ -84,7 +84,7 @@ describe('gameStore 状态机：入场与线索回合', () => {
     use.getState().bootstrapFromSave(null);
   });
 
-  it('未解锁的新贵场 / 富豪场不能进入；大众场可进入并实时扣除四人入场费', () => {
+  it('未解锁的新贵场 / 富豪场不能进入；大众场免费入场且不扣除四人硬币', () => {
     use.getState().selectVenue('nouveau');
     expect(use.getState().phase).toBe('MENU');
     expect(use.getState().game).toBeNull();
@@ -95,14 +95,15 @@ describe('gameStore 状态机：入场与线索回合', () => {
     const s = use.getState();
     expect(s.phase).toBe('MATCH');
     const g = s.game!;
+    expect(VENUES.mass.entryFee).toBe(0);
     expect(g.players.length).toBe(4);
     expect(g.players[0]!.isHuman).toBe(true);
     expect(new Set(g.players.map((p) => p.id)).size).toBe(4);
     expect(g.lineup.length).toBe(3);
     for (const p of g.players) {
       expect(p.spend.entry).toBe(VENUES.mass.entryFee);
-      // 入场费实时从钱包扣除
-      expect(p.coins).toBe(3_000_000 - VENUES.mass.entryFee);
+      // 大众场免费入场，不扣除任何硬币
+      expect(p.coins).toBe(3_000_000);
     }
     expect(g.box.items.length).toBeGreaterThanOrEqual(VENUES.mass.itemCountRange[0]);
     expect(g.box.items.length).toBeLessThanOrEqual(VENUES.mass.itemCountRange[1]);

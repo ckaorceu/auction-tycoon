@@ -38,8 +38,8 @@ export function MatchScreen() {
         </h1>
         <p className="match-sub">
           {compact
-            ? `入场费 ${fmtMoney(venue.entryFee)} 已缴 · 参考 ${fmtMoney(game.box.refRange.lo)}–${fmtMoney(game.box.refRange.hi)} · 5 次出价`
-            : `入场费 ${fmtMoney(venue.entryFee)} 已由四人缴纳 · 盲盒参考区间 ${fmtMoney(game.box.refRange.lo)} – ${fmtMoney(game.box.refRange.hi)} · 最多 ${MAX_ROUNDS} 回合线索收集 + 最终拍卖 · 每人 5 次出价机会`}
+            ? `${venue.entryFee === 0 ? '免费入场' : `入场费 ${fmtMoney(venue.entryFee)} 已缴`} · 参考 ${fmtMoney(game.box.refRange.lo)}–${fmtMoney(game.box.refRange.hi)} · 5 次出价`
+            : `${venue.entryFee === 0 ? '本场免费入场' : `入场费 ${fmtMoney(venue.entryFee)} 已由四人缴纳`} · 盲盒参考区间 ${fmtMoney(game.box.refRange.lo)} – ${fmtMoney(game.box.refRange.hi)} · 最多 ${MAX_ROUNDS} 回合线索收集 + 最终拍卖 · 每人 5 次出价机会`}
         </p>
       </header>
 
@@ -89,8 +89,8 @@ export function MatchScreen() {
                   <dd>{fmtMoney(p.cumulativeBefore)}</dd>
                 </div>
                 <div>
-                  <dt>入场费</dt>
-                  <dd>{fmtMoney(p.spend.entry)}</dd>
+                  <dt>{p.spend.entry === 0 ? '免费入场' : '入场费'}</dt>
+                  <dd>{p.spend.entry === 0 ? '¥0' : fmtMoney(p.spend.entry)}</dd>
                 </div>
               </dl>
               {p.favoriteCategory && def ? (

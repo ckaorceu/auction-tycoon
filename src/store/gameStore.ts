@@ -556,7 +556,7 @@ function createGameState(params: {
   game = pushLog(
     game,
     'system',
-    `【入场】${venueDef.name} · ${title} · 入场费 ${fmtMoney(venueDef.entryFee)}（四位玩家已缴）`,
+    `【入场】${venueDef.name} · ${title} · ${venueDef.entryFee === 0 ? '免费入场' : `入场费 ${fmtMoney(venueDef.entryFee)}（四位玩家已缴）`}`,
   );
   game = pushLog(
     game,

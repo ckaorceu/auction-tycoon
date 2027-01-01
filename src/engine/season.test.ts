@@ -156,7 +156,7 @@ describe('season 赛季、解锁与场次', () => {
     expect(venueUnlockStatus('tycoon', 100, { mass: 0, nouveau: 3, tycoon: 0 }).reason).toContain('累计硬币');
 
     // 三档场次的经济参数符合设定
-    expect(VENUES.mass.entryFee).toBe(50_000);
+    expect(VENUES.mass.entryFee).toBe(0);
     expect(VENUES.nouveau.entryFee).toBe(200_000);
     expect(VENUES.tycoon.entryFee).toBe(500_000);
     expect(VENUES.nouveau.refRange).toEqual({ lo: 2_400_000, hi: 5_200_000 });

@@ -2511,3 +2511,165 @@ code {
     padding: 9px 10px;
   }
 }
+
+/* ==========================================================================
+   桌面 / 平板自适应：中等窗口 Dock 换行；宽屏按视口放大大厅主体
+   ========================================================================== */
+
+/* 非手机紧凑屏（宽度 ≥681 且高度 >560）：底部 Dock 允许换行并吸底，避免中等窗口按钮被挤出视口 */
+@media (min-width: 681px) and (min-height: 561px) {
+  /* overflow-x: clip 不产生滚动容器，保证底部 Dock 的 sticky 生效 */
+  .menu-screen.ic-menu {
+    overflow-x: clip;
+  }
+  .ic-menu-dock {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 50px;
+    row-gap: 6px;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+  }
+  .ic-dock-left,
+  .ic-dock-right {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .ic-dock-right {
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+}
+
+/* 桌面宽屏（横屏 ≥1000 宽）：大厅按视口比例放大，场次卡流式自适应，不再挤在中间固定小列 */
+@media (min-width: 1000px) and (orientation: landscape) and (min-height: 561px) {
+  .ic-menu-top {
+    padding: 0 clamp(14px, 1.6vw, 28px);
+  }
+  .ic-menu-brand h1 {
+    font-size: clamp(20px, 1.4vw, 24px);
+  }
+
+  .ic-stats-bar {
+    width: min(880px, calc(100% - 40px));
+    min-height: 52px;
+    margin-top: clamp(10px, 1.1vw, 18px);
+    padding: 6px 18px;
+    gap: 16px;
+  }
+  .ic-stat-cell small {
+    font-size: clamp(10px, 0.78vw, 11.5px);
+    margin-bottom: 3px;
+  }
+  .ic-stat-val {
+    height: 24px;
+    font-size: clamp(12px, 0.95vw, 14px);
+  }
+
+  .ic-menu .ic-venues {
+    gap: clamp(16px, 1.6vw, 28px);
+    padding: clamp(12px, 1.4vw, 22px) clamp(16px, 2vw, 32px) 0;
+  }
+  .ic-venue-card {
+    width: clamp(280px, 24vw, 420px);
+    max-width: none;
+    height: clamp(246px, 21vw, 366px);
+  }
+  .ic-venue-metal {
+    height: 54.1%;
+  }
+  .ic-venue-emboss {
+    top: clamp(7px, 0.6vw, 10px);
+    font-size: clamp(10px, 0.85vw, 13px);
+  }
+  .ic-uslot {
+    width: 43.2%;
+    height: 95.8%;
+  }
+  .ic-medallion {
+    width: 64.8%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+  .ic-medallion-in svg {
+    width: 46%;
+    height: 46%;
+  }
+  .ic-venue-name {
+    top: auto;
+    bottom: 40.8%;
+    height: clamp(26px, 2vw, 32px);
+    font-size: clamp(13px, 1vw, 15.5px);
+  }
+  .ic-venue-plate {
+    height: 45%;
+    padding: clamp(7px, 0.7vw, 11px) clamp(10px, 0.9vw, 14px) clamp(4px, 0.4vw, 6px);
+  }
+  .ic-fee-row {
+    grid-template-columns: clamp(58px, 4.6vw, 74px) minmax(0, 1fr);
+    gap: clamp(6px, 0.6vw, 10px);
+    margin-bottom: clamp(5px, 0.45vw, 8px);
+  }
+  .ic-fee-row > span {
+    font-size: clamp(10.5px, 0.8vw, 12.5px);
+  }
+  .ic-fee-val {
+    height: clamp(22px, 1.8vw, 28px);
+    font-size: clamp(11.5px, 0.95vw, 14px);
+  }
+  .ic-venue-sub {
+    font-size: clamp(9.5px, 0.78vw, 12px);
+    margin-top: clamp(3px, 0.3vw, 5px);
+  }
+  .ic-venue-lock-reason {
+    font-size: clamp(9.5px, 0.75vw, 11.5px);
+  }
+
+  .ic-menu-more {
+    width: min(1180px, calc(100% - 48px));
+    gap: clamp(10px, 1vw, 16px);
+    margin: clamp(14px, 1.4vw, 22px) auto;
+  }
+  .ic-dark-card {
+    padding: clamp(12px, 1vw, 18px) clamp(14px, 1.2vw, 20px);
+  }
+  .ic-dark-card h3 {
+    font-size: clamp(13.5px, 1.05vw, 16px);
+  }
+  .ic-dark-card p {
+    font-size: clamp(11.5px, 0.85vw, 13.5px);
+  }
+  .ic-kicker {
+    font-size: clamp(9.5px, 0.72vw, 11px) !important;
+  }
+  .ic-season-head {
+    font-size: clamp(12px, 0.9vw, 14px);
+  }
+  .ic-season-head span {
+    font-size: clamp(11px, 0.85vw, 13px);
+  }
+  .ic-standings {
+    gap: clamp(6px, 0.6vw, 10px);
+  }
+  .ic-standing {
+    font-size: clamp(11px, 0.85vw, 13px);
+    padding: clamp(4px, 0.4vw, 7px) clamp(6px, 0.55vw, 10px);
+  }
+
+  .ic-menu-dock {
+    min-height: 56px;
+    padding: 8px clamp(14px, 1.6vw, 28px);
+    gap: 12px;
+  }
+  .ic-dock-btn {
+    height: clamp(31px, 2.3vw, 36px);
+    font-size: clamp(11.5px, 0.85vw, 13px);
+    padding: 0 clamp(11px, 0.95vw, 16px);
+  }
+  .ic-menu-cta {
+    height: clamp(36px, 2.6vw, 42px);
+    font-size: clamp(14px, 1.05vw, 16.5px);
+    padding: 0 clamp(18px, 1.5vw, 26px);
+  }
+}

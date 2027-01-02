@@ -43,8 +43,17 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK_ROOT=$SDK_ROOT"
+          SDKMANAGER=$(ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            echo "sdkmanager=$SDKMANAGER"
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          else
+            echo "sdkmanager not found under $SDK_ROOT, use preinstalled SDK:"
+            ls "$SDK_ROOT" || true
+          fi
 
       - name: Install dependencies
         run: npm ci
@@ -69,8 +78,13 @@ jobs:
       - name: Verify APK version, signature and contents
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
-          AAPT=$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt | tail -1)
-          "$AAPT" dump badging "$APK" | head -1
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT=$(ls "$SDK_ROOT"/build-tools/*/aapt 2>/dev/null | tail -1 || true)
+          if [ -n "$AAPT" ]; then
+            "$AAPT" dump badging "$APK" | head -1
+          else
+            echo "aapt not found, skip badging"
+          fi
           KEYLINE=$(keytool -printcert -jarfile "$APK" | grep "SHA256:" | head -1 | tr -d ' ')
           echo "APK certificate: $KEYLINE"
           echo "$KEYLINE" | grep -q "33:46:40:FF:9D:A2:30:06:1D:C6:CD:F6:1B:BD:56:32:73:41:E0:A5:2F:5E:33:70:C7:5F:02:FF:EB:AC:52:AE" || { echo "::error::APK signature mismatch"; exit 1; }

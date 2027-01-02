@@ -1,12 +1,12 @@
 {
-  "versionName": "2.3.1",
-  "versionCode": 31,
+  "versionName": "2.3.2",
+  "versionCode": 32,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/latest/download/auction-tycoon-android.apk",
-  "sha256": "242dd8f7345d1c8d05fd936fe887b876d1adda828c8c1ced41089892f199fe68",
-  "size": 7093627,
-  "notes": "v2.3.1 恢复场次解锁限制：\n- 新贵场需赛季累计硬币 ≥ 50 万解锁；富豪场需赛季累计硬币 ≥ 150 万且本赛季完成 2 局新贵场\n- 累计硬币与场次统计每周一随新赛季重置，解锁进度同步重置\n- AI 场次保底对齐解锁门槛（新贵场 350 万 / 富豪场 450 万），与刚解锁的玩家同起跑线\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "d59e482a7508f51f59318c7e0bced945cd94a3ced85ca22a92e1ccab1c750686",
+  "size": 7095987,
+  "notes": "v2.3.2 硬币累积排行榜：\n- 大厅底部新增「排行榜」入口，随时查看\n- 本赛季实时榜：你 + 4 位 AI 按本周累计硬币排序，含胜场 / 参赛局数\n- 历史累计总榜：每季结算累加整季累计硬币，含夺冠次数与参赛赛季\n- 旧存档自动补齐空总榜；重置存档清空历史总榜\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-02"
 }

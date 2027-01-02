@@ -24,6 +24,7 @@ import { CatalogModal } from './CatalogModal';
 import { TasksModal } from './TasksModal';
 import { AgentSelectModal } from './AgentSelectModal';
 import { LeaderboardModal } from './LeaderboardModal';
+import { DownloadModal } from './DownloadModal';
 
 
 function close(): void {
@@ -367,6 +368,7 @@ export function Modals() {
       {modal === 'tasks' && <TasksModal key="tasks" />}
       {modal === 'agents' && <AgentSelectModal key="agents" />}
       {modal === 'leaderboard' && <LeaderboardModal key="leaderboard" />}
+      {modal === 'download' && <DownloadModal key="download" />}
     </AnimatePresence>
   );
 }

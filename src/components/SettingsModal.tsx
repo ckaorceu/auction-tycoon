@@ -76,6 +76,18 @@ export function SettingsModal() {
         {!isNativeApp() ? (
           <div className="setting-row">
             <div>
+              <b>下载安卓版</b>
+              <small>推荐安装官方安卓 APK：系统级横屏全屏、本地加载、应用内一键更新</small>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => openModal('download')}>
+              查看下载
+            </button>
+          </div>
+        ) : null}
+
+        {!isNativeApp() ? (
+          <div className="setting-row">
+            <div>
               <b>横屏全屏锁定</b>
               <small>浏览器全屏并锁定横屏方向（原生 APK 已系统级锁定横屏，无需此项）</small>
             </div>

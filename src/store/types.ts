@@ -128,6 +128,7 @@ export type ModalKind =
   | 'catalog'
   | 'tasks'
   | 'agents'
-  | 'leaderboard';
+  | 'leaderboard'
+  | 'download';
 
 export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false, godMode: false };

@@ -2866,3 +2866,244 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+ *  网页版推荐下载安卓版：大厅推荐条 + 下载弹窗
+ * ============================================================ */
+.ic-android-promo {
+  width: min(788px, calc(100% - 28px));
+  flex: none;
+  margin: 8px auto 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 10px;
+  border: 1px solid #3a3933;
+  border-left: 3px solid var(--ic-lime);
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(217, 243, 79, 0.11), #171716 60%);
+  position: relative;
+  z-index: 1;
+}
+.ic-apk-badge {
+  flex: none;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--ic-lime);
+  color: #171a08;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+.ic-android-promo-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ic-android-promo-txt b {
+  color: #f4f3ee;
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+.ic-android-promo-txt small {
+  color: #a3a197;
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ic-promo-cta {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ic-lime);
+  color: #171a08;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ic-promo-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #3a3933;
+  border-radius: 6px;
+  background: #1b1b19;
+  color: #a3a197;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ic-promo-close:hover,
+.ic-dl-mirrors a:hover {
+  color: var(--ic-lime);
+  border-color: #565a3a;
+}
+@media (max-width: 520px) {
+  .ic-android-promo {
+    gap: 7px;
+    padding: 6px 7px;
+  }
+  .ic-android-promo-txt small {
+    display: none;
+  }
+  .ic-promo-cta {
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .ic-android-promo {
+    margin-top: 5px;
+    padding: 4px 6px 4px 8px;
+  }
+  .ic-android-promo-txt small {
+    display: none;
+  }
+  .ic-promo-cta {
+    height: 26px;
+    font-size: 11px;
+  }
+}
+
+/* 下载弹窗 */
+.ic-dl-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ic-dl-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  border: 2px solid var(--ic-lime);
+  background: radial-gradient(circle at 32% 28%, rgba(217, 243, 79, 0.24), #15170d 70%);
+  color: var(--ic-lime);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+.ic-dl-hero h3 {
+  margin: 1px 0 4px;
+  color: #f4f3ee;
+  font-size: 15px;
+  letter-spacing: 0.3px;
+}
+.ic-dl-hero p {
+  margin: 0;
+  color: #a3a197;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.ic-dl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid #34332e;
+  border-radius: 8px;
+  background: #141413;
+  color: #93918a;
+  font-size: 11px;
+}
+.ic-dl-meta b {
+  color: #f4f3ee;
+  font-weight: 800;
+}
+.ic-dl-features {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+.ic-dl-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #30332f;
+  border-radius: 8px;
+  background: #171716;
+}
+.ic-dl-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--ic-lime);
+  color: #171a08;
+  font-size: 11px;
+  font-weight: 900;
+}
+.ic-dl-features b {
+  display: block;
+  color: #f2f3ef;
+  font-size: 12.5px;
+  margin-bottom: 2px;
+}
+.ic-dl-features small {
+  display: block;
+  color: #9c9a91;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.ic-dl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.ic-dl-main {
+  flex: 1 1 200px;
+  text-decoration: none;
+  text-align: center;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+}
+.ic-dl-ghost {
+  flex: 0 1 auto;
+}
+.ic-dl-mirrors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: #8f8d84;
+}
+.ic-dl-mirrors a {
+  color: #c8c6bc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ic-dl-sha {
+  margin: 7px 0 0;
+  color: #77756d;
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+}
+.ic-dl-hint {
+  margin: 10px 0 0;
+  color: #93918a;
+  font-size: 11px;
+  line-height: 1.7;
+  padding-top: 10px;
+  border-top: 1px dashed #35342f;
+}

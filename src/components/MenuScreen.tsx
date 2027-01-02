@@ -16,6 +16,15 @@ import { coinsForPlayer, rankSeasonPlayers, seasonAiLineup, venueUnlockStatus } 
 import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
+import {
+  isAndroidBrowser,
+  markBannerClosed,
+  markPromoSeen,
+  readBannerClosed,
+  readPromoSeen,
+  shouldAutoPromptAndroid,
+} from '../utils/androidPromo';
+import { fetchManifest, resolveManifestUrl } from '../utils/appUpdate';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { useNarrowViewport } from '../hooks/useNarrowViewport';
 import { useMpUiStore } from '../online/mpController';
@@ -84,6 +93,37 @@ export function MenuScreen() {
   const checkinGate = canCheckin(checkin, todayStr);
   const nextCheckin = previewNextCheckin(checkin, todayStr);
   const checkedToday = checkin.lastDate === todayStr;
+
+  const [bannerClosed, setBannerClosed] = useState<boolean>(() => readBannerClosed());
+  // 安卓手机浏览器首次访问：自动推荐一次安卓版（已看过 / 原生 App 内不弹，桌面浏览器不弹）
+  useEffect(() => {
+    if (isNativeApp()) return;
+    const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+    if (!shouldAutoPromptAndroid(ua, false, readPromoSeen() ? '1' : null)) return;
+    if (!isAndroidBrowser(ua)) return;
+    let cancelled = false;
+    const base = (import.meta.env.BASE_URL ?? '/') || '/';
+    const timer = window.setTimeout(() => {
+      fetchManifest(resolveManifestUrl(false, base))
+        .then((m) => {
+          if (cancelled || !m || readPromoSeen()) return;
+          markPromoSeen();
+          useGameStore.getState().openModal('download');
+        })
+        .catch(() => {
+          /* 清单拉取失败时不打扰用户，横幅与入口仍可用 */
+        });
+    }, 800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const dismissBanner = () => {
+    markBannerClosed();
+    setBannerClosed(true);
+  };
 
   const [picked, setPicked] = useState<VenueId>(() => firstUnlockedVenue(human.cumulative, season.venueGames));
   const pickedVenue = VENUES[picked];
@@ -168,6 +208,22 @@ export function MenuScreen() {
           <button type="button" className="ic-help-btn" onClick={() => openModal('rules')} aria-label="玩法说明" title="玩法说明">?</button>
         </div>
       </header>
+
+      {!isNativeApp() && !bannerClosed ? (
+        <div className="ic-android-promo" role="note" aria-label="推荐下载安卓版">
+          <span className="ic-apk-badge" aria-hidden="true">APK</span>
+          <div className="ic-android-promo-txt">
+            <b>推荐下载安卓版</b>
+            <small>{tight ? '横屏沉浸 · 本地加载 · 体验更顺手' : '系统级横屏锁定 + 全屏沉浸，本地加载更快，支持应用内一键更新'}</small>
+          </div>
+          <button type="button" className="ic-promo-cta" onClick={() => openModal('download')}>
+            下载安卓版
+          </button>
+          <button type="button" className="ic-promo-close" aria-label="关闭安卓版推荐条" title="关闭推荐条（仍可在「设置」或底部「安卓版」找到下载）" onClick={dismissBanner}>
+            ✕
+          </button>
+        </div>
+      ) : null}
 
       <section className="ic-stats-bar" aria-label="赛季核心数据">
         <div className="ic-stat-cell">
@@ -314,6 +370,11 @@ export function MenuScreen() {
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('leaderboard')} title="硬币累积排行榜：本赛季实时榜与跨赛季总榜">
             排行榜
           </button>
+          {!isNativeApp() ? (
+            <button type="button" className="ic-pill-btn ic-dock-btn ic-dock-android" onClick={() => openModal('download')} title="推荐下载安卓版 APK（横屏全屏、本地加载、应用内更新）">
+              安卓版
+            </button>
+          ) : null}
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('saves')}>存档</button>
           <button type="button" className="ic-pill-btn ic-dock-btn ic-mp-entry-btn" onClick={() => useMpUiStore.getState().openModal()} title="真人 4 人联机房间">联机</button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('settings')}>设置</button>

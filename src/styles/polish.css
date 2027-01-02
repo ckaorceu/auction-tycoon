@@ -2342,3 +2342,172 @@ code {
   box-shadow: 0 0 10px rgba(201, 238, 61, 0.35);
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   竖屏窄屏自适应（手机竖屏 / 窄窗口）：大厅顶栏换行、对局顶栏精简并吸顶
+   ========================================================================== */
+@media (orientation: portrait) and (max-width: 680px) {
+  .ic-menu .ic-watermark {
+    display: none;
+  }
+  .ic-menu-top {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 46px;
+    padding: 7px 10px 8px;
+    row-gap: 7px;
+  }
+  .ic-menu-brand {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .ic-menu-brand h1 {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+  .ic-brand-sub {
+    white-space: nowrap;
+  }
+  .ic-menu-top-right {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .ic-menu-top-right .ic-top-pill,
+  .ic-menu-top-right .ic-balance-pill {
+    height: 26px;
+    font-size: 10.5px;
+  }
+  .ic-menu-top-right .ic-top-icon-btn,
+  .ic-menu-top-right .ic-help-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .ic-stats-bar {
+    width: calc(100% - 20px);
+    border-radius: 10px;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  .ic-stat-cell small {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .ic-stat-val {
+    font-size: 12px;
+  }
+
+  /* 对局顶栏：吸顶 + 允许换行，右侧只保留精简按钮 */
+  .game-screen.ic-game .ic-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 46px;
+    padding: 6px 8px;
+    row-gap: 6px;
+  }
+  .ic-tb-left {
+    flex: 0 1 auto;
+  }
+  .ic-tb-right {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 4px;
+  }
+  .ic-tb-venue {
+    font-size: 12px;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ic-tb-right .ic-balance-pill {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .ic-tb-right .ic-tb-mini-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .ic-tb-right .ic-tb-icon-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .ic-phase-capsule {
+    height: 32px;
+    padding: 0 4px;
+  }
+  .ic-pc-round {
+    font-size: 11px;
+    padding: 0 7px;
+    height: 22px;
+    line-height: 22px;
+  }
+  .ic-pc-ring {
+    width: 30px;
+    height: 30px;
+  }
+  .ic-pc-ring svg {
+    width: 30px;
+    height: 30px;
+  }
+  .ic-pc-phase {
+    font-size: 11px;
+  }
+  .ic-god-chip {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 680px) {
+  /* 大厅底部 Dock：左右两组改为可换行的居中流式，避免按钮被裁切 */
+  .ic-menu-dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px 10px;
+  }
+  .ic-dock-left,
+  .ic-dock-right {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ic-dock-btn {
+    height: 28px;
+    font-size: 11px;
+    padding: 0 9px;
+  }
+  .ic-menu-cta {
+    height: 31px;
+    font-size: 12.5px;
+    padding: 0 12px;
+    flex: 1 1 100%;
+  }
+  .ic-dock-badge {
+    font-size: 8.5px;
+    padding: 0 3px;
+  }
+
+  /* 设置弹窗：窄屏下说明文字不再被按钮挤压成竖排，按钮宽度按内容自适应 */
+  .setting-row > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .setting-row .btn {
+    width: auto;
+    min-width: 92px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .setting-row {
+    gap: 8px;
+    padding: 9px 10px;
+  }
+}

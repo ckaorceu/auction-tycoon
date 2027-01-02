@@ -16,6 +16,7 @@ import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
+import { useNarrowViewport } from '../hooks/useNarrowViewport';
 import { useMpUiStore } from '../online/mpController';
 import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { AGENTS } from '../engine/agents';
@@ -53,6 +54,8 @@ export function MenuScreen() {
   const checkInNow = useGameStore((s) => s.checkInNow);
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
   const compact = useCompactLandscape();
+  const narrow = useNarrowViewport();
+  const tight = compact || narrow;
 
   const human = season.players[HUMAN_ID]!;
   const coins = coinsForPlayer(human, human.cumulative, 'mass');
@@ -256,9 +259,9 @@ export function MenuScreen() {
             签到
             <span className={`ic-dock-badge${checkedToday ? ' is-done' : ''}`}>{checkedToday ? '已签' : '可领'}</span>
           </button>
-          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('rules')}>{compact ? '玩法' : '玩法说明'}</button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('rules')}>{tight ? '玩法' : '玩法说明'}</button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('achievements')}>
-            成就{compact ? '' : ` ${unlockedCount}/${ACHIEVEMENT_DEFS.length}`}
+            成就{tight ? '' : ` ${unlockedCount}/${ACHIEVEMENT_DEFS.length}`}
           </button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('saves')}>存档</button>
           <button type="button" className="ic-pill-btn ic-dock-btn ic-mp-entry-btn" onClick={() => useMpUiStore.getState().openModal()} title="真人 4 人联机房间">联机</button>
@@ -278,11 +281,11 @@ export function MenuScreen() {
           <button type="button" className="ic-pill-btn lime ic-dock-btn ic-quick-match-btn" onClick={() => useMpUiStore.getState().setQuickMatchOpen(true)} title="自动匹配真人对局，人数不足补 AI">快速匹配</button>
           <button
             type="button"
-            className={`ic-pill-btn ic-dock-btn${compact ? '' : ' ic-daily-dock-btn'}`}
+            className={`ic-pill-btn ic-dock-btn${tight ? '' : ' ic-daily-dock-btn'}`}
             onClick={() => startDaily()}
             title={`每日种子挑战（#${fmtSeed(daySeed)}），今日${playedToday ? '已完成，可再战' : '未挑战'}`}
           >
-            {compact ? (playedToday ? '每日挑战 ✓' : '每日挑战') : (playedToday ? '再战每日挑战' : '开始每日挑战')}
+            {tight ? (playedToday ? '每日挑战 ✓' : '每日挑战') : (playedToday ? '再战每日挑战' : '开始每日挑战')}
           </button>
           <button
             type="button"

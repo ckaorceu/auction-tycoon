@@ -1,12 +1,12 @@
 {
-  "versionName": "2.1.11",
-  "versionCode": 26,
+  "versionName": "2.1.12",
+  "versionCode": 27,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
-  "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/download/android-v1.1.0/auction-tycoon-android.apk",
-  "sha256": "f432a4278869ee8c9c1aa79b1aab5d6b21e12368c7090b7b4e38b0c5b9647248",
-  "size": 7088387,
-  "notes": "v2.1.11 取消场次解锁条件：\n- 新贵场与富豪场不再需要累计硬币或完成局数，三档场次全部默认开放\n- 富豪场入场余额不足 450 万时自动补足至 450 万（玩家与 AI 同标准），新贵场/大众场保底 300 万\n- 沿用同一签名，直接覆盖安装保留进度",
-  "publishedAt": "2027-01-01"
+  "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/latest/download/auction-tycoon-android.apk",
+  "sha256": "e078fb719635405cd23e8b63905127be6ddc629e17cb8a70ca20c6624f3092c7",
+  "size": 7089171,
+  "notes": "v2.1.12 屏幕自适应与 Releases 发布方式调整：\n- 竖屏/窄屏：大厅顶栏换行、底部 Dock 多行居中；对局顶栏精简按钮、阶段胶囊换行居中并吸顶\n- 设置弹窗窄屏下按钮自适应宽度，说明文字不再被挤成竖排\n- 多尺寸实测（320~2560 宽、竖屏与横屏）无横向溢出、无报错\n- 每个版本改为发布独立 GitHub Release，备用下载走 releases/latest\n- 沿用同一签名，直接覆盖安装保留进度",
+  "publishedAt": "2027-01-02"
 }

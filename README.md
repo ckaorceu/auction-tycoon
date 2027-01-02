@@ -5,7 +5,17 @@
 
 ---
 
-## 最新版本：v2.1.11（取消场次解锁条件，三档场次全部默认开放）
+## 最新版本：v2.1.12（屏幕自适应：竖屏/窄屏与长屏全面适配；GitHub Releases 每版独立发布）
+
+### v2.1.12 更新内容
+- **竖屏 / 窄屏自适应**：手机竖屏（宽度 ≤ 680px）下大厅顶栏改为两行流式布局（标题不再被挤压、右侧按钮换行），隐藏越界装饰水印；底部 Dock 改为多行居中排列，按钮不再被裁切。
+- **对局顶栏竖屏优化**：竖屏/窄屏使用精简按钮集（线索 / 存档 / 设置），阶段胶囊换行居中并缩短文案；对局顶栏吸顶，滚动页面时返回、余额与设置始终可见。
+- **弹窗设置行修复**：设置弹窗在窄屏下按钮按内容自适应宽度，说明文字不再被挤成竖排；已复测大厅全部弹窗（设置/规则/成就/签到/存档/图鉴/任务/代理）在 360 / 390 宽下无越界。
+- **多尺寸实测**：320×568、360×800、390×844、412×915、915×412、932×430、1024×510、844×390、740×360、667×375、768×1024、1024×768、1440×900、1600×900、2560×1080 均无横向溢出、无 JS 报错。
+- **GitHub Releases**：从本版起每个版本发布独立 Release（`v2.1.12` 起），`version.json` 的备用镜像改为 `releases/latest/download/auction-tycoon-android.apk`；旧的 `android-v1.1.0` 固定链接继续同步为新包以兼容旧客户端。
+- **实测**：Vitest 28 文件 201 条全过、`tsc` 0 错、生产 build 通过；APK 沿用同一签名可直接覆盖安装。
+
+## 历史版本：v2.1.11（取消场次解锁条件，三档场次全部默认开放）
 
 ### v2.1.11 更新内容
 - **场次全部开放**：新贵场与富豪场取消累计硬币与完成局数门槛，大厅直接可进入，与大众场一致。
@@ -242,7 +252,7 @@
 3. **安卓原生 APK（Capacitor 7 封装）**：
    - 包名 `com.ckaorceu.auctiontycoon`，应用名「拍卖大亨」，自定义金色拍卖槌图标与深色启动画面；
    - `AndroidManifest.xml` 设置 `android:screenOrientation="sensorLandscape"`（支持正反向横屏系统级锁定）；物理返回键优先关闭当前弹窗，否则最小化应用而不直接杀进程；WebView 内 `localStorage` 同样持久化签到、存档与进度。
-   - **直接下载**：GitHub Releases 中的 `android-v1.1.0` 提供已编译的 `auction-tycoon-android.apk`（Debug 签名，安装时允许「未知来源应用」即可；若手机提示风险属未上架应用商店的正常提示）。
+   - **直接下载**：GitHub Releases 每个版本会有独立 Release（如 `v2.1.12`），资产名为 `auction-tycoon-android.apk`（Debug 签名，安装时允许「未知来源应用」即可）；`releases/latest/download/auction-tycoon-android.apk` 与旧的 `android-v1.1.0` 固定链接都会同步为最新包。
    - **GitHub Actions 自动打包**：工作流 `.github/workflows/android-apk.yml`。可在仓库 Actions 页手动触发（`workflow_dispatch`），或推送 `android-v*` 标签自动构建测试并把 APK 发布到对应 Release。产物名为 `auction-tycoon-android.apk`。
    - **本地用 Android Studio 构建**：安装 JDK 21 与 Android SDK 35 → `npm install` → `npm run cap:sync`（先构建 Web 再 `cap sync`）→ 用 Android Studio 打开 `android/` 目录，或命令行执行 `cd android && ./gradlew assembleDebug`（本机 `sdk.dir` 写入 `android/local.properties`，该文件已被 gitignore）。若本机 `~/.gradle/init.gradle` 有自定义语法报错，可用 `GRADLE_USER_HOME` 指定干净目录隔离。
 

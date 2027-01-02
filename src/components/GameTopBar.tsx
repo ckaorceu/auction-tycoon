@@ -3,6 +3,7 @@ import { BID_CHANCES, CLUE_AUCTION_DURATION_MS, HUMAN_ID, HUMAN_TURN_MS, MAX_ROU
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
+import { useNarrowViewport } from '../hooks/useNarrowViewport';
 import { fmtCompact, fmtMoney } from '../utils/format';
 import { BackArrowIcon, CoinIcon, GavelIcon, PanelIcon } from './IndustrialBits';
 
@@ -26,6 +27,8 @@ export function GameTopBar() {
   const backToMenu = useGameStore((s) => s.backToMenu);
   const { landscapeActive, toggleLandscape } = useLandscapeMode();
   const compact = useCompactLandscape();
+  const narrow = useNarrowViewport();
+  const compactUi = compact || narrow;
   const onlineActive = useGameStore((s) => s.onlineActive);
   const challengeActive = useGameStore((s) => s.challengeActive);
   const onlineClockOffset = useGameStore((s) => s.onlineClockOffset);
@@ -79,8 +82,8 @@ export function GameTopBar() {
       : Math.max(12, ((game.round || 1) / MAX_ROUNDS) * 100);
   const dash = (ringPct / 100) * 88;
 
-  const phaseText = compact ? (COMPACT_PHASE_LABEL[phase] ?? PHASE_LABEL[phase] ?? phase) : (PHASE_LABEL[phase] ?? phase);
-  const roundText = game.round > 0 ? (compact ? `第${game.round}回合` : `第 ${game.round} / ${MAX_ROUNDS} 回合`) : venue.name;
+  const phaseText = compactUi ? (COMPACT_PHASE_LABEL[phase] ?? PHASE_LABEL[phase] ?? phase) : (PHASE_LABEL[phase] ?? phase);
+  const roundText = game.round > 0 ? (compactUi ? `第${game.round}回合` : `第 ${game.round} / ${MAX_ROUNDS} 回合`) : venue.name;
   const showGavel = !timed && (phase === 'FINAL_AUCTION' || phase === 'REVEAL' || phase === 'SETTLEMENT');
 
   return (
@@ -95,7 +98,7 @@ export function GameTopBar() {
         >
           <BackArrowIcon />
         </button>
-        <span className="ic-tb-venue">{compact ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber}/${game.totalGames} 局`}`}</span>
+        <span className="ic-tb-venue">{compactUi ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber}/${game.totalGames} 局`}`}</span>
         {godActive ? (
           <span className="ic-god-chip" title="上帝模式已开启：全知盲盒 + 无限硬币 + 精确估值（仅单机生效）">上帝模式</span>
         ) : null}
@@ -172,11 +175,11 @@ export function GameTopBar() {
           ) : null}
         </div>
         <div className="ic-balance-pill" title={`可用硬币 ${godActive ? '无限（上帝模式）' : fmtMoney(human.coins)} · 本局已扣费用 ${fmtMoney(human.spend.entry + human.spend.personalClue + human.spend.preciousClue + human.spend.earlyBid)} · 剩余出价 ${game.finalAuction ? Math.max(0, (game.finalAuction.bidChances) - (game.finalAuction.bidsUsed[human.id] ?? 0)) : BID_CHANCES} 次`}>
-          <span className="ic-balance-lbl">{compact ? '可用' : '可用硬币'}</span>
-          <b>{godActive ? '∞' : compact ? fmtCompact(human.coins) : fmtMoney(human.coins)}</b>
+          <span className="ic-balance-lbl">{compactUi ? '可用' : '可用硬币'}</span>
+          <b>{godActive ? '∞' : compactUi ? fmtCompact(human.coins) : fmtMoney(human.coins)}</b>
           <CoinIcon size={14} />
         </div>
-        {compact ? (
+        {compactUi ? (
           <>
             <button type="button" className="ic-tb-mini-btn" onClick={() => openModal('clues')} aria-label="线索记录" title="我的线索记录（快捷键 C）">
               线索

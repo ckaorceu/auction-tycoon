@@ -23,6 +23,7 @@ import { LogDetailModal, PlayersModal, SettleDetailModal, ValDetailModal } from 
 import { CatalogModal } from './CatalogModal';
 import { TasksModal } from './TasksModal';
 import { AgentSelectModal } from './AgentSelectModal';
+import { LeaderboardModal } from './LeaderboardModal';
 
 
 function close(): void {
@@ -294,6 +295,7 @@ function RulesModal() {
           <ul>
             <li>大众场默认开放；新贵场需赛季累计硬币 ≥ 50 万；富豪场需赛季累计硬币 ≥ 150 万，且本赛季完成 2 局新贵场。</li>
             <li>累计硬币与场次统计每周一随新赛季重置，解锁进度同步重置；AI 在各场次享有保底资金（新贵场 350 万 / 富豪场 450 万），与刚解锁该场次的玩家起跑线一致。</li>
+            <li>硬币累积排行榜：大厅「排行榜」可查看本赛季累计硬币实时榜（你 + 4 位 AI）与跨赛季历史总榜；每周一赛季结算时把整季累计硬币累加进历史总榜（含夺冠次数），重置存档时清空。</li>
             <li>每日挑战使用日期字符串生成种子：同一天内盲盒与 AI 初始行为完全可复现，单局结算，不影响赛季累计。</li>
           </ul>
         </section>
@@ -364,6 +366,7 @@ export function Modals() {
       {modal === 'catalog' && <CatalogModal key="catalog" />}
       {modal === 'tasks' && <TasksModal key="tasks" />}
       {modal === 'agents' && <AgentSelectModal key="agents" />}
+      {modal === 'leaderboard' && <LeaderboardModal key="leaderboard" />}
     </AnimatePresence>
   );
 }

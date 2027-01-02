@@ -77,6 +77,7 @@ import {
   isSeasonExpired,
   pickAiLineup,
   rankOf,
+  recordCareerSeason,
   recordSeasonHonor,
   seasonAiLineup,
   venueUnlockStatus,
@@ -195,6 +196,8 @@ export interface GameStoreState {
   agentSkill: AgentSkillId;
   /** 跨赛季荣誉（开新赛季保留） */
   honors: SaveData['honors'];
+  /** 跨赛季硬币累积总榜（每季结算累加，开新赛季保留） */
+  career: SaveData['career'];
   /** 最近一条对局表情气泡（本地展示） */
   emote: ActiveEmote | null;
   emoteSeq: number;
@@ -964,6 +967,7 @@ function finalizeSeasonAt(s: GameStoreState, now: number): Partial<GameStoreStat
     pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
     best,
     honors: recordSeasonHonor(s.honors, s.season.seasonId, finalRank),
+    career: recordCareerSeason(s.career, s.season),
     game: null,
     modal: null,
   };
@@ -986,6 +990,7 @@ function buildInitialState(): GameStoreState {
     tasks: fresh.tasks,
     agentSkill: fresh.agentSkill,
     honors: fresh.honors,
+    career: fresh.career,
     emote: null,
     emoteSeq: 0,
     slotRevision: 0,
@@ -1052,6 +1057,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       tasks: rollTasks(normalizeTaskState(src.tasks, dateKey(new Date(now))), dateKey(new Date(now))),
       agentSkill: normalizeAgentSkill(src.agentSkill),
       honors: src.honors,
+      career: src.career,
       emote: null,
       emoteSeq: 0,
       pendingUnlocks: [],
@@ -1224,6 +1230,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       tasks: fresh.tasks,
       agentSkill: 'none',
       honors: createHonors(),
+      career: fresh.career,
       emote: null,
       pendingUnlocks: [],
       modal: null,
@@ -2183,6 +2190,7 @@ export function buildSave(state: GameStoreState, now: number): SaveData {
     tasks: state.tasks,
     agentSkill: state.agentSkill,
     honors: state.honors,
+    career: state.career,
   };
 }
 
@@ -2230,7 +2238,8 @@ useGameStore.subscribe((state, prev) => {
     state.checkin !== prev.checkin ||
     state.dex !== prev.dex ||
     state.tasks !== prev.tasks ||
-    state.agentSkill !== prev.agentSkill
+    state.agentSkill !== prev.agentSkill ||
+    state.career !== prev.career
   ) {
     scheduleSave();
   }

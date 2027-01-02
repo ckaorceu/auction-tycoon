@@ -13,12 +13,15 @@ import {
   buildGamePlayers,
   clueBudgetOf,
   coinsForPlayer,
+  createCareerStats,
   createHonors,
   createSeason,
   createSeasonForTime,
   createSeasonPlayers,
   isSeasonExpired,
   pickAiLineup,
+  rankCareerPlayers,
+  recordCareerSeason,
   recordSeasonHonor,
   rankOf,
   rankSeasonPlayers,
@@ -215,6 +218,52 @@ describe('season 赛季、解锁与场次', () => {
     // 线索预算为软预算（仅约束 AI 的线索开支），按场次与性格缩放
     expect(clueBudgetOf('nouveau', 'kafka')).toBeGreaterThan(clueBudgetOf('nouveau', 'conservative'));
     expect(clueBudgetOf('nouveau', 'human')).toBe(clueBudgetOf('nouveau', 'collector'));
+  });
+
+  it('跨赛季硬币累积总榜：赛季结算累加、同一赛季幂等、按总累计排序', () => {
+    const empty = createCareerStats();
+    expect(empty.lastSeasonId).toBe(0);
+    for (const id of ALL_SEASON_IDS) {
+      expect(empty.players[id]).toEqual({ cumulative: 0, seasons: 0, titles: 0, wins: 0, gamesPlayed: 0 });
+    }
+
+    const s1 = createSeason(1, 111);
+    s1.players[HUMAN_ID]!.cumulative = 800_000;
+    s1.players[HUMAN_ID]!.wins = 2;
+    s1.players[HUMAN_ID]!.gamesPlayed = 3;
+    s1.players.kafka!.cumulative = 1_200_000;
+    s1.players.kafka!.wins = 1;
+    s1.players.kafka!.gamesPlayed = 3;
+    s1.players.nangong!.cumulative = -300_000;
+    s1.players.nangong!.gamesPlayed = 3;
+    const c1 = recordCareerSeason(empty, s1);
+    expect(c1.lastSeasonId).toBe(1);
+    expect(c1.players[HUMAN_ID]).toEqual({ cumulative: 800_000, seasons: 1, titles: 0, wins: 2, gamesPlayed: 3 });
+    expect(c1.players.kafka!).toEqual({ cumulative: 1_200_000, seasons: 1, titles: 1, wins: 1, gamesPlayed: 3 });
+    expect(c1.players.nangong!.cumulative).toBe(-300_000);
+    // 排名：总累计降序
+    expect(rankCareerPlayers(c1)[0]).toBe('kafka');
+    expect(rankCareerPlayers(c1).indexOf(HUMAN_ID)).toBe(1);
+
+    // 同一赛季重复结算不重复累加
+    expect(recordCareerSeason(c1, s1)).toBe(c1);
+
+    // 第二季累加：冠军次数与累计叠加
+    const s2 = createSeason(2, 222);
+    s2.players[HUMAN_ID]!.cumulative = 600_000;
+    s2.players[HUMAN_ID]!.wins = 1;
+    s2.players[HUMAN_ID]!.gamesPlayed = 2;
+    s2.players.kafka!.cumulative = -700_000;
+    s2.players.kafka!.gamesPlayed = 2;
+    const c2 = recordCareerSeason(c1, s2);
+    expect(c2.lastSeasonId).toBe(2);
+    // 玩家：80 万 + 60 万 = 140 万登顶；卡芙卡：120 万 - 70 万 = 50 万
+    expect(c2.players[HUMAN_ID]).toEqual({ cumulative: 1_400_000, seasons: 2, titles: 1, wins: 3, gamesPlayed: 5 });
+    expect(c2.players.kafka!.cumulative).toBe(500_000);
+    expect(c2.players.kafka!.titles).toBe(1);
+    expect(rankCareerPlayers(c2)[0]).toBe(HUMAN_ID);
+    // 原对象未被修改
+    expect(c1.players[HUMAN_ID]!.cumulative).toBe(800_000);
   });
 
   it('结算写回赛季：累计硬币、胜场、场次统计与排名；排名并列按胜场再按席位', () => {

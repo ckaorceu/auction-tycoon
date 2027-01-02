@@ -311,6 +311,9 @@ export function MenuScreen() {
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('achievements')}>
             成就{tight ? '' : ` ${unlockedCount}/${ACHIEVEMENT_DEFS.length}`}
           </button>
+          <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('leaderboard')} title="硬币累积排行榜：本赛季实时榜与跨赛季总榜">
+            排行榜
+          </button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('saves')}>存档</button>
           <button type="button" className="ic-pill-btn ic-dock-btn ic-mp-entry-btn" onClick={() => useMpUiStore.getState().openModal()} title="真人 4 人联机房间">联机</button>
           <button type="button" className="ic-pill-btn ic-dock-btn" onClick={() => openModal('settings')}>设置</button>

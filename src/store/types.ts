@@ -4,6 +4,7 @@ import type { DexState } from '../engine/dex';
 import type { TaskState } from '../engine/tasks';
 import type {
   BestRecord,
+  CareerStats,
   BoxKnowledge,
   OwnedClueEntry,
   DailyState,
@@ -99,6 +100,8 @@ export interface SaveData {
   agentSkill: AgentSkillId;
   /** 跨赛季荣誉（赛季数、夺冠次数与夺冠赛季） */
   honors: SeasonHonors;
+  /** 跨赛季硬币累积总榜（每季结算累加，完整重置存档清空） */
+  career: CareerStats;
 }
 
 export type ToastTone = 'info' | 'gold' | 'danger';
@@ -124,6 +127,7 @@ export type ModalKind =
   | 'players'
   | 'catalog'
   | 'tasks'
-  | 'agents';
+  | 'agents'
+  | 'leaderboard';
 
 export const DEFAULT_SETTINGS: Settings = { muted: false, reduceMotion: false, godMode: false };

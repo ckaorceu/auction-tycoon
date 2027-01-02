@@ -424,6 +424,27 @@ export interface SeasonHonors {
   championSeasons: number[];
 }
 
+/** 单个玩家的跨赛季累计硬币统计（赛季结算时累加，完整重置存档时清空） */
+export interface CareerPlayerStats {
+  /** 历届已结算赛季的累计硬币之和 */
+  cumulative: Money;
+  /** 已结算赛季数 */
+  seasons: number;
+  /** 赛季冠军次数（赛季结算累计硬币第一） */
+  titles: number;
+  /** 跨赛季胜场（单局获拍） */
+  wins: number;
+  /** 跨赛季参赛局数 */
+  gamesPlayed: number;
+}
+
+/** 跨赛季硬币累积总榜 */
+export interface CareerStats {
+  players: Record<PlayerId, CareerPlayerStats>;
+  /** 最近一次计入历史总榜的赛季编号（同一赛季重复结算不会重复累加） */
+  lastSeasonId: number;
+}
+
 export interface DailyState {
   /** 最近一次完成的每日挑战日期（YYYY-MM-DD） */
   lastDate: string | null;

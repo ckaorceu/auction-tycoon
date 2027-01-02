@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HUMAN_ID } from '../engine/constants';
-import { createSeason, seasonWindow } from '../engine/season';
+import { createCareerStats, createSeason, seasonWindow } from '../engine/season';
 import {
   SAVE_KEY,
   SAVE_VERSION,
@@ -157,6 +157,31 @@ describe('storage 存档读写与安全恢复', () => {
     expect(parsed.save!.season.startsAt).toBe(win.startsAt);
     expect(parsed.save!.season.endsAt).toBe(win.endsAt);
     expect(parsed.save!.season.players[HUMAN_ID]!.cumulative).toBe(777_000);
+  });
+
+  it('旧存档缺少 career 时安全补齐；历史总榜数据往返保留并清洗非法字段', () => {
+    const base = createDefaultSave(NOW);
+    const legacy = { ...base } as Record<string, unknown>;
+    delete legacy.career;
+    const parsed = parseSaveString(JSON.stringify(legacy), NOW);
+    expect(parsed.save!.career).toEqual(createCareerStats());
+
+    const career = {
+      lastSeasonId: 7,
+      players: {
+        you: { cumulative: 1_250_000, seasons: 3, titles: 1, wins: 4, gamesPlayed: 9 },
+        kafka: { cumulative: -400_000, seasons: 3, titles: 2, wins: 2, gamesPlayed: 9, hacked: 1 },
+        nangong: { cumulative: 'bad', seasons: -2, titles: 1.9, wins: 0, gamesPlayed: 3 },
+        ghost: { cumulative: 9_999_999, seasons: 9, titles: 9, wins: 9, gamesPlayed: 9 },
+      },
+    };
+    const round = parseSaveString(JSON.stringify({ ...base, career }), NOW);
+    const c = round.save!.career;
+    expect(c.lastSeasonId).toBe(7);
+    expect(c.players.you).toEqual({ cumulative: 1_250_000, seasons: 3, titles: 1, wins: 4, gamesPlayed: 9 });
+    expect(c.players.kafka).toEqual({ cumulative: -400_000, seasons: 3, titles: 2, wins: 2, gamesPlayed: 9 });
+    expect(c.players.nangong).toEqual({ cumulative: 0, seasons: 0, titles: 1, wins: 0, gamesPlayed: 3 });
+    expect(c.players.ghost).toBeUndefined();
   });
 
   it('旧版已结算（SEASON_END）存档迁移：保留原赛季数据作为已结束赛季展示，不丢历史战绩', () => {

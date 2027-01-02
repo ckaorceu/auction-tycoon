@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { canPlayerAct, computeStartPrice, nextMinBid } from '../engine/auction';
 import { knowsFact, lotMinBid, validateClueBid } from '../engine/clues';
 import { HUMAN_ID, VENUES } from '../engine/constants';
-import { createSeason, seasonWindow } from '../engine/season';
+import { createCareerStats, createSeason, rankSeasonPlayers, seasonWindow } from '../engine/season';
 import type { FinalAuctionState, Money, VenueId } from '../engine/types';
 import { buildSave, GOD_COINS, useGameStore } from './gameStore';
 import { buildAiObservation } from './observation';
@@ -611,6 +611,38 @@ describe('gameStore 赛季与每日挑战', () => {
     expect(ns.achievements).toEqual(keptAchievements);
     expect(ns.honors).toEqual(keptHonors);
     void oldSeasonId;
+  });
+
+  it('赛季结算计入硬币累积历史总榜：开新赛季保留、重置存档清空', () => {
+    use.getState().bootstrapFromSave(freshSave(424242, 0));
+    playAutoGame('mass', alwaysPass);
+    const before = use.getState();
+    expect(before.phase).toBe('MENU');
+    const beforeHumanCum = before.season.players[HUMAN_ID]!.cumulative;
+    const championId = rankSeasonPlayers(before.season.players)[0]!;
+
+    // 到点触发赛季结算：整季累计硬币计入历史总榜
+    useGameStore.setState((st) => ({ season: { ...st.season, endsAt: Date.now() - 1 } }));
+    use.getState().checkSeasonRollover();
+    const ended = use.getState();
+    expect(ended.phase).toBe('SEASON_END');
+    expect(ended.career.lastSeasonId).toBe(before.season.seasonId);
+    expect(ended.career.players[HUMAN_ID]).toEqual({
+      cumulative: beforeHumanCum,
+      seasons: 1,
+      titles: championId === HUMAN_ID ? 1 : 0,
+      wins: before.season.players[HUMAN_ID]!.wins,
+      gamesPlayed: 1,
+    });
+    expect(ended.career.players[championId]!.titles).toBe(1);
+
+    // 开启新赛季：历史总榜保留
+    use.getState().startNewSeason();
+    expect(use.getState().career).toEqual(ended.career);
+
+    // 重置存档：历史总榜清空
+    use.getState().resetSave();
+    expect(use.getState().career).toEqual(createCareerStats());
   });
 
   it('到期处理：空赛季直接切换当前周赛季；过期但有进度时点入场先结算；结算阶段跨周后点继续进入赛季结算', () => {

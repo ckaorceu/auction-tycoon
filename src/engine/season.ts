@@ -11,6 +11,8 @@ import {
 } from './constants';
 import { deriveRng, deriveSeed } from './rng';
 import type {
+  CareerPlayerStats,
+  CareerStats,
   GameMode,
   GamePlayer,
   GameResultSummary,
@@ -299,6 +301,58 @@ export function rankSeasonPlayers(players: Record<PlayerId, SeasonPlayer>): Play
 
 export function rankOf(season: SeasonState, playerId: PlayerId): number {
   return rankSeasonPlayers(season.players).indexOf(playerId) + 1;
+}
+
+/* ------------------------------ 跨赛季硬币累积总榜 ------------------------------ */
+
+function emptyCareerPlayer(): CareerPlayerStats {
+  return { cumulative: 0, seasons: 0, titles: 0, wins: 0, gamesPlayed: 0 };
+}
+
+/** 空的历史累计总榜（5 位玩家均为 0，尚未记录任何赛季） */
+export function createCareerStats(): CareerStats {
+  const players: Record<PlayerId, CareerPlayerStats> = {};
+  for (const id of ALL_SEASON_IDS) players[id] = emptyCareerPlayer();
+  return { players, lastSeasonId: 0 };
+}
+
+/**
+ * 把一届已结算赛季的最终成绩累加进历史累计总榜：
+ * 每个人的本赛季累计硬币、胜场、参赛局数累加，赛季累计第一记一次冠军。
+ * 同一赛季重复调用幂等（以 lastSeasonId 判定，而不是大小比较，兼容旧版赛季编号高于当前周编号的存档）。
+ */
+export function recordCareerSeason(career: CareerStats, season: SeasonState): CareerStats {
+  if (career.lastSeasonId === season.seasonId) return career;
+  const championId = rankSeasonPlayers(season.players)[0];
+  const players: Record<PlayerId, CareerPlayerStats> = { ...career.players };
+  for (const id of ALL_SEASON_IDS) {
+    const sp = season.players[id];
+    const prev = career.players[id] ?? emptyCareerPlayer();
+    if (!sp) {
+      players[id] = prev;
+      continue;
+    }
+    players[id] = {
+      cumulative: prev.cumulative + sp.cumulative,
+      seasons: prev.seasons + 1,
+      titles: prev.titles + (id === championId ? 1 : 0),
+      wins: prev.wins + sp.wins,
+      gamesPlayed: prev.gamesPlayed + sp.gamesPlayed,
+    };
+  }
+  return { players, lastSeasonId: season.seasonId };
+}
+
+/** 历史累计总榜排序：累计硬币降序 → 冠军次数 → 胜场 → 固定席位顺序 */
+export function rankCareerPlayers(career: CareerStats): PlayerId[] {
+  return ALL_SEASON_IDS.filter((id) => career.players[id] !== undefined).sort((a, b) => {
+    const pa = career.players[a]!;
+    const pb = career.players[b]!;
+    if (pb.cumulative !== pa.cumulative) return pb.cumulative - pa.cumulative;
+    if (pb.titles !== pa.titles) return pb.titles - pa.titles;
+    if (pb.wins !== pa.wins) return pb.wins - pa.wins;
+    return ALL_SEASON_IDS.indexOf(a) - ALL_SEASON_IDS.indexOf(b);
+  });
 }
 
 export interface GameSummaryMeta {

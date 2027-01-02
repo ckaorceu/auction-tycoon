@@ -15,14 +15,20 @@ import {
   coinsForPlayer,
   createHonors,
   createSeason,
+  createSeasonForTime,
   createSeasonPlayers,
+  isSeasonExpired,
   pickAiLineup,
   recordSeasonHonor,
   rankOf,
   rankSeasonPlayers,
+  SEASON_DURATION_DAYS,
+  SEASON_DURATION_MS,
   seasonAiLineup,
+  seasonRemainingMs,
   seasonRestOrder,
   seasonTitle,
+  seasonWindow,
   venueUnlockStatus,
 } from './season';
 import { computeSettlement } from './settlement';
@@ -274,6 +280,53 @@ describe('season 赛季、解锁与场次', () => {
     for (const id of ['nangong', 'kafka', 'conservative', 'collector']) expect(played[id]).toBe(6);
     // 不同赛季种子产生不同轮休安排
     expect(seasonRestOrder(111, 8)).not.toEqual(seasonRestOrder(999, 8));
+  });
+
+  it('时间制周赛季：本地时间周一 00:00 分界，同一周种子一致、跨周切换并生成新种子', () => {
+    expect(SEASON_DURATION_DAYS).toBe(7);
+    expect(SEASON_DURATION_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    const prevMon = new Date(2026, 11, 28, 0, 0, 0, 0).getTime();
+    const nextMon = new Date(2027, 0, 4, 0, 0, 0, 0).getTime();
+    const sat = seasonWindow(new Date(2027, 0, 2, 15, 30).getTime());
+    expect(sat.startsAt).toBe(prevMon);
+    expect(sat.endsAt).toBe(nextMon);
+    expect(Math.round((sat.endsAt - sat.startsAt) / 86400000)).toBe(7);
+    // 周日 23:59:59.999 仍属本周；周一 00:00:00.000 进入下一周
+    expect(seasonWindow(nextMon - 1).seasonId).toBe(sat.seasonId);
+    expect(seasonWindow(prevMon).seasonId).toBe(sat.seasonId);
+    const next = seasonWindow(nextMon);
+    expect(next.seasonId).toBe(sat.seasonId + 1);
+    expect(next.startsAt).toBe(nextMon);
+    // 同一周任意时刻种子一致，跨周不同
+    expect(seasonWindow(new Date(2027, 0, 3, 23, 59).getTime()).seasonSeed).toBe(sat.seasonSeed);
+    expect(next.seasonSeed).not.toBe(sat.seasonSeed);
+    // 到期判定与剩余时间
+    expect(isSeasonExpired(sat, nextMon - 1)).toBe(false);
+    expect(isSeasonExpired(sat, nextMon)).toBe(true);
+    expect(seasonRemainingMs(sat, nextMon - 60000)).toBe(60000);
+    // createSeasonForTime 的编号/种子/起止时间与时间窗口一致且全部清零
+    const season = createSeasonForTime(new Date(2027, 0, 2, 10, 0).getTime());
+    expect(season.seasonId).toBe(sat.seasonId);
+    expect(season.seasonSeed).toBe(sat.seasonSeed);
+    expect(season.startsAt).toBe(sat.startsAt);
+    expect(season.endsAt).toBe(sat.endsAt);
+    expect(season.gamesPlayed).toBe(0);
+    expect(Object.values(season.players).every((p) => p.cumulative === 0 && p.gamesPlayed === 0)).toBe(true);
+    // 不传时间窗口时默认落在当前自然周
+    expect(createSeason(1, 777).endsAt).toBe(seasonWindow(Date.now()).endsAt);
+  });
+
+  it('时间制默认 AI 轮换周期为 4 局：每位 AI 每 4 局各轮休 1 次并循环', () => {
+    const rest = seasonRestOrder(20270102);
+    expect(rest.length).toBe(4);
+    expect(new Set(rest).size).toBe(4);
+    for (let g = 1; g <= 4; g++) {
+      const lineup = seasonAiLineup(20270102, g);
+      expect(lineup.length).toBe(3);
+      expect(lineup).not.toContain(rest[g - 1]!);
+    }
+    expect(seasonAiLineup(20270102, 5)).toEqual(seasonAiLineup(20270102, 1));
+    expect(seasonAiLineup(20270102, 6)).toEqual(seasonAiLineup(20270102, 2));
   });
 
   it('赛季称号按名次与累计盈亏给出反馈', () => {

@@ -14,6 +14,7 @@ export const WAN = 10_000;
 
 /** 对局与赛季基础参数 */
 export const START_COINS = 3_000_000;
+/** @deprecated 时间制周赛季不再限制局数；仅保留用于兼容旧存档与联机/挑战的字段默认值 */
 export const SEASON_GAMES = 8;
 export const MAX_ROUNDS = 4;
 export const BID_CHANCES = 5;
@@ -462,9 +463,9 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   { id: 'zero_clue_win', name: '零线索制胜', desc: '不花一分钱买线索，仍然拍得盲盒。', icon: '🙈' },
   { id: 'dividend_master', name: '分红大师', desc: '单局获得超过 ¥50 万的超额分红。', icon: '🧧' },
   { id: 'tycoon_first_win', name: '富豪场首胜', desc: '在富豪场拍得盲盒。', icon: '👑' },
-  { id: 'comeback_champion', name: '逆转夺冠', desc: '赛季最后一局开始前你不在第一名，最终却夺得赛季冠军。', icon: '🔥' },
+  { id: 'comeback_champion', name: '逆转夺冠', desc: '赛季最后一局开始前你不在第一名，赛季结束时却夺得冠军。', icon: '🔥' },
   { id: 'daily_done', name: '每日挑战', desc: '完成一次每日种子挑战。', icon: '📅' },
-  { id: 'season_champion', name: '赛季冠军', desc: '在 8 局赛季结算中累计硬币排名第一。', icon: '🏆' },
+  { id: 'season_champion', name: '赛季冠军', desc: '在赛季结算中累计硬币排名第一。', icon: '🏆' },
   { id: 'stream_sniper', name: '流拍见证', desc: '见证一次无人应价的流拍。', icon: '🔨' },
   { id: 'clue_collector', name: '线索大师', desc: '单局通过购买或竞拍获得 4 条及以上线索。', icon: '🔍' },
   { id: 'all_five_win', name: '五次出价', desc: '用满 5 次出价机会并最终拍得盲盒。', icon: '🎯' },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HUMAN_ID } from '../engine/constants';
-import { createSeason } from '../engine/season';
+import { createSeason, seasonWindow } from '../engine/season';
 import {
   SAVE_KEY,
   SAVE_VERSION,
@@ -100,7 +100,7 @@ describe('storage 存档读写与安全恢复', () => {
     expect(save.phase).toBe('MENU');
     expect(save.season.players[HUMAN_ID]!.cumulative).toBe(420);
     expect(save.season.players['nangong']!.cumulative).toBe(0);
-    expect(save.season.totalGames).toBe(8);
+    expect(save.season.endsAt).toBeGreaterThan(save.season.startsAt);
     expect(save.settings).toEqual({ muted: false, reduceMotion: false, godMode: false });
     expect(save.achievements).toEqual({});
     expect(save.best).toBeNull();
@@ -129,6 +129,46 @@ describe('storage 存档读写与安全恢复', () => {
 
     const badPhase = parseSaveString(JSON.stringify({ ...base, phase: 'CLUE_AUCTION', game: null }), NOW);
     expect(badPhase.save!.phase).toBe('MENU');
+  });
+
+  it('时间制赛季：startsAt / endsAt 往返保留，即使已过期也保留原时间窗口待 store 结算', () => {
+    const base = createDefaultSave(NOW);
+    const win = seasonWindow(NOW);
+    const past = { ...base, season: { ...base.season, startsAt: NOW - 30 * 86400000, endsAt: NOW - 23 * 86400000, gamesPlayed: 5 } };
+    const parsed = parseSaveString(JSON.stringify(past), NOW);
+    expect(parsed.status).toBe('ok');
+    expect(parsed.save!.season.startsAt).toBe(past.season.startsAt);
+    expect(parsed.save!.season.endsAt).toBe(past.season.endsAt);
+    expect(parsed.save!.season.gamesPlayed).toBe(5);
+    expect(base.season.startsAt).toBe(win.startsAt);
+    expect(base.season.endsAt).toBe(win.endsAt);
+  });
+
+  it('旧版 8 局制存档迁移：保留进度与累计，赛季窗口对齐当前自然周', () => {
+    const base = createDefaultSave(NOW);
+    const win = seasonWindow(NOW);
+    const legacySeason: Record<string, unknown> = { ...base.season, gamesPlayed: 3, totalGames: 8, seasonId: 2 };
+    delete legacySeason.startsAt;
+    delete legacySeason.endsAt;
+    (legacySeason.players as Record<string, { cumulative: number }>)[HUMAN_ID]!.cumulative = 777_000;
+    const parsed = parseSaveString(JSON.stringify({ ...base, phase: 'MENU', season: legacySeason }), NOW);
+    expect(parsed.save!.season.gamesPlayed).toBe(3);
+    expect(parsed.save!.season.seasonId).toBe(win.seasonId);
+    expect(parsed.save!.season.startsAt).toBe(win.startsAt);
+    expect(parsed.save!.season.endsAt).toBe(win.endsAt);
+    expect(parsed.save!.season.players[HUMAN_ID]!.cumulative).toBe(777_000);
+  });
+
+  it('旧版已结算（SEASON_END）存档迁移：保留原赛季数据作为已结束赛季展示，不丢历史战绩', () => {
+    const base = createDefaultSave(NOW);
+    const legacySeason: Record<string, unknown> = { ...base.season, gamesPlayed: 8, totalGames: 8, seasonId: 2 };
+    delete legacySeason.startsAt;
+    delete legacySeason.endsAt;
+    const parsed = parseSaveString(JSON.stringify({ ...base, phase: 'SEASON_END', season: legacySeason }), NOW);
+    expect(parsed.save!.phase).toBe('SEASON_END');
+    expect(parsed.save!.season.seasonId).toBe(2);
+    expect(parsed.save!.season.gamesPlayed).toBe(8);
+    expect(parsed.save!.season.endsAt).toBeLessThan(NOW);
   });
 
   it('旧存档缺少 subsidy / honors 时安全补齐；新字段往返保留', () => {

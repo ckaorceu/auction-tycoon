@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { canPlayerAct, computeStartPrice, nextMinBid } from '../engine/auction';
 import { knowsFact, lotMinBid, validateClueBid } from '../engine/clues';
 import { HUMAN_ID, VENUES } from '../engine/constants';
-import { createSeason } from '../engine/season';
+import { createSeason, seasonWindow } from '../engine/season';
 import type { FinalAuctionState, Money, VenueId } from '../engine/types';
 import { buildSave, GOD_COINS, useGameStore } from './gameStore';
 import { buildAiObservation } from './observation';
@@ -539,46 +539,97 @@ describe('gameStore 状态机：提前竞拍、最终拍卖与结算', () => {
 });
 
 describe('gameStore 赛季与每日挑战', () => {
-  it('8 局赛季可完整走完并进入赛季结算，开启新赛季后全部重置（保留成就）', () => {
+  it('时间制周赛季：未到结束时间可一直对局；到期后按累计硬币结算进 SEASON_END，开启新赛季重置（保留成就与荣誉）', () => {
     use.getState().bootstrapFromSave(freshSave(2026));
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 3; i++) {
       playAutoGame('mass', i % 2 === 0 ? alwaysBid : alwaysPass);
       const s = use.getState();
-      if (i < 7) {
-        expect(s.phase).toBe('MENU');
-        expect(s.season.gamesPlayed).toBe(i + 1);
-        expect(s.season.results.length).toBe(i + 1);
-      } else {
-        expect(s.phase).toBe('SEASON_END');
-        expect(s.game).toBeNull();
-        expect(s.season.gamesPlayed).toBe(8);
-        expect(s.season.venueGames.mass).toBe(8);
-        expect(s.season.results.length).toBe(8);
-        // 最后一局开始前记录了名次
-        expect(s.season.rankBeforeFinalGame).not.toBeNull();
-        // 累计硬币 = 各局净收益之和
-        const sum = s.season.results.reduce((t, r) => t + r.humanNet, 0);
-        expect(s.season.players[HUMAN_ID]!.cumulative).toBe(sum);
-        expect(s.season.players[HUMAN_ID]!.gamesPlayed).toBe(8);
-        const totalGames = Object.values(s.season.players).reduce((t, p) => t + p.gamesPlayed, 0);
-        expect(totalGames).toBe(8 * 4);
-      }
+      expect(s.phase).toBe('MENU');
+      expect(s.season.gamesPlayed).toBe(i + 1);
+      expect(s.season.results.length).toBe(i + 1);
+      // 每局开局前刷新名次（赛季结束时保留的即最后一局开始前）
+      expect(s.season.rankBeforeFinalGame).not.toBeNull();
     }
-    // 赛季结束后选择场次无效
+    const before = use.getState();
+    const sum = before.season.results.reduce((t, r) => t + r.humanNet, 0);
+    expect(before.season.players[HUMAN_ID]!.cumulative).toBe(sum);
+    expect(before.season.venueGames.mass).toBe(3);
+    expect(Object.values(before.season.players).reduce((t, p) => t + p.gamesPlayed, 0)).toBe(3 * 4);
+
+    // 模拟赛季到点：把结束时间调到过去并触发到点检查
+    useGameStore.setState((st) => ({ season: { ...st.season, endsAt: Date.now() - 1 } }));
+    use.getState().checkSeasonRollover();
+    const ended = use.getState();
+    expect(ended.phase).toBe('SEASON_END');
+    expect(ended.game).toBeNull();
+    expect(ended.season.gamesPlayed).toBe(3);
+    expect(ended.season.results.length).toBe(3);
+    expect(ended.honors.seasonsPlayed).toBe(1);
+    expect(ended.honors.championships).toBe(ended.honors.championSeasons.length);
+
+    // 赛季结算后选择场次无效
     use.getState().selectVenue('mass');
+    expect(use.getState().phase).toBe('SEASON_END');
     expect(use.getState().game).toBeNull();
-    // 开启新赛季
+
+    // 开启新赛季：按当前时间进入对应周赛季并重置进度
     const oldSeasonId = use.getState().season.seasonId;
     const keptAchievements = use.getState().achievements;
+    const keptHonors = use.getState().honors;
     use.getState().startNewSeason();
     const ns = use.getState();
     expect(ns.phase).toBe('MENU');
-    expect(ns.season.seasonId).toBe(oldSeasonId + 1);
+    expect(ns.season.seasonId).toBe(seasonWindow(Date.now()).seasonId);
     expect(ns.season.gamesPlayed).toBe(0);
     expect(ns.season.results).toEqual([]);
     expect(ns.season.venueGames).toEqual({ mass: 0, nouveau: 0, tycoon: 0 });
     expect(ns.season.players[HUMAN_ID]!.cumulative).toBe(0);
+    expect(ns.season.endsAt).toBeGreaterThan(Date.now());
     expect(ns.achievements).toEqual(keptAchievements);
+    expect(ns.honors).toEqual(keptHonors);
+    void oldSeasonId;
+  });
+
+  it('到期处理：空赛季直接切换当前周赛季；过期但有进度时点入场先结算；结算阶段跨周后点继续进入赛季结算', () => {
+    // 空赛季（无对局无补贴）到期：静默切换当前周赛季，不展示空结算也不计荣誉
+    use.getState().bootstrapFromSave(freshSave(111));
+    useGameStore.setState((st) => ({
+      season: { ...st.season, startsAt: Date.now() - 8 * 86400000, endsAt: Date.now() - 1 },
+    }));
+    use.getState().checkSeasonRollover();
+    let s = use.getState();
+    expect(s.phase).toBe('MENU');
+    expect(s.season.seasonId).toBe(seasonWindow(Date.now()).seasonId);
+    expect(s.season.endsAt).toBeGreaterThan(Date.now());
+    expect(s.season.gamesPlayed).toBe(0);
+    expect(s.honors.seasonsPlayed).toBe(0);
+
+    // 有过期进度时点入场：不进入对局，先按上一季数据结算
+    use.getState().bootstrapFromSave(freshSave(222));
+    playAutoGame('mass', alwaysPass);
+    useGameStore.setState((st) => ({ season: { ...st.season, endsAt: Date.now() - 1 } }));
+    use.getState().selectVenue('mass');
+    s = use.getState();
+    expect(s.phase).toBe('SEASON_END');
+    expect(s.game).toBeNull();
+    expect(s.season.gamesPlayed).toBe(1);
+    expect(s.honors.seasonsPlayed).toBe(1);
+
+    // 本局结算后跨周：点继续直接进入赛季结算（本局仍计入旧赛季）
+    use.getState().bootstrapFromSave(freshSave(333));
+    use.getState().selectVenue('mass');
+    driveToFinalAuction();
+    driveFinal(alwaysPass);
+    use.getState().goSettlement();
+    expect(use.getState().phase).toBe('SETTLEMENT');
+    useGameStore.setState((st) => ({ season: { ...st.season, endsAt: Date.now() - 1 } }));
+    use.getState().proceedFromSettlement();
+    s = use.getState();
+    expect(s.phase).toBe('SEASON_END');
+    expect(s.season.gamesPlayed).toBe(1);
+    expect(s.season.results.length).toBe(1);
+    expect(s.season.rankBeforeFinalGame).not.toBeNull();
+    expect(s.honors.seasonsPlayed).toBe(1);
   });
 
   it('每日挑战：同一日期同一种子，使用新贵场单局，不改动赛季数据，完成即解锁「每日挑战」', () => {

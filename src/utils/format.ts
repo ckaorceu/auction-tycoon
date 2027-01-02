@@ -64,6 +64,29 @@ export function fmtClock(ms: number): string {
   return `${pad2(m)}:${pad2(s)}`;
 }
 
+/** 剩余毫秒 → 人类可读的倒计时：2 天 3 小时 / 5 小时 20 分 / 12 分 08 秒 */
+export function fmtDuration(ms: number): string {
+  if (ms <= 0) return '已结束';
+  const totalSec = Math.floor(ms / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const sec = totalSec % 60;
+  if (d > 0) return `${d} 天 ${h} 小时`;
+  if (h > 0) return `${h} 小时 ${m} 分`;
+  if (m > 0) return `${m} 分 ${pad2(sec)} 秒`;
+  return `${sec} 秒`;
+}
+
+/** 日期范围（本地日期，含首尾）：2026-12-28 ~ 2027-01-03 */
+export function fmtDateRange(startsAt: number, endsAt: number): string {
+  const fmt = (t: number) => {
+    const d = new Date(t);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  };
+  return `${fmt(startsAt)} ~ ${fmt(endsAt - 1)}`;
+}
+
 /** 种子展示：8 位十六进制 */
 export function fmtSeed(seed: number): string {
   return (seed >>> 0).toString(16).padStart(8, '0').toUpperCase();

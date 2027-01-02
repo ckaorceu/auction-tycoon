@@ -18,7 +18,7 @@ export function MatchScreen() {
   if (!game) return null;
 
   const venue = VENUES[game.venue];
-  const title = challengeActive ? '轻联机挑战' : game.mode === 'daily' ? '每日挑战' : game.mode === 'online' ? `联机第 ${game.gameNumber} 局` : `第 ${game.gameNumber} / ${game.totalGames} 局`;
+  const title = challengeActive ? '轻联机挑战' : game.mode === 'daily' ? '每日挑战' : game.mode === 'online' ? `联机第 ${game.gameNumber} 局` : game.totalGames > 0 ? `第 ${game.gameNumber} / ${game.totalGames} 局` : `第 ${game.gameNumber} 局`;
 
   return (
     <motion.main

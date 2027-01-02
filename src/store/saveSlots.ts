@@ -37,7 +37,9 @@ export function summarizeSave(save: SaveData): SaveSummary {
   const detailLabel = save.game
     ? save.game.mode === 'daily'
       ? '每日挑战'
-      : `赛季 ${save.season.seasonId} · 第 ${save.game.gameNumber}/${save.game.totalGames} 局`
+      : save.game.totalGames > 0
+        ? `赛季 ${save.season.seasonId} · 第 ${save.game.gameNumber}/${save.game.totalGames} 局`
+        : `赛季 ${save.season.seasonId} · 第 ${save.game.gameNumber} 局`
     : `赛季 ${save.season.seasonId} · 大厅`;
   return {
     savedAt: save.savedAt,
@@ -45,7 +47,7 @@ export function summarizeSave(save: SaveData): SaveSummary {
     detailLabel,
     venueLabel: save.game ? VENUES[save.game.venue]?.name ?? save.game.venue : '—',
     cumulative: human ? human.cumulative : 0,
-    gamesText: `${save.season.gamesPlayed} / ${save.season.totalGames} 局`,
+    gamesText: `已战 ${save.season.gamesPlayed} 局`,
     achievementsCount: Object.keys(save.achievements).length,
     checkinStreak: save.checkin?.streak ?? 0,
   };

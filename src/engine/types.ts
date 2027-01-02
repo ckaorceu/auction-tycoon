@@ -404,13 +404,15 @@ export interface SeasonState {
   seasonId: number;
   seasonSeed: number;
   gamesPlayed: number;
-  totalGames: number;
+  /** 赛季开始 / 结束时间戳（毫秒）：时间制周赛季，每周一 00:00（本地时间）开启，持续 7 天 */
+  startsAt: number;
+  endsAt: number;
   venueGames: Record<VenueId, number>;
   players: Record<PlayerId, SeasonPlayer>;
   results: GameResultSummary[];
   /** 本季签到与每日任务补贴累计（计入玩家累计硬币，单独统计以便复盘对局盈亏） */
   subsidy: Money;
-  /** 最后一局开始前玩家的名次（用于「逆转夺冠」） */
+  /** 最近一局开始前玩家的名次（每局开局前刷新；赛季结束时即最后一局开始前，用于「逆转夺冠」） */
   rankBeforeFinalGame: number | null;
   cumulativeBeforeFinalGame: Record<PlayerId, Money> | null;
 }

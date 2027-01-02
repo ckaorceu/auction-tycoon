@@ -4,9 +4,9 @@ import { buildFacts } from '../engine/blindbox';
 import { normalizeAgentSkill } from '../engine/agents';
 import { defaultDex, normalizeDex } from '../engine/dex';
 import { defaultTasks, normalizeTaskState } from '../engine/tasks';
-import { CATEGORY_IDS, HUMAN_ID, PERSONA_IDS, QUALITY_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
-import { dateKey, freshSeed } from '../engine/rng';
-import { createHonors, createSeason } from '../engine/season';
+import { CATEGORY_IDS, HUMAN_ID, PERSONA_IDS, QUALITY_IDS, VENUE_IDS } from '../engine/constants';
+import { dateKey } from '../engine/rng';
+import { SEASON_DURATION_MS, createHonors, createSeason, createSeasonForTime, seasonWindow } from '../engine/season';
 import type {
   BestRecord,
   ClueKind,
@@ -81,7 +81,7 @@ export function createDefaultSave(now: number): SaveData {
     version: SAVE_VERSION,
     savedAt: now,
     phase: 'MENU',
-    season: createSeason(1, freshSeed()),
+    season: createSeasonForTime(now),
     game: null,
     daily: defaultDaily(),
     achievements: {},
@@ -168,9 +168,28 @@ function normalizeResult(raw: unknown): GameResultSummary | null {
   };
 }
 
-function normalizeSeason(raw: unknown): { season: SeasonState; ok: boolean } {
-  if (!isObj(raw)) return { season: createSeason(1, freshSeed()), ok: false };
-  const base = createSeason(Math.max(1, intOr(raw.seasonId, 1)), numOr(raw.seasonSeed, freshSeed()));
+/**
+ * 赛季存档归一化：
+ * - 新格式（含 startsAt / endsAt 时间窗口）：原样保留窗口与进度（局数不再有上限）；
+ * - 旧版 8 局制（无时间窗口）：保留已有对局进度，迁移到当前自然周赛季（窗口按当前时间对齐、沿用旧赛季种子）。
+ * legacy=true 表示来自旧版 8 局制存档，调用方可据此做阶段兼容。
+ */
+function normalizeSeason(raw: unknown, now: number): { season: SeasonState; ok: boolean; legacy: boolean } {
+  const win = seasonWindow(now);
+  if (!isObj(raw)) return { season: createSeasonForTime(now), ok: false, legacy: false };
+  const hasWindow =
+    typeof raw.startsAt === 'number' &&
+    Number.isFinite(raw.startsAt) &&
+    typeof raw.endsAt === 'number' &&
+    Number.isFinite(raw.endsAt) &&
+    raw.endsAt > raw.startsAt;
+  const legacy = !hasWindow;
+  const base = hasWindow
+    ? createSeason(Math.max(1, intOr(raw.seasonId, win.seasonId)), numOr(raw.seasonSeed, win.seasonSeed), {
+        startsAt: raw.startsAt as number,
+        endsAt: raw.endsAt as number,
+      })
+    : createSeason(win.seasonId, numOr(raw.seasonSeed, win.seasonSeed), win);
   const players: Record<string, SeasonPlayer> = { ...base.players };
   let ok = true;
   const rawPlayers = isObj(raw.players) ? raw.players : null;
@@ -201,8 +220,7 @@ function normalizeSeason(raw: unknown): { season: SeasonState; ok: boolean } {
       if (nr) results.push(nr);
     }
   }
-  const totalGames = clampInt(numOr(raw.totalGames, SEASON_GAMES), 1, SEASON_GAMES);
-  const gamesPlayed = clampInt(numOr(raw.gamesPlayed, results.length), 0, totalGames);
+  const gamesPlayed = Math.max(0, intOr(raw.gamesPlayed, results.length));
   let cumulativeBeforeFinalGame: Record<string, number> | null = null;
   if (isObj(raw.cumulativeBeforeFinalGame)) {
     cumulativeBeforeFinalGame = {};
@@ -220,7 +238,8 @@ function normalizeSeason(raw: unknown): { season: SeasonState; ok: boolean } {
       seasonId: base.seasonId,
       seasonSeed: base.seasonSeed,
       gamesPlayed,
-      totalGames,
+      startsAt: base.startsAt,
+      endsAt: base.endsAt,
       venueGames,
       players: players as SeasonState['players'],
       results,
@@ -229,6 +248,7 @@ function normalizeSeason(raw: unknown): { season: SeasonState; ok: boolean } {
       cumulativeBeforeFinalGame,
     },
     ok,
+    legacy,
   };
 }
 
@@ -477,7 +497,8 @@ function normalizeGame(raw: unknown, venueFromSeason: VenueId | null, now = Date
     venue: venue as VenueId,
     seed: numOr(raw.seed, 0),
     gameNumber: Math.max(1, intOr(raw.gameNumber, 1)),
-    totalGames: clampInt(totalGamesRaw, 1, SEASON_GAMES),
+    // 时间制赛季不限制局数（0 表示不限）；每日挑战 / 旧版联机保留原值
+    totalGames: mode === 'season' ? 0 : Math.max(0, totalGamesRaw),
     lineup: Array.isArray(raw.lineup) ? (raw.lineup as PersistedGame['lineup']) : [],
     box,
     pool,
@@ -529,9 +550,9 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
 
   let recovered = false;
 
-  const seasonNorm = normalizeSeason(raw.season);
+  const seasonNorm = normalizeSeason(raw.season, now);
   if (!seasonNorm.ok) recovered = true;
-  const season = seasonNorm.season;
+  let season = seasonNorm.season;
 
   let phase: Phase = VALID_PHASES.includes(raw.phase as Phase) ? (raw.phase as Phase) : 'MENU';
   if (!VALID_PHASES.includes(raw.phase as Phase)) recovered = true;
@@ -573,9 +594,20 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
       recovered = true;
     }
   }
-  if (phase === 'SEASON_END' && season.gamesPlayed < season.totalGames && !(game && game.mode === 'daily')) {
-    phase = season.gamesPlayed >= season.totalGames ? 'SEASON_END' : 'MENU';
-    recovered = true;
+  if (phase === 'SEASON_END' && !(game && game.mode === 'daily')) {
+    if (seasonNorm.legacy && season.gamesPlayed > 0) {
+      // 旧版 8 局制已结算存档：保留原赛季编号与数据作为已结束赛季展示，点「开启新赛季」后进入当前周赛季
+      const legacyId = isObj(raw.season) ? intOr(raw.season.seasonId, season.seasonId) : season.seasonId;
+      season = {
+        ...season,
+        seasonId: Math.max(1, legacyId),
+        startsAt: now - SEASON_DURATION_MS,
+        endsAt: now - 1,
+      };
+    } else if (season.gamesPlayed <= 0) {
+      phase = 'MENU';
+      recovered = true;
+    }
   }
 
   const save: SaveData = {

@@ -216,15 +216,21 @@ describe('v1.6 联机房间记忆与刷新恢复', () => {
 
   it('保存后可恢复同房同账号，跨账号或超时记录自动拒绝并清理', () => {
     const mod = activeRoomMemo;
-    const now = Date.now();
-    mod.saveActiveRoomMemo('room-1', 'ABC123', 'user-a');
-    expect(mod.loadActiveRoomMemo(now)).toEqual({ roomId: 'room-1', code: 'ABC123', uid: 'user-a', savedAt: now });
-    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-a', now)).toBe(true);
-    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-b', now)).toBe(false);
-    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), null, now)).toBe(false);
-    expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-a', now + 12 * 60 * 60 * 1000 + 1)).toBe(false);
-    expect(mod.loadActiveRoomMemo(now + 13 * 60 * 60 * 1000)).toBeNull();
-    expect(store.size).toBe(0);
+    // 固定时钟，避免跨毫秒边界导致 savedAt 与 now 不一致（偶发失败）
+    const now = 1_800_000_000_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      mod.saveActiveRoomMemo('room-1', 'ABC123', 'user-a');
+      expect(mod.loadActiveRoomMemo(now)).toEqual({ roomId: 'room-1', code: 'ABC123', uid: 'user-a', savedAt: now });
+      expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-a', now)).toBe(true);
+      expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-b', now)).toBe(false);
+      expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), null, now)).toBe(false);
+      expect(mod.canResumeRoom(mod.loadActiveRoomMemo(now), 'user-a', now + 12 * 60 * 60 * 1000 + 1)).toBe(false);
+      expect(mod.loadActiveRoomMemo(now + 13 * 60 * 60 * 1000)).toBeNull();
+      expect(store.size).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('损坏 JSON 与缺字段记录不会导致恢复崩溃', () => {

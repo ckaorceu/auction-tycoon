@@ -38,7 +38,7 @@ function memoryStorage(initial: Record<string, string> = {}): StorageLike & { ma
 }
 
 function makeSave(mutator?: (s: SaveData) => void): SaveData {
-  const s = createDefaultSave(1_766_800_000_000);
+  const s = createDefaultSave(Date.now());
   s.season.players[HUMAN_ID]!.cumulative = 1_250_000;
   const ci = performCheckin(defaultCheckin(), '2026-12-25');
   if (ci.ok) s.checkin = ci.state;
@@ -74,7 +74,7 @@ describe('saveSlots 多槽位存档与导入导出', () => {
     expect(info.summary?.phaseLabel).toBe('大厅');
     expect(info.summary?.cumulative).toBe(1_250_000);
     expect(info.summary?.checkinStreak).toBe(1);
-    expect(summarizeSave(save).gamesText).toBe('0 / 8 局');
+    expect(summarizeSave(save).gamesText).toBe('已战 0 局');
   });
 
   it('空槽位与损坏 JSON：不抛异常，不影响其他槽位', () => {
@@ -157,7 +157,7 @@ describe('saveSlots 多槽位存档与导入导出', () => {
 
 describe('store 集成：签到与多槽位动作', () => {
   function setupStore(mutator?: (s: SaveData) => void) {
-    const save = createDefaultSave(1_700_000_000_000);
+    const save = createDefaultSave(Date.now());
     mutator?.(save);
     useGameStore.getState().bootstrapFromSave(save);
     return save;

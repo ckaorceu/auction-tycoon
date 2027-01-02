@@ -113,7 +113,7 @@ export function SaveManagerModal() {
             阶段：{currentPhaseLabel}
             {game ? ` · ${VENUES[game.venue]?.name ?? game.venue}` : ' · 大厅'}
             {' · '}赛季累计 <b className={human.cumulative >= 0 ? 'pos' : 'neg'}>{fmtSigned(human.cumulative)}</b>
-            {' · '}已完成 {season.gamesPlayed}/{season.totalGames} 局
+            {' · '}已战 {season.gamesPlayed} 局
             {' · '}成就 {Object.keys(achievements).length}
           </p>
           <p className="save-tip">刷新或关闭页面后重新打开会自动接着玩。手动槽位适合「备份一套阵容/进度」或防止误操作。</p>

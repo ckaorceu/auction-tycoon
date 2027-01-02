@@ -1,15 +1,15 @@
 import { motion } from 'framer-motion';
 import { ACHIEVEMENT_DEFS, HUMAN_ID, PERSONAS, PERSON_NAME_BY_ID, VENUES } from '../engine/constants';
-import { rankSeasonPlayers, seasonTitle } from '../engine/season';
+import { rankSeasonPlayers, seasonTitle, seasonWindow } from '../engine/season';
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
-import { fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
+import { fmtCompactSigned, fmtDateRange, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 import { UnlockBanner } from './UnlockBanner';
 
 const MEDALS = ['1', '2', '3', '4'];
 
-/** 赛季结算（8 局后按累计硬币排名）/ 每日挑战结算 */
+/** 赛季结算（周赛到期后按累计硬币排名）/ 每日挑战结算 */
 export function SeasonEndScreen() {
   const season = useGameStore((s) => s.season);
   const game = useGameStore((s) => s.game);
@@ -108,7 +108,8 @@ export function SeasonEndScreen() {
   const bestGame = nets.length > 0 ? Math.max(...nets) : 0;
   const worstGame = nets.length > 0 ? Math.min(...nets) : 0;
   const venueWins = season.results.filter((r) => r.winnerId === HUMAN_ID).length;
-  const title = seasonTitle(humanRank, human.cumulative, season.totalGames);
+  const title = seasonTitle(humanRank, human.cumulative, season.gamesPlayed);
+  const nextSeasonId = seasonWindow(Date.now()).seasonId;
   const playNet = human.cumulative - season.subsidy;
   const maxAbsNet = Math.max(1, ...season.results.map((r) => Math.abs(r.humanNet)));
 
@@ -122,7 +123,7 @@ export function SeasonEndScreen() {
     >
       <header className="season-hero">
         <p className="kicker">
-          SEASON {season.seasonId} · {season.totalGames} 局赛季结算 · 对局种子 #{fmtSeed(season.seasonSeed)}
+          SEASON {season.seasonId} · 周赛 {fmtDateRange(season.startsAt, season.endsAt)} 结算 · 对局种子 #{fmtSeed(season.seasonSeed)}
         </p>
         <div className={`season-title-badge grade-${title.grade}`}>
           <span className="season-title-grade">{title.grade}</span>
@@ -137,7 +138,7 @@ export function SeasonEndScreen() {
         </h1>
         <p className="season-sub">
           {humanRank === 1
-            ? '八局鏖战，你的累计硬币全场最高。眼光、克制与一点点诈唬，缺一不可。'
+            ? '整个赛季的鏖战，你的累计硬币全场最高。眼光、克制与一点点诈唬，缺一不可。'
             : `你最终排名第 ${humanRank}，累计硬币 ${fmtSigned(human.cumulative)}。信息、时机与出价纪律，下个赛季再战。`}
         </p>
       </header>
@@ -279,11 +280,11 @@ export function SeasonEndScreen() {
           查看成就
         </button>
         <button type="button" className="btn btn-primary btn-lg" onClick={() => startNewSeason()}>
-          开启第 {season.seasonId + 1} 赛季 →
+          {nextSeasonId > season.seasonId ? `开启第 ${nextSeasonId} 赛季 →` : '开启新赛季 →'}
         </button>
       </div>
       <p className="season-reset-note">
-        开启新赛季会重置累计硬币、可用硬币与场次进度；已解锁的成就、历史最高累计硬币与跨赛季冠军荣誉会保留。
+        周赛每周一 00:00（本地时间）自动结算并开启新一周；开启新赛季会重置累计硬币、可用硬币与场次进度，已解锁的成就、历史最高累计硬币与跨赛季冠军荣誉会保留。
       </p>
     </motion.main>
   );

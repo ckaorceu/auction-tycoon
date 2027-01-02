@@ -1,4 +1,5 @@
 import { HUMAN_ID, VENUES } from '../engine/constants';
+import { isSeasonExpired } from '../engine/season';
 import { useGameStore } from '../store/gameStore';
 import { useMpUiStore, mpController } from '../online/mpController';
 import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSigned } from '../utils/format';
@@ -25,7 +26,7 @@ export function SettlementPanel() {
   const res = game.settlement;
   const venue = VENUES[game.venue];
   const winner = res.winnerId ? game.players.find((p) => p.id === res.winnerId) : undefined;
-  const isLast = game.mode === 'season' && season.gamesPlayed >= season.totalGames;
+  const isLast = game.mode === 'season' && isSeasonExpired(season, Date.now());
   const myId = game.selfId ?? HUMAN_ID;
   const myPlayer = game.players.find((p) => p.id === myId) ?? game.players[0]!;
   const nextLabel = game.mode === 'online' ? (onlineMeta?.isHost ? '再来一局 »' : '等待房主再来一局') : game.mode === 'daily' ? '完成挑战 →' : isLast ? '赛季结算 →' : '选择下一场 →';
@@ -36,7 +37,7 @@ export function SettlementPanel() {
       <header className="phase-head">
         <div>
           <p className="kicker">
-            {game.mode === 'online' ? `联机对战 · 第 ${game.gameNumber} 局 · 结算` : game.mode === 'daily' ? '每日挑战 · 单局结算' : `第 ${game.gameNumber} / ${game.totalGames} 局 · 收益结算`} · {venue.name}
+            {game.mode === 'online' ? `联机对战 · 第 ${game.gameNumber} 局 · 结算` : game.mode === 'daily' ? '每日挑战 · 单局结算' : `第 ${game.gameNumber} 局 · 收益结算`} · {venue.name}
           </p>
           <h2 className="panel-title">{winner ? `${winner.id === myId ? '你' : winner.name} 拍得盲盒` : '本场流拍'}</h2>
         </div>
@@ -196,8 +197,8 @@ export function SettlementPanel() {
           <span className="phase-status">
             {game.mode === 'season'
               ? compact
-                ? `赛季累计 ${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)}（${season.gamesPlayed}/${season.totalGames}）`
-                : `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 进度 ${season.gamesPlayed} / ${season.totalGames}`
+                ? `赛季累计 ${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)}（已战 ${season.gamesPlayed} 局）`
+                : `赛季累计（你）：${fmtSigned(season.players[HUMAN_ID]?.cumulative ?? 0)} · 已战 ${season.gamesPlayed} 局`
               : game.mode === 'online'
                 ? `联机独立钱包 · 本房间累计净收益 ${fmtSigned(myPlayer.cumulative)}（不影响单机赛季）`
                 : '每日挑战结果已记入今日最佳（不影响赛季累计）'}

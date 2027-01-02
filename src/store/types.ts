@@ -36,7 +36,7 @@ export interface PersistedGame {
   mode: GameMode;
   venue: VenueId;
   seed: number;
-  /** 本局在赛季中的序号（1..8；每日挑战固定为 1） */
+  /** 本局在赛季中的序号（每日挑战固定为 1）；时间制赛季不设总局数上限，totalGames=0 表示不限 */
   gameNumber: number;
   totalGames: number;
   lineup: PersonaId[];

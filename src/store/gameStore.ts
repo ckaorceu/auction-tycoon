@@ -49,7 +49,6 @@ import {
   MAX_ROUNDS,
   PERSONAL_CLUE_DURATION_MS,
   PERSONAS,
-  SEASON_GAMES,
   SHARED_CLUE_DURATION_MS,
   VENUES,
 } from '../engine/constants';
@@ -67,14 +66,15 @@ import {
   type TaskState,
 } from '../engine/tasks';
 import type { CheckinState } from '../engine/checkin';
-import { dailySeed, dateKey, deriveRng, deriveSeed, freshSeed } from '../engine/rng';
+import { dailySeed, dateKey, deriveRng, deriveSeed } from '../engine/rng';
 import {
   ALL_SEASON_IDS,
   applySettlementToSeason,
   buildGamePlayers,
   createHonors,
-  createSeason,
+  createSeasonForTime,
   createSeasonPlayers,
+  isSeasonExpired,
   pickAiLineup,
   rankOf,
   recordSeasonHonor,
@@ -254,6 +254,11 @@ export interface GameStoreActions {
   goSettlement(): void;
   proceedFromSettlement(): void;
   startNewSeason(): void;
+  /**
+   * 时间制赛季到点检查：仅在 MENU 阶段调用（对局与结算中不打断）。
+   * 已过期且有进度 → 结算并进入 SEASON_END；空赛季 → 直接进入当前时间对应的新赛季。
+   */
+  checkSeasonRollover(now?: number): void;
   backToMenu(): void;
   /** 每日签到：仅在 MENU 阶段发放奖励到赛季累计，todayStr 可注入用于测试 */
   checkInNow(todayStr?: string): boolean;
@@ -588,7 +593,7 @@ function createGameState(params: {
     agentSkill: resolvedSkill,
   };
 
-  const title = mode === 'daily' ? '每日挑战' : `第 ${gameNumber}/${totalGames} 局`;
+  const title = mode === 'daily' ? '每日挑战' : totalGames > 0 ? `第 ${gameNumber}/${totalGames} 局` : `第 ${gameNumber} 局`;
   game = pushLog(
     game,
     'system',
@@ -938,6 +943,32 @@ function scheduleEmoteClear(seq: number, ms: number): void {
   }, ms);
 }
 
+/** 结束当前赛季：结算成就、最高纪录与跨赛季荣誉，并切到赛季结算页 */
+function finalizeSeasonAt(s: GameStoreState, now: number): Partial<GameStoreState> {
+  const finalRank = rankOf(s.season, HUMAN_ID);
+  const candidateIds = evaluateSeasonAchievements({
+    humanId: HUMAN_ID,
+    finalRank,
+    rankBeforeFinalGame: s.season.rankBeforeFinalGame,
+    gamesPlayed: s.season.gamesPlayed,
+  });
+  const merged = mergeAchievements(s.achievements, candidateIds, now);
+  const humanCum = s.season.players[HUMAN_ID]?.cumulative ?? 0;
+  let best = s.best;
+  if (humanCum > 0 && (!best || humanCum > best.cumulative)) {
+    best = { cumulative: humanCum, seasonId: s.season.seasonId, achievedAt: now };
+  }
+  return {
+    phase: 'SEASON_END',
+    achievements: merged.next,
+    pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
+    best,
+    honors: recordSeasonHonor(s.honors, s.season.seasonId, finalRank),
+    game: null,
+    modal: null,
+  };
+}
+
 function buildInitialState(): GameStoreState {
   const now = Date.now();
   const fresh = createDefaultSave(now);
@@ -1030,6 +1061,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       toasts: [],
       toastSeq: 0,
     });
+    get().checkSeasonRollover(now);
   },
 
   openModal(kind) {
@@ -1205,11 +1237,14 @@ export const useGameStore = create<GameStore>()((set, get) => ({
   /* ------------------------------ 入场 ------------------------------ */
 
   selectVenue(venue) {
-    const s = get();
+    let s = get();
     if (s.phase !== 'MENU') return;
-    if (s.season.gamesPlayed >= s.season.totalGames) {
-      s.toast('本赛季已完成，请先开启新赛季', 'info');
-      return;
+    const now = Date.now();
+    if (isSeasonExpired(s.season, now)) {
+      // 赛季已到结束时间：有进度则先结算（进入 SEASON_END）；空赛季自动切换当前周后可继续入场
+      get().checkSeasonRollover(now);
+      s = get();
+      if (s.phase !== 'MENU' || isSeasonExpired(s.season, now)) return;
     }
     const human = s.season.players[HUMAN_ID];
     if (!human) return;
@@ -1220,27 +1255,24 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       return;
     }
     const gameNumber = s.season.gamesPlayed + 1;
-    let season = s.season;
-    // 最后一局开始前记录名次与累计（用于「逆转夺冠」）
-    if (gameNumber === season.totalGames && season.rankBeforeFinalGame === null) {
-      const cumulativeBeforeFinalGame: Record<PlayerId, Money> = {};
-      for (const id of ALL_SEASON_IDS) cumulativeBeforeFinalGame[id] = season.players[id]?.cumulative ?? 0;
-      season = {
-        ...season,
-        rankBeforeFinalGame: rankOf(season, HUMAN_ID),
-        cumulativeBeforeFinalGame,
-      };
-    }
+    // 每局开始前记录名次与累计；赛季结束时保留的即最后一局开始前的数据（用于「逆转夺冠」）
+    const cumulativeBeforeFinalGame: Record<PlayerId, Money> = {};
+    for (const id of ALL_SEASON_IDS) cumulativeBeforeFinalGame[id] = s.season.players[id]?.cumulative ?? 0;
+    const season = {
+      ...s.season,
+      rankBeforeFinalGame: rankOf(s.season, HUMAN_ID),
+      cumulativeBeforeFinalGame,
+    };
     const seed = deriveSeed(season.seasonSeed, 'game', gameNumber);
     const built = createGameState({
       mode: 'season',
       venue,
       seed,
       gameNumber,
-      totalGames: season.totalGames,
+      totalGames: 0,
       seasonPlayers: season.players,
       agentSkill: s.agentSkill,
-      lineup: seasonAiLineup(season.seasonSeed, gameNumber, season.totalGames),
+      lineup: seasonAiLineup(season.seasonSeed, gameNumber),
     });
     set({ ...built, season, pendingUnlocks: [], modal: null, toastSeq: s.toastSeq });
     playSound('click');
@@ -1948,30 +1980,11 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       return;
     }
 
-    if (s.season.gamesPlayed >= s.season.totalGames) {
-      const now = Date.now();
+    // 时间制赛季：本局结束（并已计入当前赛季）时如果赛季已到结束时间，直接进入赛季结算
+    const now = Date.now();
+    if (isSeasonExpired(s.season, now)) {
       const finalRank = rankOf(s.season, HUMAN_ID);
-      const candidateIds = evaluateSeasonAchievements({
-        humanId: HUMAN_ID,
-        finalRank,
-        rankBeforeFinalGame: s.season.rankBeforeFinalGame,
-        gamesPlayed: s.season.gamesPlayed,
-      });
-      const merged = mergeAchievements(s.achievements, candidateIds, now);
-      const humanCum = s.season.players[HUMAN_ID]?.cumulative ?? 0;
-      let best = s.best;
-      if (humanCum > 0 && (!best || humanCum > best.cumulative)) {
-        best = { cumulative: humanCum, seasonId: s.season.seasonId, achievedAt: now };
-      }
-      set({
-        phase: 'SEASON_END',
-        achievements: merged.next,
-        pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
-        best,
-        honors: recordSeasonHonor(s.honors, s.season.seasonId, finalRank),
-        game: null,
-        modal: null,
-      });
+      set(finalizeSeasonAt(s, now));
       playSound(finalRank === 1 ? 'win' : 'click');
       return;
     }
@@ -1982,9 +1995,26 @@ export const useGameStore = create<GameStore>()((set, get) => ({
 
   startNewSeason() {
     if (get().onlineActive || get().challengeActive) return;
-    const season = createSeason(get().season.seasonId + 1, freshSeed(), SEASON_GAMES);
+    // 按当前时间开启对应的周赛季（赛季编号/种子/起止时间均由时间窗口决定）
+    const season = createSeasonForTime(Date.now());
     set({ season, game: null, phase: 'MENU', modal: null, pendingUnlocks: [], toasts: [] });
     playSound('click');
+  },
+
+  checkSeasonRollover(now = Date.now()) {
+    const s = get();
+    if (!s.hydrated || s.onlineActive || s.challengeActive) return;
+    if (s.phase === 'SEASON_END' || s.phase !== 'MENU') return;
+    if (!isSeasonExpired(s.season, now)) return;
+    // 空赛季（既无对局也无补贴）直接切换到当前时间对应的赛季，不展示空结算
+    if (s.season.gamesPlayed <= 0 && s.season.subsidy <= 0) {
+      set({ season: createSeasonForTime(now), game: null, modal: null });
+      return;
+    }
+    const finalRank = rankOf(s.season, HUMAN_ID);
+    set(finalizeSeasonAt(s, now));
+    get().toast(`第 ${s.season.seasonId} 赛季已结束，按累计硬币结算`, finalRank === 1 ? 'gold' : 'info');
+    playSound(finalRank === 1 ? 'win' : 'click');
   },
 
   backToMenu() {
@@ -1996,6 +2026,8 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       return;
     }
     set({ phase: 'MENU', game: null, modal: null, pendingUnlocks: [] });
+    // 回到大厅时立即检查赛季是否到点（对局/每日挑战期间可能已跨周）
+    get().checkSeasonRollover();
     playSound('click');
   },
 

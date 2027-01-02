@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ACHIEVEMENT_DEFS,
   HUMAN_ID,
@@ -19,7 +19,7 @@ import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
 import { useCompactLandscape } from '../hooks/useCompactLandscape';
 import { useNarrowViewport } from '../hooks/useNarrowViewport';
 import { useMpUiStore } from '../online/mpController';
-import { fmtCompact, fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
+import { fmtCompact, fmtCompactSigned, fmtDateRange, fmtDuration, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { AGENTS } from '../engine/agents';
 import { DEX_TOTAL, dexCount } from '../engine/dex';
 import { claimableCount } from '../engine/tasks';
@@ -65,7 +65,21 @@ export function MenuScreen() {
   const unlockedCount = ACHIEVEMENT_DEFS.filter((a) => achievements[a.id] !== undefined).length;
   const daySeed = dailySeed(today);
   const playedToday = daily.lastDate === today;
-  const progressPct = Math.min(100, (season.gamesPlayed / season.totalGames) * 100);
+  // 时间制赛季：每 15 秒刷新一次倒计时，并在到点时触发赛季结算/切换
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => {
+      setNow(Date.now());
+      useGameStore.getState().checkSeasonRollover();
+    };
+    const timer = window.setInterval(tick, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const remainingMs = Math.max(0, season.endsAt - now);
+  const seasonRange = fmtDateRange(season.startsAt, season.endsAt);
+
+  const span = Math.max(1, season.endsAt - season.startsAt);
+  const progressPct = Math.min(100, Math.max(0, ((now - season.startsAt) / span) * 100));
   const todayStr = dateKey(new Date());
   const checkinGate = canCheckin(checkin, todayStr);
   const nextCheckin = previewNextCheckin(checkin, todayStr);
@@ -84,7 +98,7 @@ export function MenuScreen() {
   const leadOverNext = nextRankId ? human.cumulative - season.players[nextRankId]!.cumulative : 0;
   const goalText =
     season.gamesPlayed === 0
-      ? '新赛季开局 · 目标：8 局累计登顶'
+      ? '新赛季开局 · 目标：本周累计登顶'
       : prevRankId
         ? gapToPrev > 0
           ? `距第 ${humanRank - 1} 名 ${PERSON_NAME_BY_ID[prevRankId] ?? prevRankId} 还差 ${fmtMoney(gapToPrev)}`
@@ -94,8 +108,8 @@ export function MenuScreen() {
             ? `榜首领先第 2 名 ${fmtMoney(leadOverNext)}`
             : '并列榜首，下局扩大优势'
           : '赛季第一行';
-  const nextGameNo = Math.min(season.gamesPlayed + 1, season.totalGames);
-  const nextLineup = seasonAiLineup(season.seasonSeed, nextGameNo, season.totalGames);
+  const nextGameNo = season.gamesPlayed + 1;
+  const nextLineup = seasonAiLineup(season.seasonSeed, nextGameNo);
   const nextRest = PERSONA_IDS.find((id) => !nextLineup.includes(id));
 
   return (
@@ -116,7 +130,7 @@ export function MenuScreen() {
           {!compact ? <span className="ic-brand-sub">盲盒博弈</span> : null}
         </div>
         <div className="ic-menu-top-right">
-          <span className="ic-top-pill">赛季 {season.seasonId} · {season.gamesPlayed}/{season.totalGames} 局</span>
+          <span className="ic-top-pill" title={`周赛 ${seasonRange} · 每周一 00:00 结算`}>赛季 {season.seasonId} · 剩 {fmtDuration(remainingMs)}</span>
           {compact ? <span className="ic-top-pill">连签 {checkin.streak} 天</span> : null}
           <div className="ic-balance-pill" title={`可用硬币 ${fmtMoney(coins)}（赛季累计净收益 ${fmtMoney(human.cumulative)}）`}>
             <span className="ic-balance-lbl">{compact ? '硬币' : '可用硬币'}</span>
@@ -232,9 +246,9 @@ export function MenuScreen() {
         <section className="ic-menu-more" aria-label="赛季进度、签到与每日挑战详情">
           <div className="ic-dark-card ic-season-card">
             <div className="ic-season-head">
-              <b>第 {season.seasonId} 赛季 · 已完成 {season.gamesPlayed} / {season.totalGames} 局</b>
+              <b>第 {season.seasonId} 赛季 · 剩 {fmtDuration(remainingMs)}</b>
               <span>
-                胜场 {human.wins} · 4 位 AI 均衡轮换
+                周赛 {seasonRange} · 已战 {season.gamesPlayed} 局 · 胜场 {human.wins} · 4 位 AI 均衡轮换
                 {honors.championships > 0 ? ` · 历史夺冠 ${honors.championships} 次` : ''}
               </span>
             </div>

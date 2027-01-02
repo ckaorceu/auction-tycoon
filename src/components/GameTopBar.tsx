@@ -98,7 +98,7 @@ export function GameTopBar() {
         >
           <BackArrowIcon />
         </button>
-        <span className="ic-tb-venue">{compactUi ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : `第 ${game.gameNumber}/${game.totalGames} 局`}`}</span>
+        <span className="ic-tb-venue">{compactUi ? venue.name : `${venue.name} · ${game.mode === 'daily' ? '每日挑战' : game.totalGames > 0 ? `第 ${game.gameNumber}/${game.totalGames} 局` : `第 ${game.gameNumber} 局`}`}</span>
         {godActive ? (
           <span className="ic-god-chip" title="上帝模式已开启：全知盲盒 + 无限硬币 + 精确估值（仅单机生效）">上帝模式</span>
         ) : null}

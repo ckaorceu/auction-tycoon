@@ -5,12 +5,11 @@ import {
   MIN_COINS_FLOOR,
   PERSONA_IDS,
   PERSON_NAME_BY_ID,
-  SEASON_GAMES,
   START_COINS,
   VENUES,
   WAN,
 } from './constants';
-import { deriveRng } from './rng';
+import { deriveRng, deriveSeed } from './rng';
 import type {
   GameMode,
   GamePlayer,
@@ -43,12 +42,76 @@ export function createSeasonPlayers(): Record<PlayerId, SeasonPlayer> {
   return out;
 }
 
-export function createSeason(seasonId: number, seasonSeed: number, totalGames: number = SEASON_GAMES): SeasonState {
+/* ------------------------------ 时间制周赛季 ------------------------------ */
+
+/** 赛季时长：7 天（每周一 00:00 本地时间开启新赛季） */
+export const SEASON_DURATION_DAYS = 7;
+export const SEASON_DURATION_MS = SEASON_DURATION_DAYS * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 赛季编号基准：2026-01-05（周一）为第 1 赛季 */
+const SEASON_EPOCH_UTC_DAY = Math.floor(Date.UTC(2026, 0, 5) / DAY_MS);
+/** 赛季种子根：赛季种子完全由赛季编号派生，同一周所有玩家一致 */
+const SEASON_SEED_ROOT = 0x5ea50a;
+
+function localDayNumber(now: number): number {
+  const d = new Date(now);
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS);
+}
+
+function localMidnightOfDay(dayNumber: number): number {
+  const utc = new Date(dayNumber * DAY_MS);
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), 0, 0, 0, 0).getTime();
+}
+
+export interface SeasonWindow {
+  seasonId: number;
+  seasonSeed: number;
+  startsAt: number;
+  endsAt: number;
+}
+
+/** 给定时间点所属的周赛季（本地时间周一 00:00 ~ 下周一 00:00；由日期差计算，避免夏令时误差） */
+export function seasonWindow(now: number): SeasonWindow {
+  const day = localDayNumber(now);
+  const weekIndex = Math.floor((day - SEASON_EPOCH_UTC_DAY) / 7);
+  const mondayDay = SEASON_EPOCH_UTC_DAY + weekIndex * 7;
+  const seasonId = Math.max(1, weekIndex + 1);
+  return {
+    seasonId,
+    seasonSeed: deriveSeed(SEASON_SEED_ROOT, 'season', seasonId),
+    startsAt: localMidnightOfDay(mondayDay),
+    endsAt: localMidnightOfDay(mondayDay + 7),
+  };
+}
+
+/** 按时间点创建当前周赛季（种子、编号与起止时间均由时间窗口决定） */
+export function createSeasonForTime(now: number): SeasonState {
+  const win = seasonWindow(now);
+  return createSeason(win.seasonId, win.seasonSeed, win);
+}
+
+/** 赛季是否已到结束时间（时间制下赛季按到期结束，与对局数无关） */
+export function isSeasonExpired(season: Pick<SeasonState, 'endsAt'>, now: number): boolean {
+  return now >= season.endsAt;
+}
+
+/** 赛季剩余毫秒（已结束则为负数） */
+export function seasonRemainingMs(season: Pick<SeasonState, 'endsAt'>, now: number): number {
+  return season.endsAt - now;
+}
+
+export function createSeason(
+  seasonId: number,
+  seasonSeed: number,
+  window?: Pick<SeasonWindow, 'startsAt' | 'endsAt'>,
+): SeasonState {
+  const win = window ?? seasonWindow(Date.now());
   return {
     seasonId,
     seasonSeed,
     gamesPlayed: 0,
-    totalGames,
+    startsAt: win.startsAt,
+    endsAt: win.endsAt,
     venueGames: { mass: 0, nouveau: 0, tycoon: 0 },
     players: createSeasonPlayers(),
     results: [],
@@ -113,10 +176,10 @@ export function pickAiLineup(seed: number): PersonaId[] {
 }
 
 /**
- * 赛季 AI 轮休序列：每局轮休 1 位，8 局赛季中 4 位 AI 各恰好轮休 2 局（出勤各 6 局）。
- * 由 seasonSeed 确定性生成并打散顺序，避免纯随机抽签导致某位 AI 长期缺席、累计排名失真。
+ * 赛季 AI 轮休序列：每局轮休 1 位，一个周期（默认 4 局）内 4 位 AI 各恰好轮休 1 局。
+ * 由 seasonSeed 确定性生成并打散顺序，时间制赛季按周期循环，避免某位 AI 长期缺席、累计排名失真。
  */
-export function seasonRestOrder(seasonSeed: number, totalGames: number = SEASON_GAMES): PersonaId[] {
+export function seasonRestOrder(seasonSeed: number, totalGames: number = PERSONA_IDS.length): PersonaId[] {
   const count = Math.max(1, Math.floor(totalGames));
   const base = Math.floor(count / PERSONA_IDS.length);
   const extra = count % PERSONA_IDS.length;
@@ -129,8 +192,8 @@ export function seasonRestOrder(seasonSeed: number, totalGames: number = SEASON_
   return deriveRng(seasonSeed, 'season-rest-order').shuffle(rest);
 }
 
-/** 赛季第 gameNumber 局的三名 AI 对手（4 位 AI 均衡轮换，每位缺席次数相同） */
-export function seasonAiLineup(seasonSeed: number, gameNumber: number, totalGames: number = SEASON_GAMES): PersonaId[] {
+/** 赛季第 gameNumber 局的三名 AI 对手（4 位 AI 均衡轮换，按周期循环） */
+export function seasonAiLineup(seasonSeed: number, gameNumber: number, totalGames: number = PERSONA_IDS.length): PersonaId[] {
   const order = seasonRestOrder(seasonSeed, totalGames);
   const rest = order[(Math.max(1, Math.floor(gameNumber)) - 1) % order.length]!;
   return PERSONA_IDS.filter((id) => id !== rest);
@@ -142,9 +205,15 @@ export interface SeasonTitle {
   subtitle: string;
 }
 
-/** 赛季称号：按最终名次与累计盈亏给出阶段反馈 */
-export function seasonTitle(rank: number, cumulative: Money, totalGames: number = SEASON_GAMES): SeasonTitle {
-  if (rank === 1) return { grade: 'S', name: '赛季冠军', subtitle: `${totalGames} 局登顶，全场累计最高` };
+/** 赛季称号：按最终名次与累计盈亏给出阶段反馈（gamesPlayed 为可选的本季对局数，仅用于文案） */
+export function seasonTitle(rank: number, cumulative: Money, gamesPlayed = 0): SeasonTitle {
+  if (rank === 1) {
+    return {
+      grade: 'S',
+      name: '赛季冠军',
+      subtitle: gamesPlayed > 0 ? `${gamesPlayed} 局登顶，全场累计最高` : '本季登顶，全场累计最高',
+    };
+  }
   if (rank === 2) return { grade: 'A', name: '亚军 · 精准猎手', subtitle: '紧咬榜首，只差一步封王' };
   if (rank === 3) return { grade: 'A', name: '季军 · 眼力见长', subtitle: '信息判断与出价纪律均已成型' };
   if (cumulative > 0) return { grade: 'B', name: '鉴宝行家', subtitle: '赛季实现正收益，下季继续冲榜' };

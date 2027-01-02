@@ -2516,19 +2516,31 @@ code {
    桌面 / 平板自适应：中等窗口 Dock 换行；宽屏按视口放大大厅主体
    ========================================================================== */
 
-/* 非手机紧凑屏（宽度 ≥681 且高度 >560）：底部 Dock 允许换行并吸底，避免中等窗口按钮被挤出视口 */
+/* 非手机紧凑屏（宽度 ≥681 且高度 >560）：大厅改为「内容滚动区 + 底部固定 Dock」，
+ * Dock 不再 sticky 覆盖内容，杜绝每日签到 / 每日挑战等卡片按钮被压住点不开 */
 @media (min-width: 681px) and (min-height: 561px) {
-  /* overflow-x: clip 不产生滚动容器，保证底部 Dock 的 sticky 生效 */
   .menu-screen.ic-menu {
+    height: 100dvh;
+    min-height: 0;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+  .menu-screen.ic-menu > .ic-menu-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     overflow-x: clip;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(217, 243, 79, 0.28) transparent;
   }
   .ic-menu-dock {
     flex-wrap: wrap;
     height: auto;
     min-height: 50px;
     row-gap: 6px;
-    position: sticky;
-    bottom: 0;
+    position: relative;
+    bottom: auto;
     z-index: 20;
   }
   .ic-dock-left,
@@ -3106,4 +3118,23 @@ code {
   line-height: 1.7;
   padding-top: 10px;
   border-top: 1px dashed #35342f;
+}
+
+
+/* 大厅滚动内容容器：手机竖屏 / 紧凑横屏仍随页面滚动，桌面与平板由上方媒体查询切成内部滚动区 */
+.ic-menu-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+.ic-menu-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.ic-menu-scroll::-webkit-scrollbar-thumb {
+  background: rgba(217, 243, 79, 0.25);
+  border-radius: 3px;
 }

@@ -160,10 +160,11 @@ export function MenuScreen() {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
     >
-      <div className="ic-watermark wm-a" aria-hidden="true">AUCTION</div>
-      <div className="ic-watermark wm-b" aria-hidden="true">BLIND BOX</div>
+      <div className="ic-menu-scroll" id="ic-menu-scroll">
+        <div className="ic-watermark wm-a" aria-hidden="true">AUCTION</div>
+        <div className="ic-watermark wm-b" aria-hidden="true">BLIND BOX</div>
 
-      <header className="ic-topbar ic-menu-top">
+        <header className="ic-topbar ic-menu-top">
         <div className="ic-menu-brand">
           <span className="ic-brand-emblem" aria-hidden="true"><GavelIcon size={18} /></span>
           <h1>拍卖大亨</h1>
@@ -356,6 +357,7 @@ export function MenuScreen() {
           </div>
         </section>
       ) : null}
+      </div>
 
       <footer className="ic-menu-dock">
         <div className="ic-dock-left">

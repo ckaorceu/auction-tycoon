@@ -1,12 +1,12 @@
 {
-  "versionName": "2.3.3",
-  "versionCode": 33,
+  "versionName": "2.3.4",
+  "versionCode": 34,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/latest/download/auction-tycoon-android.apk",
-  "sha256": "1e15c52d502129d3ef67a600d192c6f90ca50577c8717c7bdcf5484ed220a4a6",
-  "size": 7099184,
-  "notes": "v2.3.3 网页版推荐安卓版：\n- 网页端大厅顶部新增「推荐下载安卓版」横幅（可关闭）\n- 安卓手机浏览器首次访问自动推荐一次安卓版，看过不再打扰\n- 下载弹窗展示版本 / 体积 / SHA-256 与站点、CNB、GitHub 三下载源\n- 底部 Dock 新增「安卓版」入口，设置内也可随时打开下载弹窗\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "c21e0c61f715b2be7c787dd775fb97d418e32c3f86b129a6205e40cffb5e7bd5",
+  "size": 7099307,
+  "notes": "v2.3.4 修复大厅按钮被 Dock 遮挡：\n- 修复桌面 / 平板窗口下底部 Dock 盖住每日签到、签到日历、开始每日挑战等按钮导致点不开\n- 大厅改为独立滚动内容区 + 底部固定 Dock，内容可滚轮滚动、卡片按钮全部可点\n- 手机竖屏与紧凑横屏保持原有整页滚动布局\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-02"
 }

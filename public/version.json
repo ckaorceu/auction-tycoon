@@ -1,12 +1,12 @@
 {
-  "versionName": "2.2.0",
-  "versionCode": 29,
+  "versionName": "2.3.0",
+  "versionCode": 30,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/latest/download/auction-tycoon-android.apk",
-  "sha256": "297889f10283254a86e92ce2a79bf4bcfabca6cbf88eff6bba0767dc4e402fca",
-  "size": 7092490,
-  "notes": "v2.2.0 可玩性与赛季优化：\n- 赛季 4 位 AI 均衡轮换：8 局各出勤 6 局、各轮休 2 局，累计排名更公平\n- 大厅显示下局对手预览与距上一名差距，赛季目标更清晰\n- 签到/任务补贴单列统计，结算页拆分「对局净收益」与「赛季补贴」\n- 新增跨赛季冠军荣誉、赛季称号（S/A/B/C）与 8 局净收益走势图\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "00cd9927d911cc5f92d82af6b2c093aad768a95e60bc704ed18453b63fdece9c",
+  "size": 7093489,
+  "notes": "v2.3.0 时间制周赛季：\n- 赛季改为按周计时：每周一 00:00（本地时间）自动结算上一周并开启新一周，一周内对局数不限\n- 大厅显示赛季倒计时与周赛日期范围，进度条按时间推进\n- 到期自动按累计硬币结算进入赛季结算页；空赛季静默切换；跨周对局计入旧赛季\n- AI 均衡轮换改为 4 局一周期循环；旧存档保留进度自动迁移\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-02"
 }

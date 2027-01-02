@@ -261,10 +261,8 @@
 3. **安卓原生 APK（Capacitor 7 封装）**：
    - 包名 `com.ckaorceu.auctiontycoon`，应用名「拍卖大亨」，自定义金色拍卖槌图标与深色启动画面；
    - `AndroidManifest.xml` 设置 `android:screenOrientation="sensorLandscape"`（支持正反向横屏系统级锁定）；物理返回键优先关闭当前弹窗，否则最小化应用而不直接杀进程；WebView 内 `localStorage` 同样持久化签到、存档与进度。
-   - **直接下载**：GitHub Releases 每个版本会有独立 Release（如 `v2.1.12`），资产名为 `auction-tycoon-android.apk`（Debug 签名，安装时允许「未知来源应用」即可）；`releases/latest/download/auction-tycoon-android.apk` 与旧的 `android-v1.1.0` 固定链接都会同步为最新包。
-   - **GitHub Actions 自动打包**：工作流 `.github/workflows/android-apk.yml`。可在仓库 Actions 页手动触发（`workflow_dispatch`，仅构建并上传 artifact），或推送 `android-v*` 标签（如 `git tag android-v2.1.12 && git push github android-v2.1.12`）自动跑测试、构建并把 APK 发布到对应 Release，同时同步旧的固定下载 Release。产物名为 `auction-tycoon-android.apk`。
-     - 工作流通过仓库 Secret `ANDROID_KEYSTORE_BASE64`（现有 `debug.keystore` 的 base64）恢复同一签名，因此自动构建的包与本地包签名一致、可直接覆盖安装。
-     - 构建前会移走仓库内 `public/downloads`，防止把已有安装包打进 APK 自身；构建后校验证书指纹（`33:46:40:…:52:AE`）、版本信息与无内嵌下载目录。
+   - **直接下载**：GitHub Releases 中的 `android-v1.1.0` 提供已编译的 `auction-tycoon-android.apk`（Debug 签名，安装时允许「未知来源应用」即可；若手机提示风险属未上架应用商店的正常提示）。
+   - **GitHub Actions 自动打包**：工作流 `.github/workflows/android-apk.yml`。可在仓库 Actions 页手动触发（`workflow_dispatch`），或推送 `android-v*` 标签自动构建测试并把 APK 发布到对应 Release。产物名为 `auction-tycoon-android.apk`。
    - **本地用 Android Studio 构建**：安装 JDK 21 与 Android SDK 35 → `npm install` → `npm run cap:sync`（先构建 Web 再 `cap sync`）→ 用 Android Studio 打开 `android/` 目录，或命令行执行 `cd android && ./gradlew assembleDebug`（本机 `sdk.dir` 写入 `android/local.properties`，该文件已被 gitignore）。若本机 `~/.gradle/init.gradle` 有自定义语法报错，可用 `GRADLE_USER_HOME` 指定干净目录隔离。
 
 ### 0.4 v1.1.1 逻辑与显示自检修复记录

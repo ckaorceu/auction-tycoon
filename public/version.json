@@ -1,12 +1,12 @@
 {
-  "versionName": "2.1.12",
-  "versionCode": 27,
+  "versionName": "2.1.13",
+  "versionCode": 28,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/latest/download/auction-tycoon-android.apk",
-  "sha256": "ae8d4c9347f500f6771506d5670842d37f6462af83b8d219fdc3ba675ec48998",
-  "size": 7089228,
-  "notes": "v2.1.12 屏幕自适应与 Releases 发布方式调整：\n- 竖屏/窄屏：大厅顶栏换行、底部 Dock 多行居中；对局顶栏精简按钮、阶段胶囊换行居中并吸顶\n- 设置弹窗窄屏下按钮自适应宽度，说明文字不再被挤成竖排\n- 多尺寸实测（320~2560 宽、竖屏与横屏）无横向溢出、无报错\n- 每个版本改为发布独立 GitHub Release，备用下载走 releases/latest\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "13438b740333115e94c1c50c4ce890765811d8fdf8f81d539e5c992ca18d3b04",
+  "size": 7090067,
+  "notes": "v2.1.13 网页桌面/平板自适应：\n- 宽屏（横屏 ≥1000px）：大厅场次卡、统计条、赛季卡片与底部 Dock 按视口流式放大并保持居中，不再挤在中间固定小列\n- 中等窗口（681–999px 宽、高 >560）：底部 Dock 自动换行并吸底，按钮不再溢出或被裁切\n- 竖屏平板 Dock 吸底、场次卡两列换行；手机竖屏与紧凑横屏保持原样\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-02"
 }

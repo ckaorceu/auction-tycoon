@@ -13,6 +13,7 @@ import type {
   MoneyRange,
   Phase,
   PlayerId,
+  SeasonHonors,
   Settings,
   SeasonState,
 } from '../engine/types';
@@ -96,6 +97,8 @@ export interface SaveData {
   tasks: TaskState;
   /** 常驻代理人授权（仅下局单机赛季生效） */
   agentSkill: AgentSkillId;
+  /** 跨赛季荣誉（赛季数、夺冠次数与夺冠赛季） */
+  honors: SeasonHonors;
 }
 
 export type ToastTone = 'info' | 'gold' | 'danger';

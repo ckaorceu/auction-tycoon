@@ -72,10 +72,13 @@ import {
   ALL_SEASON_IDS,
   applySettlementToSeason,
   buildGamePlayers,
+  createHonors,
   createSeason,
   createSeasonPlayers,
   pickAiLineup,
   rankOf,
+  recordSeasonHonor,
+  seasonAiLineup,
   venueUnlockStatus,
 } from '../engine/season';
 import { computeSettlement } from '../engine/settlement';
@@ -190,6 +193,8 @@ export interface GameStoreState {
   tasks: TaskState;
   /** 常驻代理人授权（仅下局单机赛季生效） */
   agentSkill: AgentSkillId;
+  /** 跨赛季荣誉（开新赛季保留） */
+  honors: SaveData['honors'];
   /** 最近一条对局表情气泡（本地展示） */
   emote: ActiveEmote | null;
   emoteSeq: number;
@@ -527,12 +532,14 @@ function createGameState(params: {
   totalGames: number;
   seasonPlayers: Record<PlayerId, SeasonPlayer>;
   agentSkill?: AgentSkillId;
+  /** 赛季均衡轮换阵容；不传则按单局种子抽签（每日挑战 / 联机） */
+  lineup?: PersonaId[];
 }): BuiltGame {
   const { mode, venue, seed, gameNumber, totalGames, seasonPlayers } = params;
   const resolvedSkill = skillForMode(mode, params.agentSkill ?? 'none');
   const venueDef = VENUES[venue];
   const box: BlindBox = generateBlindBox(venue, seed);
-  const lineup: PersonaId[] = pickAiLineup(seed);
+  const lineup: PersonaId[] = params.lineup ?? pickAiLineup(seed);
   const players = buildGamePlayers(seasonPlayers, lineup, seed, venue);
   // 入场费实时从钱包扣除；所有费用记入 spend 供结算公式核算，结算时入账藏品差价或分红
   for (const p of players) {
@@ -947,6 +954,7 @@ function buildInitialState(): GameStoreState {
     dex: fresh.dex,
     tasks: fresh.tasks,
     agentSkill: fresh.agentSkill,
+    honors: fresh.honors,
     emote: null,
     emoteSeq: 0,
     slotRevision: 0,
@@ -1012,6 +1020,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       dex: normalizeDex(src.dex),
       tasks: rollTasks(normalizeTaskState(src.tasks, dateKey(new Date(now))), dateKey(new Date(now))),
       agentSkill: normalizeAgentSkill(src.agentSkill),
+      honors: src.honors,
       emote: null,
       emoteSeq: 0,
       pendingUnlocks: [],
@@ -1182,6 +1191,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       dex: fresh.dex,
       tasks: fresh.tasks,
       agentSkill: 'none',
+      honors: createHonors(),
       emote: null,
       pendingUnlocks: [],
       modal: null,
@@ -1230,6 +1240,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       totalGames: season.totalGames,
       seasonPlayers: season.players,
       agentSkill: s.agentSkill,
+      lineup: seasonAiLineup(season.seasonSeed, gameNumber, season.totalGames),
     });
     set({ ...built, season, pendingUnlocks: [], modal: null, toastSeq: s.toastSeq });
     playSound('click');
@@ -1957,6 +1968,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         achievements: merged.next,
         pendingUnlocks: [...s.pendingUnlocks, ...merged.unlocked],
         best,
+        honors: recordSeasonHonor(s.honors, s.season.seasonId, finalRank),
         game: null,
         modal: null,
       });
@@ -2006,7 +2018,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     if (human) {
       players[HUMAN_ID] = { ...human, cumulative: human.cumulative + res.reward };
     }
-    set({ checkin: res.state, season: { ...s.season, players } });
+    set({ checkin: res.state, season: { ...s.season, players, subsidy: s.season.subsidy + res.reward } });
     playSound('coin');
     s.toast(
       `签到成功（连续 ${res.state.streak} 天 · 第 ${res.cycleDay} 天）：${fmtMoney(res.reward)} 已计入赛季累计`,
@@ -2031,7 +2043,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     const players = { ...s.season.players };
     const human = players[HUMAN_ID];
     if (human) players[HUMAN_ID] = { ...human, cumulative: human.cumulative + res.def.reward };
-    const season = { ...s.season, players };
+    const season = { ...s.season, players, subsidy: s.season.subsidy + res.def.reward };
     const cum = players[HUMAN_ID]?.cumulative ?? 0;
     let best = s.best;
     if (cum > 0 && (!best || cum > best.cumulative)) {
@@ -2138,6 +2150,7 @@ export function buildSave(state: GameStoreState, now: number): SaveData {
     dex: state.dex,
     tasks: state.tasks,
     agentSkill: state.agentSkill,
+    honors: state.honors,
   };
 }
 

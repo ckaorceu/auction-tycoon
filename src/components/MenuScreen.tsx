@@ -4,6 +4,7 @@ import {
   ACHIEVEMENT_DEFS,
   HUMAN_ID,
   PERSONAS,
+  PERSONA_IDS,
   PERSON_NAME_BY_ID,
   VENUES,
   VENUE_IDS,
@@ -11,7 +12,7 @@ import {
 import { computeStartPrice } from '../engine/auction';
 import { CHECKIN_CYCLE_TOTAL, canCheckin, previewNextCheckin } from '../engine/checkin';
 import { dailySeed, dateKey } from '../engine/rng';
-import { coinsForPlayer, rankSeasonPlayers, venueUnlockStatus } from '../engine/season';
+import { coinsForPlayer, rankSeasonPlayers, seasonAiLineup, venueUnlockStatus } from '../engine/season';
 import type { PersonaId, VenueId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
 import { isNativeApp, useLandscapeMode } from '../hooks/useLandscapeMode';
@@ -47,6 +48,7 @@ export function MenuScreen() {
   const dex = useGameStore((s) => s.dex);
   const tasks = useGameStore((s) => s.tasks);
   const agentSkill = useGameStore((s) => s.agentSkill);
+  const honors = useGameStore((s) => s.honors);
   const startDaily = useGameStore((s) => s.startDaily);
   const selectVenue = useGameStore((s) => s.selectVenue);
   const openModal = useGameStore((s) => s.openModal);
@@ -73,6 +75,28 @@ export function MenuScreen() {
   const pickedVenue = VENUES[picked];
   const pickedUnlock = venueUnlockStatus(picked, human.cumulative, season.venueGames);
   const winRate = season.gamesPlayed > 0 ? Math.round((human.wins / season.gamesPlayed) * 1000) / 10 : 0;
+
+  // 赛季目标感：当前名次差距 + 下一局 AI 对手预览（均衡轮换）
+  const humanRank = standings.indexOf(HUMAN_ID) + 1;
+  const prevRankId = humanRank > 1 ? standings[humanRank - 2] : null;
+  const gapToPrev = prevRankId ? Math.max(0, season.players[prevRankId]!.cumulative - human.cumulative) : 0;
+  const nextRankId = humanRank < standings.length ? standings[humanRank] : null;
+  const leadOverNext = nextRankId ? human.cumulative - season.players[nextRankId]!.cumulative : 0;
+  const goalText =
+    season.gamesPlayed === 0
+      ? '新赛季开局 · 目标：8 局累计登顶'
+      : prevRankId
+        ? gapToPrev > 0
+          ? `距第 ${humanRank - 1} 名 ${PERSON_NAME_BY_ID[prevRankId] ?? prevRankId} 还差 ${fmtMoney(gapToPrev)}`
+          : `与第 ${humanRank - 1} 名 ${PERSON_NAME_BY_ID[prevRankId] ?? prevRankId} 同分，下局拉开差距`
+        : nextRankId
+          ? leadOverNext > 0
+            ? `榜首领先第 2 名 ${fmtMoney(leadOverNext)}`
+            : '并列榜首，下局扩大优势'
+          : '赛季第一行';
+  const nextGameNo = Math.min(season.gamesPlayed + 1, season.totalGames);
+  const nextLineup = seasonAiLineup(season.seasonSeed, nextGameNo, season.totalGames);
+  const nextRest = PERSONA_IDS.find((id) => !nextLineup.includes(id));
 
   return (
     <motion.main
@@ -209,7 +233,10 @@ export function MenuScreen() {
           <div className="ic-dark-card ic-season-card">
             <div className="ic-season-head">
               <b>第 {season.seasonId} 赛季 · 已完成 {season.gamesPlayed} / {season.totalGames} 局</b>
-              <span>胜场 {human.wins} · 1 位玩家 + 4 位 AI 池每局抽 3 位</span>
+              <span>
+                胜场 {human.wins} · 4 位 AI 均衡轮换
+                {honors.championships > 0 ? ` · 历史夺冠 ${honors.championships} 次` : ''}
+              </span>
             </div>
             <div className="progress-track"><motion.div className="progress-fill" initial={false} animate={{ width: `${progressPct}%` }} /></div>
             <ol className="ic-standings">
@@ -228,6 +255,13 @@ export function MenuScreen() {
                 );
               })}
             </ol>
+            <div className="ic-season-goal">
+              <span className="ic-goal-item">{goalText}</span>
+              <span className="ic-goal-item">
+                下局第 {nextGameNo} 局对手：{nextLineup.map((id) => PERSON_NAME_BY_ID[id] ?? id).join(' / ')}
+                {nextRest ? <small>（{PERSON_NAME_BY_ID[nextRest]} 轮休）</small> : null}
+              </span>
+            </div>
           </div>
           <div className="ic-dark-card">
             <p className="ic-kicker">DAILY CHECK-IN · 7 天循环共 {fmtMoney(CHECKIN_CYCLE_TOTAL)}</p>

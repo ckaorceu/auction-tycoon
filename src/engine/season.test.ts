@@ -13,11 +13,16 @@ import {
   buildGamePlayers,
   clueBudgetOf,
   coinsForPlayer,
+  createHonors,
   createSeason,
   createSeasonPlayers,
   pickAiLineup,
+  recordSeasonHonor,
   rankOf,
   rankSeasonPlayers,
+  seasonAiLineup,
+  seasonRestOrder,
+  seasonTitle,
   venueUnlockStatus,
 } from './season';
 import { computeSettlement } from './settlement';
@@ -249,5 +254,45 @@ describe('season 赛季、解锁与场次', () => {
     tied.kafka!.wins = 2;
     tied.collector!.cumulative = 900;
     expect(rankSeasonPlayers(tied)).toEqual(['collector', 'kafka', HUMAN_ID, 'nangong', 'conservative']);
+  });
+
+  it('赛季 AI 均衡轮换：8 局中 4 位 AI 各出勤 6 局、各轮休 2 局，且由赛季种子确定性决定', () => {
+    const rest = seasonRestOrder(20270102, 8);
+    expect(rest.length).toBe(8);
+    expect(rest).toEqual(seasonRestOrder(20270102, 8));
+    for (const id of ['nangong', 'kafka', 'conservative', 'collector'] as PersonaId[]) {
+      expect(rest.filter((x) => x === id).length).toBe(2);
+    }
+    const played: Record<string, number> = {};
+    for (let g = 1; g <= 8; g++) {
+      const lineup = seasonAiLineup(20270102, g, 8);
+      expect(lineup.length).toBe(3);
+      expect(new Set(lineup).size).toBe(3);
+      expect(lineup).not.toContain(rest[g - 1]!);
+      for (const id of lineup) played[id] = (played[id] ?? 0) + 1;
+    }
+    for (const id of ['nangong', 'kafka', 'conservative', 'collector']) expect(played[id]).toBe(6);
+    // 不同赛季种子产生不同轮休安排
+    expect(seasonRestOrder(111, 8)).not.toEqual(seasonRestOrder(999, 8));
+  });
+
+  it('赛季称号按名次与累计盈亏给出反馈', () => {
+    expect(seasonTitle(1, 500_000).grade).toBe('S');
+    expect(seasonTitle(2, 100_000).grade).toBe('A');
+    expect(seasonTitle(3, -100_000).grade).toBe('A');
+    expect(seasonTitle(4, 100_000).grade).toBe('B');
+    expect(seasonTitle(5, -1_000_000).grade).toBe('C');
+  });
+
+  it('跨赛季荣誉：记录完赛场次与夺冠赛季，同一赛季不重复计冠军', () => {
+    let honors = createHonors();
+    expect(honors).toEqual({ seasonsPlayed: 0, championships: 0, championSeasons: [] });
+    honors = recordSeasonHonor(honors, 1, 1);
+    honors = recordSeasonHonor(honors, 2, 3);
+    honors = recordSeasonHonor(honors, 3, 1);
+    expect(honors).toEqual({ seasonsPlayed: 3, championships: 2, championSeasons: [1, 3] });
+    honors = recordSeasonHonor(honors, 3, 1);
+    expect(honors.championships).toBe(2);
+    expect(createSeason(1, 777).subsidy).toBe(0);
   });
 });

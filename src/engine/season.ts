@@ -18,6 +18,7 @@ import type {
   Money,
   PersonaId,
   PlayerId,
+  SeasonHonors,
   SeasonPlayer,
   SeasonState,
   SettlementResult,
@@ -51,8 +52,26 @@ export function createSeason(seasonId: number, seasonSeed: number, totalGames: n
     venueGames: { mass: 0, nouveau: 0, tycoon: 0 },
     players: createSeasonPlayers(),
     results: [],
+    subsidy: 0,
     rankBeforeFinalGame: null,
     cumulativeBeforeFinalGame: null,
+  };
+}
+
+export function createHonors(): SeasonHonors {
+  return { seasonsPlayed: 0, championships: 0, championSeasons: [] };
+}
+
+/** 赛季结束后记录跨赛季荣誉（同一赛季的夺冠记录去重） */
+export function recordSeasonHonor(honors: SeasonHonors, seasonId: number, finalRank: number): SeasonHonors {
+  const championSeasons =
+    finalRank === 1 && !honors.championSeasons.includes(seasonId)
+      ? [...honors.championSeasons, seasonId].sort((a, b) => a - b)
+      : honors.championSeasons;
+  return {
+    seasonsPlayed: honors.seasonsPlayed + 1,
+    championships: championSeasons.length,
+    championSeasons,
   };
 }
 
@@ -88,9 +107,48 @@ export function venueUnlockStatus(
   return { unlocked: false, missingCumulative, missingNouveauGames, reason: `解锁条件：${parts.join('，且 ')}` };
 }
 
-/** 本局三名 AI 对手：由对局种子从 4 位角色中确定性地选 3 位（与真值、玩家行为无关） */
+/** 本局三名 AI 对手：由对局种子从 4 位角色中确定性地选 3 位（与真值、玩家行为无关；联机与单局挑战使用） */
 export function pickAiLineup(seed: number): PersonaId[] {
   return deriveRng(seed, 'lineup').shuffle(PERSONA_IDS).slice(0, 3);
+}
+
+/**
+ * 赛季 AI 轮休序列：每局轮休 1 位，8 局赛季中 4 位 AI 各恰好轮休 2 局（出勤各 6 局）。
+ * 由 seasonSeed 确定性生成并打散顺序，避免纯随机抽签导致某位 AI 长期缺席、累计排名失真。
+ */
+export function seasonRestOrder(seasonSeed: number, totalGames: number = SEASON_GAMES): PersonaId[] {
+  const count = Math.max(1, Math.floor(totalGames));
+  const base = Math.floor(count / PERSONA_IDS.length);
+  const extra = count % PERSONA_IDS.length;
+  const order = deriveRng(seasonSeed, 'season-rest').shuffle(PERSONA_IDS);
+  const rest: PersonaId[] = [];
+  for (let i = 0; i < order.length; i++) {
+    const times = base + (i < extra ? 1 : 0);
+    for (let j = 0; j < times; j++) rest.push(order[i]!);
+  }
+  return deriveRng(seasonSeed, 'season-rest-order').shuffle(rest);
+}
+
+/** 赛季第 gameNumber 局的三名 AI 对手（4 位 AI 均衡轮换，每位缺席次数相同） */
+export function seasonAiLineup(seasonSeed: number, gameNumber: number, totalGames: number = SEASON_GAMES): PersonaId[] {
+  const order = seasonRestOrder(seasonSeed, totalGames);
+  const rest = order[(Math.max(1, Math.floor(gameNumber)) - 1) % order.length]!;
+  return PERSONA_IDS.filter((id) => id !== rest);
+}
+
+export interface SeasonTitle {
+  grade: 'S' | 'A' | 'B' | 'C';
+  name: string;
+  subtitle: string;
+}
+
+/** 赛季称号：按最终名次与累计盈亏给出阶段反馈 */
+export function seasonTitle(rank: number, cumulative: Money, totalGames: number = SEASON_GAMES): SeasonTitle {
+  if (rank === 1) return { grade: 'S', name: '赛季冠军', subtitle: `${totalGames} 局登顶，全场累计最高` };
+  if (rank === 2) return { grade: 'A', name: '亚军 · 精准猎手', subtitle: '紧咬榜首，只差一步封王' };
+  if (rank === 3) return { grade: 'A', name: '季军 · 眼力见长', subtitle: '信息判断与出价纪律均已成型' };
+  if (cumulative > 0) return { grade: 'B', name: '鉴宝行家', subtitle: '赛季实现正收益，下季继续冲榜' };
+  return { grade: 'C', name: '蓄势待发', subtitle: '复盘线索与出价节奏，下季再战' };
 }
 
 /**

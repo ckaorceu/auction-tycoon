@@ -130,4 +130,25 @@ describe('storage 存档读写与安全恢复', () => {
     const badPhase = parseSaveString(JSON.stringify({ ...base, phase: 'CLUE_AUCTION', game: null }), NOW);
     expect(badPhase.save!.phase).toBe('MENU');
   });
+
+  it('旧存档缺少 subsidy / honors 时安全补齐；新字段往返保留', () => {
+    const base = createDefaultSave(NOW);
+    const legacy = { ...base, season: { ...base.season }, honors: undefined };
+    delete (legacy.season as Record<string, unknown>).subsidy;
+    delete (legacy as Record<string, unknown>).honors;
+    const parsed = parseSaveString(JSON.stringify(legacy), NOW);
+    expect(parsed.save!.season.subsidy).toBe(0);
+    expect(parsed.save!.honors).toEqual({ seasonsPlayed: 0, championships: 0, championSeasons: [] });
+
+    const withData = parseSaveString(
+      JSON.stringify({
+        ...base,
+        season: { ...base.season, subsidy: 120_000 },
+        honors: { seasonsPlayed: 4, championships: 2, championSeasons: [1, 3] },
+      }),
+      NOW,
+    );
+    expect(withData.save!.season.subsidy).toBe(120_000);
+    expect(withData.save!.honors.championSeasons).toEqual([1, 3]);
+  });
 });

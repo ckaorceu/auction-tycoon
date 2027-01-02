@@ -787,3 +787,118 @@
     flex: 1 1 calc(50% - 10px);
   }
 }
+
+/* ---------- 赛季称号、目标提示与逐局走势 ---------- */
+.season-title-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px auto 0;
+  padding: 5px 14px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(224, 180, 94, 0.38);
+  background: rgba(224, 180, 94, 0.08);
+  font-size: 12px;
+  color: var(--gold-2, #e0b45e);
+}
+.season-title-badge b {
+  letter-spacing: 1px;
+}
+.season-title-badge small {
+  color: var(--muted, #a7a49a);
+  font-size: 11px;
+}
+.season-title-grade {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-family: var(--num);
+  font-weight: 900;
+  font-size: 12px;
+  color: #17120c;
+  background: var(--gold-2, #e0b45e);
+}
+.season-title-badge.grade-A {
+  border-color: rgba(169, 241, 184, 0.36);
+  color: #a9f1b8;
+}
+.season-title-badge.grade-A .season-title-grade {
+  background: #a9f1b8;
+}
+.season-title-badge.grade-B {
+  border-color: rgba(158, 201, 232, 0.36);
+  color: #9ec9e8;
+}
+.season-title-badge.grade-B .season-title-grade {
+  background: #9ec9e8;
+}
+.season-title-badge.grade-C {
+  border-color: rgba(167, 164, 154, 0.36);
+  color: #c8c1ad;
+}
+.season-title-badge.grade-C .season-title-grade {
+  background: #c8c1ad;
+}
+
+.season-trend-card {
+  margin-top: 16px;
+}
+.season-trend-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+.season-trend-head h3 {
+  margin: 0;
+}
+.season-trend-head span {
+  font-size: 11px;
+  color: var(--muted, #a7a49a);
+}
+.season-trend-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.season-trend-zero {
+  stroke: rgba(224, 180, 94, 0.32);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.trend-pos {
+  fill: #a9f1b8;
+}
+.trend-neg {
+  fill: #ff9a80;
+}
+.trend-val {
+  fill: #d8d1c0;
+  font-family: var(--num);
+  font-size: 10px;
+}
+.trend-idx {
+  fill: var(--muted, #a7a49a);
+  font-size: 10px;
+}
+
+.ic-season-goal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(224, 180, 94, 0.16);
+  font-size: 11px;
+  color: #c8c1ad;
+}
+.ic-goal-item:first-child {
+  color: #e0b45e;
+}
+.ic-goal-item small {
+  color: #a7a49a;
+}

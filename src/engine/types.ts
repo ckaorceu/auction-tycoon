@@ -408,9 +408,18 @@ export interface SeasonState {
   venueGames: Record<VenueId, number>;
   players: Record<PlayerId, SeasonPlayer>;
   results: GameResultSummary[];
+  /** 本季签到与每日任务补贴累计（计入玩家累计硬币，单独统计以便复盘对局盈亏） */
+  subsidy: Money;
   /** 最后一局开始前玩家的名次（用于「逆转夺冠」） */
   rankBeforeFinalGame: number | null;
   cumulativeBeforeFinalGame: Record<PlayerId, Money> | null;
+}
+
+/** 跨赛季保留的荣誉记录（开新赛季不清空，完整重置存档时清空） */
+export interface SeasonHonors {
+  seasonsPlayed: number;
+  championships: number;
+  championSeasons: number[];
 }
 
 export interface DailyState {

@@ -6,7 +6,7 @@ import { defaultDex, normalizeDex } from '../engine/dex';
 import { defaultTasks, normalizeTaskState } from '../engine/tasks';
 import { CATEGORY_IDS, HUMAN_ID, PERSONA_IDS, QUALITY_IDS, SEASON_GAMES, VENUE_IDS } from '../engine/constants';
 import { dateKey, freshSeed } from '../engine/rng';
-import { createSeason } from '../engine/season';
+import { createHonors, createSeason } from '../engine/season';
 import type {
   BestRecord,
   ClueKind,
@@ -19,6 +19,7 @@ import type {
   Knowledge,
   LogEntry,
   Phase,
+  SeasonHonors,
   SeasonPlayer,
   SeasonState,
   Settings,
@@ -90,6 +91,7 @@ export function createDefaultSave(now: number): SaveData {
     dex: defaultDex(),
     tasks: defaultTasks(dateKey(new Date(now))),
     agentSkill: 'none',
+    honors: createHonors(),
   };
 }
 
@@ -98,6 +100,20 @@ export function createDefaultSave(now: number): SaveData {
 function normalizeSettings(raw: unknown): Settings {
   if (!isObj(raw)) return { ...DEFAULT_SETTINGS };
   return { muted: boolOr(raw.muted, false), reduceMotion: boolOr(raw.reduceMotion, false), godMode: boolOr(raw.godMode, false) };
+}
+
+function normalizeHonors(raw: unknown): SeasonHonors {
+  if (!isObj(raw)) return createHonors();
+  const championSeasons = Array.isArray(raw.championSeasons)
+    ? Array.from(new Set(raw.championSeasons.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 1).map(Math.floor))).sort(
+        (a, b) => a - b,
+      )
+    : [];
+  return {
+    seasonsPlayed: Math.max(0, intOr(raw.seasonsPlayed, championSeasons.length)),
+    championships: Math.max(championSeasons.length, intOr(raw.championships, 0)),
+    championSeasons,
+  };
 }
 
 function normalizeBest(raw: unknown): BestRecord | null {
@@ -208,6 +224,7 @@ function normalizeSeason(raw: unknown): { season: SeasonState; ok: boolean } {
       venueGames,
       players: players as SeasonState['players'],
       results,
+      subsidy: Math.max(0, numOr(raw.subsidy, 0)),
       rankBeforeFinalGame,
       cumulativeBeforeFinalGame,
     },
@@ -506,6 +523,7 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
     base.dex = normalizeDex(raw.dex);
     base.tasks = normalizeTaskState(raw.tasks, dateKey(new Date(now)));
     base.agentSkill = normalizeAgentSkill(raw.agentSkill);
+    base.honors = normalizeHonors(raw.honors);
     return { save: base, recovered: true };
   }
 
@@ -574,6 +592,7 @@ export function normalizeSave(raw: unknown, now: number): { save: SaveData; reco
     dex: normalizeDex(raw.dex),
     tasks: normalizeTaskState(raw.tasks, dateKey(new Date(now))),
     agentSkill: normalizeAgentSkill(raw.agentSkill),
+    honors: normalizeHonors(raw.honors),
   };
   return { save, recovered };
 }

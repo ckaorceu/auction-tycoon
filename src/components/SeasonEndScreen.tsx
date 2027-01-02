@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
-import { ACHIEVEMENT_DEFS, HUMAN_ID, PERSONAS, PERSON_NAME_BY_ID } from '../engine/constants';
-import { rankSeasonPlayers } from '../engine/season';
+import { ACHIEVEMENT_DEFS, HUMAN_ID, PERSONAS, PERSON_NAME_BY_ID, VENUES } from '../engine/constants';
+import { rankSeasonPlayers, seasonTitle } from '../engine/season';
 import type { PersonaId } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
-import { fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
+import { fmtCompactSigned, fmtMoney, fmtSeed, fmtSigned } from '../utils/format';
 import { Avatar } from './Avatar';
 import { UnlockBanner } from './UnlockBanner';
 
@@ -16,6 +16,7 @@ export function SeasonEndScreen() {
   const achievements = useGameStore((s) => s.achievements);
   const pendingUnlocks = useGameStore((s) => s.pendingUnlocks);
   const best = useGameStore((s) => s.best);
+  const honors = useGameStore((s) => s.honors);
   const daily = useGameStore((s) => s.daily);
   const today = useGameStore((s) => s.today);
   const openModal = useGameStore((s) => s.openModal);
@@ -107,6 +108,9 @@ export function SeasonEndScreen() {
   const bestGame = nets.length > 0 ? Math.max(...nets) : 0;
   const worstGame = nets.length > 0 ? Math.min(...nets) : 0;
   const venueWins = season.results.filter((r) => r.winnerId === HUMAN_ID).length;
+  const title = seasonTitle(humanRank, human.cumulative, season.totalGames);
+  const playNet = human.cumulative - season.subsidy;
+  const maxAbsNet = Math.max(1, ...season.results.map((r) => Math.abs(r.humanNet)));
 
   return (
     <motion.main
@@ -118,8 +122,13 @@ export function SeasonEndScreen() {
     >
       <header className="season-hero">
         <p className="kicker">
-          SEASON {season.seasonId} · 8 局赛季结算 · 对局种子 #{fmtSeed(season.seasonSeed)}
+          SEASON {season.seasonId} · {season.totalGames} 局赛季结算 · 对局种子 #{fmtSeed(season.seasonSeed)}
         </p>
+        <div className={`season-title-badge grade-${title.grade}`}>
+          <span className="season-title-grade">{title.grade}</span>
+          <b>{title.name}</b>
+          <small>{title.subtitle}</small>
+        </div>
         <h1>
           {humanRank === 1 ? '你夺得了赛季冠军' : `${championName} 夺得赛季冠军`}
           <span className={`season-net ${human.cumulative > 0 ? 'pos' : human.cumulative < 0 ? 'neg' : ''}`}>
@@ -186,8 +195,16 @@ export function SeasonEndScreen() {
                 <dd>第 {humanRank} 名</dd>
               </div>
               <div>
-                <dt>累计硬币</dt>
+                <dt>累计硬币（排名依据）</dt>
                 <dd className={human.cumulative > 0 ? 'pos' : human.cumulative < 0 ? 'neg' : ''}>{fmtSigned(human.cumulative)}</dd>
+              </div>
+              <div>
+                <dt>其中：对局净收益</dt>
+                <dd className={playNet > 0 ? 'pos' : playNet < 0 ? 'neg' : ''}>{fmtSigned(playNet)}</dd>
+              </div>
+              <div>
+                <dt>其中：签到 / 任务补贴</dt>
+                <dd>{fmtMoney(season.subsidy)}</dd>
               </div>
               <div>
                 <dt>获胜场次</dt>
@@ -218,11 +235,42 @@ export function SeasonEndScreen() {
             </div>
             <h3>成就</h3>
             <p className="season-ach-line">
-              已解锁 <b>{unlockedCount}</b> / {ACHIEVEMENT_DEFS.length}
+              已解锁 <b>{unlockedCount}</b> / {ACHIEVEMENT_DEFS.length} · 夺冠 <b>{honors.championships}</b> / {honors.seasonsPlayed} 季
             </p>
           </div>
         </div>
       </section>
+
+      {season.results.length > 0 ? (
+        <section className="season-card season-trend-card" aria-label="赛季逐局净收益走势">
+          <div className="season-trend-head">
+            <h3>逐局净收益走势</h3>
+            <span>绿柱为盈利、红柱为亏损 · 横轴为赛季第 N 局（含场次）</span>
+          </div>
+          <svg className="season-trend-svg" viewBox="0 0 640 108" role="img" aria-label="逐局净收益柱状图">
+            <line x1="0" y1="54" x2="640" y2="54" className="season-trend-zero" />
+            {season.results.map((r, i) => {
+              const step = 640 / season.results.length;
+              const bw = Math.min(44, step * 0.52);
+              const x = i * step + (step - bw) / 2;
+              const h = Math.max(3, (Math.abs(r.humanNet) / maxAbsNet) * 40);
+              const y = r.humanNet >= 0 ? 54 - h : 54;
+              return (
+                <g key={r.gameNumber}>
+                  <title>{`第 ${r.gameNumber} 局 · ${VENUES[r.venue].name} · 净收益 ${fmtSigned(r.humanNet)}`}</title>
+                  <rect x={x} y={y} width={bw} height={h} rx="3" className={r.humanNet >= 0 ? 'trend-pos' : 'trend-neg'} />
+                  <text x={x + bw / 2} y={r.humanNet >= 0 ? y - 4 : y + h + 11} textAnchor="middle" className="trend-val">
+                    {fmtCompactSigned(r.humanNet)}
+                  </text>
+                  <text x={x + bw / 2} y="100" textAnchor="middle" className="trend-idx">
+                    #{r.gameNumber} {VENUES[r.venue].name.slice(0, 2)}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </section>
+      ) : null}
 
       <UnlockBanner ids={pendingUnlocks} />
 
@@ -235,7 +283,7 @@ export function SeasonEndScreen() {
         </button>
       </div>
       <p className="season-reset-note">
-        开启新赛季会重置累计硬币、可用硬币与场次进度；已解锁的成就与历史最高累计硬币会保留。
+        开启新赛季会重置累计硬币、可用硬币与场次进度；已解锁的成就、历史最高累计硬币与跨赛季冠军荣誉会保留。
       </p>
     </motion.main>
   );

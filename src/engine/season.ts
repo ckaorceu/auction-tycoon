@@ -145,7 +145,7 @@ export interface UnlockStatus {
   reason: string;
 }
 
-/** 场次解锁：三档场次均默认开放，无累计硬币与局数门槛（由 VENUES 的 unlock 字段控制） */
+/** 场次解锁：大众场默认；新贵场需累计硬币 ≥ 50 万；富豪场需累计硬币 ≥ 150 万且完成 2 局新贵场（累计与局数按当前赛季统计） */
 export function venueUnlockStatus(
   venueId: VenueId,
   cumulative: Money,
@@ -230,28 +230,25 @@ export function clueBudgetOf(venueId: VenueId, persona: PersonaId | 'human'): Mo
 }
 
 /**
- * 场次保底资金 = 初始 300 万 + 场次保底附加（floorBonus，目前仅富豪场 +150 万）。
- * 用于保证无解锁门槛时，任何人都能以够用的起步资金参与该场次竞拍（入场费与起拍价之和）。
- * 该保底不影响累计硬币结算。
+ * AI 在场次中的保底资金 = 初始 300 万 + 该场次解锁所需的累计硬币。
+ * 恰好等于「刚达到解锁门槛的玩家」入场时的可用余额，保证各场次在同一起跑线上按估值与心理博弈定价；
+ * 该保底只在 AI 自身硬币低于保底时生效，不影响其累计硬币结算。
  */
 export function aiFloorCoins(venueId: VenueId): Money {
   const v = VENUES[venueId];
-  return START_COINS + v.floorBonus;
+  return START_COINS + v.unlockCumulative;
 }
 
 /**
  * 本局开始时的可用余额（竞价预算）：
- * 玩家 = max(初始 300 万 + 累计硬币, 150 万破产保护下限, 场次保底资金)
+ * 玩家 = max(初始 300 万 + 累计硬币, 150 万破产保护下限)
  * AI   = max(初始 300 万 + 累计硬币, 场次保底资金)
- * 场次保底仅在有 floorBonus 的场次（富豪场 450 万）高于 150 万时生效，保证无门槛也能参与竞拍。
  * 入场费在入场时从余额扣除，线索费与提前竞拍费在发生/成交时扣除，成交价在获拍后支付；
  * 结算时入账盲盒价值与成交价差额或分红，净收益公式与钱包余额严格守恒。
  */
 export function coinsForPlayer(player: Pick<SeasonPlayer, 'isHuman'>, cumulative: Money, venueId: VenueId, persona?: PersonaId): Money {
   const base = START_COINS + cumulative;
-  const floor = player.isHuman
-    ? Math.max(MIN_COINS_FLOOR, VENUES[venueId].floorBonus > 0 ? aiFloorCoins(venueId) : 0)
-    : aiFloorCoins(venueId);
+  const floor = player.isHuman ? MIN_COINS_FLOOR : aiFloorCoins(venueId);
   void persona;
   return Math.max(floor, base);
 }

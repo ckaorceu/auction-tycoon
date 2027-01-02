@@ -152,16 +152,23 @@ describe('achievements 成就判定', () => {
 });
 
 describe('season 赛季、解锁与场次', () => {
-  it('场次解锁：三档场次全部默认开放，无累计硬币与局数门槛', () => {
+  it('场次解锁：新贵场需累计硬币 ≥ 50 万；富豪场需累计 ≥ 150 万且完成 2 局新贵场', () => {
     const vg = { mass: 0, nouveau: 0, tycoon: 0 };
-    for (const v of ['mass', 'nouveau', 'tycoon'] as const) {
-      expect(venueUnlockStatus(v, 0, vg).unlocked).toBe(true);
-      expect(venueUnlockStatus(v, -5_000_000, vg).unlocked).toBe(true);
-      expect(venueUnlockStatus(v, 0, vg).reason).toBe('');
-    }
-    expect(VENUES.nouveau.unlockCumulative).toBe(0);
-    expect(VENUES.tycoon.unlockCumulative).toBe(0);
-    expect(VENUES.tycoon.unlockNouveauGames).toBe(0);
+    expect(venueUnlockStatus('mass', 0, vg).unlocked).toBe(true);
+    // 大众场没有累计门槛：即使累计为负（亏损）也必须保持开放
+    expect(venueUnlockStatus('mass', -5_000_000, vg).unlocked).toBe(true);
+    expect(venueUnlockStatus('nouveau', 0, vg).unlocked).toBe(false);
+    expect(venueUnlockStatus('nouveau', 499_999, vg).unlocked).toBe(false);
+    expect(venueUnlockStatus('nouveau', 500_000, vg).unlocked).toBe(true);
+
+    expect(venueUnlockStatus('tycoon', 1_500_000, { mass: 5, nouveau: 1, tycoon: 0 }).unlocked).toBe(false);
+    expect(venueUnlockStatus('tycoon', 1_499_999, { mass: 5, nouveau: 2, tycoon: 0 }).unlocked).toBe(false);
+    expect(venueUnlockStatus('tycoon', 1_500_000, { mass: 5, nouveau: 2, tycoon: 0 }).unlocked).toBe(true);
+    expect(venueUnlockStatus('tycoon', 100, { mass: 0, nouveau: 2, tycoon: 0 }).reason).toContain('累计硬币');
+    expect(venueUnlockStatus('tycoon', 1_500_000, { mass: 5, nouveau: 1, tycoon: 0 }).reason).toContain('新贵场');
+    expect(VENUES.nouveau.unlockCumulative).toBe(500_000);
+    expect(VENUES.tycoon.unlockCumulative).toBe(1_500_000);
+    expect(VENUES.tycoon.unlockNouveauGames).toBe(2);
 
     // 三档场次的经济参数符合设定
     expect(VENUES.mass.entryFee).toBe(0);
@@ -191,20 +198,20 @@ describe('season 赛季、解锁与场次', () => {
     expect(lineups.size).toBeGreaterThan(1);
   });
 
-  it('可用余额：玩家 = max(300 万 + 累计, 150 万, 场次保底)；AI = max(300 万 + 累计, 场次保底)', () => {
+  it('可用余额：玩家 = max(300 万 + 累计, 150 万)；AI = max(300 万 + 累计, 场次保底资金)；保底与解锁门槛对齐', () => {
     expect(coinsForPlayer({ isHuman: true }, 0, 'mass')).toBe(START_COINS);
     expect(coinsForPlayer({ isHuman: true }, 500_000, 'mass')).toBe(START_COINS + 500_000);
     expect(coinsForPlayer({ isHuman: true }, -2_500_000, 'mass')).toBe(MIN_COINS_FLOOR);
-    // 场次保底 = 300 万 + floorBonus（仅富豪场 +150 万，保证无门槛也能参与竞拍）
+    // AI 场次保底 = 300 万 + 该场次解锁所需累计（与刚解锁该场次的玩家完全持平）
     expect(aiFloorCoins('mass')).toBe(3_000_000);
-    expect(aiFloorCoins('nouveau')).toBe(3_000_000);
+    expect(aiFloorCoins('nouveau')).toBe(3_500_000);
     expect(aiFloorCoins('tycoon')).toBe(4_500_000);
-    expect(coinsForPlayer({ isHuman: false }, 0, 'nouveau')).toBe(3_000_000);
+    expect(coinsForPlayer({ isHuman: false }, 0, 'nouveau')).toBe(3_500_000);
     expect(coinsForPlayer({ isHuman: false }, 2_000_000, 'nouveau')).toBe(START_COINS + 2_000_000);
     expect(coinsForPlayer({ isHuman: false }, 0, 'tycoon')).toBe(4_500_000);
-    // 无门槛直接进富豪场：玩家与 AI 保底处在同一起跑线
-    expect(coinsForPlayer({ isHuman: true }, 0, 'tycoon')).toBe(aiFloorCoins('tycoon'));
-    expect(coinsForPlayer({ isHuman: true }, 0, 'nouveau')).toBe(aiFloorCoins('nouveau'));
+    // 玩家刚解锁新贵场 / 富豪场时，与 AI 保底处在同一起跑线
+    expect(coinsForPlayer({ isHuman: true }, VENUES.nouveau.unlockCumulative, 'nouveau')).toBe(aiFloorCoins('nouveau'));
+    expect(coinsForPlayer({ isHuman: true }, VENUES.tycoon.unlockCumulative, 'tycoon')).toBe(aiFloorCoins('tycoon'));
     // 线索预算为软预算（仅约束 AI 的线索开支），按场次与性格缩放
     expect(clueBudgetOf('nouveau', 'kafka')).toBeGreaterThan(clueBudgetOf('nouveau', 'conservative'));
     expect(clueBudgetOf('nouveau', 'human')).toBe(clueBudgetOf('nouveau', 'collector'));

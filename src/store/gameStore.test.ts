@@ -84,21 +84,14 @@ describe('gameStore 状态机：入场与线索回合', () => {
     use.getState().bootstrapFromSave(null);
   });
 
-  it('三档场次均无解锁门槛可直接进入；大众场免费入场且不扣除四人硬币', () => {
+  it('未解锁的新贵场 / 富豪场不能进入；大众场免费入场且不扣除四人硬币', () => {
     use.getState().selectVenue('nouveau');
-    expect(use.getState().phase).toBe('MATCH');
-    expect(use.getState().game!.venue).toBe('nouveau');
-    // 新贵场：余额 300 万扣除 20 万入场费
-    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(2_800_000);
-
-    use.getState().bootstrapFromSave(null);
+    expect(use.getState().phase).toBe('MENU');
+    expect(use.getState().game).toBeNull();
     use.getState().selectVenue('tycoon');
-    expect(use.getState().phase).toBe('MATCH');
-    expect(use.getState().game!.venue).toBe('tycoon');
-    // 富豪场：保底 450 万，扣除 50 万入场费后 400 万
-    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(4_000_000);
+    expect(use.getState().phase).toBe('MENU');
+    expect(use.getState().game).toBeNull();
 
-    use.getState().bootstrapFromSave(null);
     use.getState().selectVenue('mass');
     const s = use.getState();
     expect(s.phase).toBe('MATCH');
@@ -118,6 +111,36 @@ describe('gameStore 状态机：入场与线索回合', () => {
     expect(g.log.length).toBeGreaterThanOrEqual(3);
     // 对局种子可复现
     expect(g.seed).toBeGreaterThan(0);
+  });
+
+  it('新贵场 / 富豪场解锁后可进入并扣入场费；新赛季重置后重新锁定', () => {
+    // 达标存档：赛季累计 150 万 + 完成 2 局新贵场
+    const save = freshSave(424242, 1_500_000);
+    save.season.venueGames = { mass: 3, nouveau: 2, tycoon: 0 };
+    use.getState().bootstrapFromSave(save);
+
+    use.getState().selectVenue('nouveau');
+    expect(use.getState().phase).toBe('MATCH');
+    expect(use.getState().game!.venue).toBe('nouveau');
+    // 累计 150 万 + 初始 300 万 = 450 万，扣 20 万入场费后 430 万
+    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(4_300_000);
+
+    use.getState().bootstrapFromSave(save);
+    use.getState().selectVenue('tycoon');
+    expect(use.getState().phase).toBe('MATCH');
+    expect(use.getState().game!.venue).toBe('tycoon');
+    // 累计 150 万 + 初始 300 万 = 450 万，扣 50 万入场费后 400 万
+    expect(use.getState().game!.players.find((p) => p.isHuman)!.coins).toBe(4_000_000);
+
+    // 新赛季累计硬币与场次进度清零：重新锁定新贵场与富豪场
+    use.getState().startNewSeason();
+    expect(use.getState().season.players[HUMAN_ID]!.cumulative).toBe(0);
+    use.getState().selectVenue('nouveau');
+    expect(use.getState().phase).toBe('MENU');
+    expect(use.getState().game).toBeNull();
+    use.getState().selectVenue('tycoon');
+    expect(use.getState().phase).toBe('MENU');
+    expect(use.getState().game).toBeNull();
   });
 
   it('个人线索：3 条候选，限购 1 条，购买后写入知识并从线索池移除，候选不会包含已掌握事实', () => {

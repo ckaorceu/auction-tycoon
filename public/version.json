@@ -1,12 +1,12 @@
 {
-  "versionName": "2.3.2",
-  "versionCode": 32,
+  "versionName": "2.3.3",
+  "versionCode": 33,
   "minSdk": 24,
   "apkUrl": "https://cnb.cool/ckaorceu/paimaigame/-/git/raw/main/public/downloads/auction-tycoon-android.apk",
   "apkSiteUrl": "https://game.tutw.cn/downloads/auction-tycoon-android.apk",
   "apkMirrorUrl": "https://github.com/ckaorceu/auction-tycoon/releases/latest/download/auction-tycoon-android.apk",
-  "sha256": "d59e482a7508f51f59318c7e0bced945cd94a3ced85ca22a92e1ccab1c750686",
-  "size": 7095987,
-  "notes": "v2.3.2 硬币累积排行榜：\n- 大厅底部新增「排行榜」入口，随时查看\n- 本赛季实时榜：你 + 4 位 AI 按本周累计硬币排序，含胜场 / 参赛局数\n- 历史累计总榜：每季结算累加整季累计硬币，含夺冠次数与参赛赛季\n- 旧存档自动补齐空总榜；重置存档清空历史总榜\n- 沿用同一签名，直接覆盖安装保留进度",
+  "sha256": "1e15c52d502129d3ef67a600d192c6f90ca50577c8717c7bdcf5484ed220a4a6",
+  "size": 7099184,
+  "notes": "v2.3.3 网页版推荐安卓版：\n- 网页端大厅顶部新增「推荐下载安卓版」横幅（可关闭）\n- 安卓手机浏览器首次访问自动推荐一次安卓版，看过不再打扰\n- 下载弹窗展示版本 / 体积 / SHA-256 与站点、CNB、GitHub 三下载源\n- 底部 Dock 新增「安卓版」入口，设置内也可随时打开下载弹窗\n- 沿用同一签名，直接覆盖安装保留进度",
   "publishedAt": "2027-01-02"
 }

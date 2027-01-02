@@ -39,6 +39,7 @@ jobs:
           fi
           mkdir -p "$HOME/.android"
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+          echo "ANDROID_DEBUG_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep "SHA256:" | head -1
 
       - name: Install Android SDK packages
